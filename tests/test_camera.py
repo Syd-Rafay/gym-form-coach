@@ -1,0 +1,81 @@
+"""Unit tests for the Camera module."""
+
+import unittest
+from unittest.mock import MagicMock, patch
+import numpy as np
+
+from src.camera.camera import Camera
+
+
+class TestCamera(unittest.TestCase):
+    """Test camera initialization, open, read, and release behaviors."""
+
+    def test_camera_initialization(self):
+        cam = Camera(camera_id=0, width=640, height=480)
+        self.assertEqual(cam.camera_id, 0)
+        self.assertEqual(cam.target_width, 640)
+        self.assertEqual(cam.target_height, 480)
+        self.assertFalse(cam.is_opened())
+
+    @patch("src.camera.camera.cv2.VideoCapture")
+    def test_camera_open_success(self, mock_videocapture):
+        mock_cap_instance = MagicMock()
+        mock_cap_instance.isOpened.return_value = True
+        mock_videocapture.return_value = mock_cap_instance
+
+        cam = Camera(camera_id=0, width=1280, height=720)
+        self.assertTrue(cam.open())
+        self.assertTrue(cam.is_opened())
+        mock_videocapture.assert_called_once_with(0)
+
+    @patch("src.camera.camera.cv2.VideoCapture")
+    def test_camera_open_failure(self, mock_videocapture):
+        mock_cap_instance = MagicMock()
+        mock_cap_instance.isOpened.return_value = False
+        mock_videocapture.return_value = mock_cap_instance
+
+        cam = Camera(camera_id=99)
+        self.assertFalse(cam.open())
+        self.assertFalse(cam.is_opened())
+
+    @patch("src.camera.camera.cv2.VideoCapture")
+    def test_camera_read_frame_success(self, mock_videocapture):
+        mock_cap_instance = MagicMock()
+        mock_cap_instance.isOpened.return_value = True
+        dummy_frame = np.zeros((480, 640, 3), dtype=np.uint8)
+        mock_cap_instance.read.return_value = (True, dummy_frame)
+        mock_videocapture.return_value = mock_cap_instance
+
+        cam = Camera(camera_id=0)
+        success, frame = cam.read_frame()
+        self.assertTrue(success)
+        self.assertIsNotNone(frame)
+        self.assertEqual(frame.shape, (480, 640, 3))
+
+    @patch("src.camera.camera.cv2.VideoCapture")
+    def test_camera_read_frame_failure(self, mock_videocapture):
+        mock_cap_instance = MagicMock()
+        mock_cap_instance.isOpened.return_value = True
+        mock_cap_instance.read.return_value = (False, None)
+        mock_videocapture.return_value = mock_cap_instance
+
+        cam = Camera(camera_id=0)
+        success, frame = cam.read_frame()
+        self.assertFalse(success)
+        self.assertIsNone(frame)
+
+    @patch("src.camera.camera.cv2.VideoCapture")
+    def test_camera_release_and_context_manager(self, mock_videocapture):
+        mock_cap_instance = MagicMock()
+        mock_cap_instance.isOpened.return_value = True
+        mock_videocapture.return_value = mock_cap_instance
+
+        with Camera(camera_id=0) as cam:
+            self.assertTrue(cam.is_opened())
+
+        mock_cap_instance.release.assert_called_once()
+        self.assertFalse(cam.is_opened())
+
+
+if __name__ == "__main__":
+    unittest.main()

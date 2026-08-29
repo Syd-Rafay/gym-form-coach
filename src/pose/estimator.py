@@ -1,0 +1,91 @@
+"""Pose estimation module wrapping MediaPipe Pose.
+
+Converts raw frames into decoupled PoseResult objects.
+"""
+
+from typing import Optional
+import cv2
+import mediapipe as mp
+import numpy as np
+
+from .landmarks import POSE_LANDMARK_NAMES, Landmark, PoseResult
+
+
+class PoseEstimator:
+    """Estimates human body poses from video frames using MediaPipe Pose."""
+
+    def __init__(
+        self,
+        static_image_mode: bool = False,
+        model_complexity: int = 1,
+        smooth_landmarks: bool = True,
+        min_detection_confidence: float = 0.5,
+        min_tracking_confidence: float = 0.5,
+    ) -> None:
+        """Initialize MediaPipe Pose solution.
+
+        Args:
+            static_image_mode: Whether to treat the input images as a batch of static images.
+            model_complexity: Complexity of the pose landmark model: 0, 1 or 2.
+            smooth_landmarks: Whether to filter landmarks across frames.
+            min_detection_confidence: Minimum confidence [0.0, 1.0] for detection.
+            min_tracking_confidence: Minimum confidence [0.0, 1.0] for tracking.
+        """
+        self._mp_pose = mp.solutions.pose
+        self._pose = self._mp_pose.Pose(
+            static_image_mode=static_image_mode,
+            model_complexity=model_complexity,
+            smooth_landmarks=smooth_landmarks,
+            min_detection_confidence=min_detection_confidence,
+            min_tracking_confidence=min_tracking_confidence,
+        )
+
+    def estimate(self, frame_bgr: np.ndarray) -> PoseResult:
+        """Process a BGR frame and return custom PoseResult.
+
+        Args:
+            frame_bgr: Input BGR image from OpenCV.
+
+        Returns:
+            PoseResult: Custom decoupled pose landmark results.
+        """
+        if frame_bgr is None or frame_bgr.size == 0:
+            return PoseResult(has_pose=False, landmarks=[])
+
+        # MediaPipe requires RGB format
+        frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+        frame_rgb.flags.writeable = False
+
+        results = self._pose.process(frame_rgb)
+
+        if not results.pose_landmarks or not results.pose_landmarks.landmark:
+            return PoseResult(has_pose=False, landmarks=[])
+
+        landmarks = []
+        for idx, mp_lm in enumerate(results.pose_landmarks.landmark):
+            name = POSE_LANDMARK_NAMES.get(idx, f"LANDMARK_{idx}")
+            landmarks.append(
+                Landmark(
+                    id=idx,
+                    name=name,
+                    x=float(mp_lm.x),
+                    y=float(mp_lm.y),
+                    z=float(mp_lm.z),
+                    visibility=float(mp_lm.visibility) if hasattr(mp_lm, "visibility") else 1.0,
+                )
+            )
+
+        return PoseResult(has_pose=True, landmarks=landmarks)
+
+    def close(self) -> None:
+        """Release MediaPipe Pose resources."""
+        if self._pose is not None:
+            self._pose.close()
+
+    def __enter__(self) -> "PoseEstimator":
+        """Context manager entry."""
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        """Context manager exit."""
+        self.close()

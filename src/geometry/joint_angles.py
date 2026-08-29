@@ -1,0 +1,211 @@
+"""Joint angle adapters and extraction helpers using standardized landmarks.
+
+Operates exclusively on the internal Landmark and PoseResult structures.
+"""
+
+from typing import Optional, Tuple, Union
+
+from ..pose.landmarks import Landmark, PoseResult
+from .angle import calculate_angle_2d, calculate_angle_with_vertical
+
+
+def extract_landmark_point(
+    landmark: Optional[Landmark],
+    min_visibility: float = 0.0,
+) -> Optional[Tuple[float, float]]:
+    """Extract normalized 2D point (x, y) from a Landmark if visibility meets the threshold.
+
+    Args:
+        landmark: The Landmark instance, or None.
+        min_visibility: Minimum confidence required (default: 0.0).
+
+    Returns:
+        Optional[Tuple[float, float]]: (x, y) if valid, else None.
+    """
+    if landmark is None:
+        return None
+    if landmark.visibility < min_visibility:
+        return None
+    return (landmark.x, landmark.y)
+
+
+def calculate_joint_angle_from_landmarks(
+    a: Optional[Landmark],
+    b: Optional[Landmark],
+    c: Optional[Landmark],
+    min_visibility: float = 0.5,
+) -> Optional[float]:
+    """Calculate the interior joint angle at vertex Landmark B formed by BA and BC.
+
+    Args:
+        a: First endpoint Landmark.
+        b: Joint vertex Landmark where the angle is centered.
+        c: Second endpoint Landmark.
+        min_visibility: Minimum visibility required for all three landmarks.
+
+    Returns:
+        Optional[float]: Joint angle in degrees [0.0, 180.0], or None if any
+        landmark is missing, low-visibility, or invalid.
+    """
+    pt_a = extract_landmark_point(a, min_visibility=min_visibility)
+    pt_b = extract_landmark_point(b, min_visibility=min_visibility)
+    pt_c = extract_landmark_point(c, min_visibility=min_visibility)
+
+    if pt_a is None or pt_b is None or pt_c is None:
+        return None
+
+    return calculate_angle_2d(pt_a, pt_b, pt_c)
+
+
+def calculate_joint_angle_from_pose(
+    pose: Optional[PoseResult],
+    a: Union[int, str],
+    b: Union[int, str],
+    c: Union[int, str],
+    min_visibility: float = 0.5,
+) -> Optional[float]:
+    """Retrieve three landmarks from a PoseResult and compute the joint angle at vertex B.
+
+    Args:
+        pose: PoseResult container.
+        a: Landmark index (int) or name (str) for first endpoint.
+        b: Landmark index (int) or name (str) for vertex joint.
+        c: Landmark index (int) or name (str) for second endpoint.
+        min_visibility: Minimum visibility required for all three landmarks.
+
+    Returns:
+        Optional[float]: Joint angle in degrees [0.0, 180.0], or None if not found or invalid.
+    """
+    if pose is None or not pose.has_pose:
+        return None
+
+    def _resolve(target: Union[int, str]) -> Optional[Landmark]:
+        if isinstance(target, int):
+            return pose.get_landmark_by_id(target)
+        return pose.get_landmark_by_name(str(target))
+
+    lm_a = _resolve(a)
+    lm_b = _resolve(b)
+    lm_c = _resolve(c)
+
+    return calculate_joint_angle_from_landmarks(
+        lm_a, lm_b, lm_c, min_visibility=min_visibility
+    )
+
+
+def get_knee_angle(
+    pose: Optional[PoseResult],
+    side: str = "left",
+    min_visibility: float = 0.5,
+) -> Optional[float]:
+    """Calculate the knee joint angle (Hip -> Knee -> Ankle).
+
+    Args:
+        pose: PoseResult container.
+        side: "left" or "right" (case-insensitive).
+        min_visibility: Minimum visibility required for the landmarks.
+
+    Returns:
+        Optional[float]: Knee angle in degrees [0.0, 180.0], or None.
+    """
+    side_lower = side.strip().lower()
+    if side_lower == "left":
+        return calculate_joint_angle_from_pose(
+            pose, "LEFT_HIP", "LEFT_KNEE", "LEFT_ANKLE", min_visibility=min_visibility
+        )
+    elif side_lower == "right":
+        return calculate_joint_angle_from_pose(
+            pose, "RIGHT_HIP", "RIGHT_KNEE", "RIGHT_ANKLE", min_visibility=min_visibility
+        )
+    return None
+
+
+def get_hip_angle(
+    pose: Optional[PoseResult],
+    side: str = "left",
+    min_visibility: float = 0.5,
+) -> Optional[float]:
+    """Calculate the hip joint angle (Shoulder -> Hip -> Knee).
+
+    Args:
+        pose: PoseResult container.
+        side: "left" or "right" (case-insensitive).
+        min_visibility: Minimum visibility required for the landmarks.
+
+    Returns:
+        Optional[float]: Hip angle in degrees [0.0, 180.0], or None.
+    """
+    side_lower = side.strip().lower()
+    if side_lower == "left":
+        return calculate_joint_angle_from_pose(
+            pose, "LEFT_SHOULDER", "LEFT_HIP", "LEFT_KNEE", min_visibility=min_visibility
+        )
+    elif side_lower == "right":
+        return calculate_joint_angle_from_pose(
+            pose, "RIGHT_SHOULDER", "RIGHT_HIP", "RIGHT_KNEE", min_visibility=min_visibility
+        )
+    return None
+
+
+def get_torso_angle(
+    pose: Optional[PoseResult],
+    side: str = "left",
+    min_visibility: float = 0.5,
+) -> Optional[float]:
+    """Calculate the torso segment angle relative to the upward vertical vector (0.0, -1.0).
+
+    The vector is measured from Hip (origin) to Shoulder (target).
+
+    Args:
+        pose: PoseResult container.
+        side: "left" or "right" (case-insensitive).
+        min_visibility: Minimum visibility required for the landmarks.
+
+    Returns:
+        Optional[float]: Torso inclination angle from vertical in degrees [0.0, 180.0], or None.
+    """
+    if pose is None or not pose.has_pose:
+        return None
+
+    side_lower = side.strip().lower()
+    if side_lower == "left":
+        hip_name, shoulder_name = "LEFT_HIP", "LEFT_SHOULDER"
+    elif side_lower == "right":
+        hip_name, shoulder_name = "RIGHT_HIP", "RIGHT_SHOULDER"
+    else:
+        return None
+
+    hip = pose.get_landmark_by_name(hip_name)
+    shoulder = pose.get_landmark_by_name(shoulder_name)
+
+    pt_hip = extract_landmark_point(hip, min_visibility=min_visibility)
+    pt_shoulder = extract_landmark_point(shoulder, min_visibility=min_visibility)
+
+    return calculate_angle_with_vertical(pt_hip, pt_shoulder, vertical_direction=(0.0, -1.0))
+
+
+def get_elbow_angle(
+    pose: Optional[PoseResult],
+    side: str = "left",
+    min_visibility: float = 0.5,
+) -> Optional[float]:
+    """Calculate the elbow joint angle (Shoulder -> Elbow -> Wrist).
+
+    Args:
+        pose: PoseResult container.
+        side: "left" or "right" (case-insensitive).
+        min_visibility: Minimum visibility required for the landmarks.
+
+    Returns:
+        Optional[float]: Elbow angle in degrees [0.0, 180.0], or None.
+    """
+    side_lower = side.strip().lower()
+    if side_lower == "left":
+        return calculate_joint_angle_from_pose(
+            pose, "LEFT_SHOULDER", "LEFT_ELBOW", "LEFT_WRIST", min_visibility=min_visibility
+        )
+    elif side_lower == "right":
+        return calculate_joint_angle_from_pose(
+            pose, "RIGHT_SHOULDER", "RIGHT_ELBOW", "RIGHT_WRIST", min_visibility=min_visibility
+        )
+    return None
