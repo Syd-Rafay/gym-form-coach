@@ -84,9 +84,14 @@ class PoseResult:
 
     def get_landmark_by_id(self, landmark_id: int) -> Optional[Landmark]:
         """Retrieve landmark by its numerical ID (0-32)."""
-        if 0 <= landmark_id < len(self.landmarks):
-            return self.landmarks[landmark_id]
+        for lm in self.landmarks:
+            if lm.id == landmark_id:
+                return lm
         return None
+
+    def get_landmark(self, landmark_id: int) -> Optional[Landmark]:
+        """Alias for get_landmark_by_id."""
+        return self.get_landmark_by_id(landmark_id)
 
     def get_landmark_by_name(self, name: str) -> Optional[Landmark]:
         """Retrieve landmark by its descriptive name (e.g. 'LEFT_SHOULDER')."""

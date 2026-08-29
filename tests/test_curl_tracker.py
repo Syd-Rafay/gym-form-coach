@@ -12,53 +12,87 @@ class TestBicepCurlTracker(unittest.TestCase):
     def test_independent_dual_arm_curls(self):
         tracker = BicepCurlTracker(
             thresholds=CurlThresholds(
-                extension_angle=145.0,
-                curling_angle=130.0,
+                extension_angle=140.0,
+                curling_angle=125.0,
                 contraction_angle=50.0,
                 uncurling_angle=65.0,
+                min_rep_frames=2,
+                min_contraction_frames=2,
             ),
             smoothing_alpha=1.0,  # Unsmoothed for deterministic threshold checks
         )
 
-        # Initial state
-        res0 = tracker.update(160.0, 160.0)
+        # 1. Initial confirmed extension baseline
+        res0 = tracker.update(155.0, 155.0)
         self.assertIsInstance(res0, CurlTrackingResult)
         self.assertEqual(res0.left_state, CurlState.EXTENDED)
         self.assertEqual(res0.right_state, CurlState.EXTENDED)
         self.assertEqual(tracker.left_reps, 0)
         self.assertEqual(tracker.right_reps, 0)
 
-        # Left arm curls, Right arm stays resting
-        tracker.update(120.0, 160.0)
+        # 2. Left arm curls, Right arm stays resting
+        tracker.update(115.0, 155.0)
         self.assertEqual(tracker.left_state, CurlState.CURLING)
         self.assertEqual(tracker.right_state, CurlState.EXTENDED)
 
-        tracker.update(40.0, 160.0)
+        tracker.update(40.0, 155.0)   # Frame 1 in contraction
+        tracker.update(40.0, 155.0)   # Frame 2 in contraction -> reaches CONTRACTED
         self.assertEqual(tracker.left_state, CurlState.CONTRACTED)
         self.assertEqual(tracker.right_state, CurlState.EXTENDED)
 
-        tracker.update(80.0, 160.0)
+        tracker.update(80.0, 155.0)
         self.assertEqual(tracker.left_state, CurlState.UNCURLING)
         self.assertEqual(tracker.right_state, CurlState.EXTENDED)
 
-        res_complete_left = tracker.update(155.0, 160.0)
+        res_complete_left = tracker.update(150.0, 155.0)
         self.assertEqual(tracker.left_reps, 1)
         self.assertEqual(tracker.right_reps, 0)
         self.assertTrue(res_complete_left.left_rep_completed)
         self.assertFalse(res_complete_left.right_rep_completed)
 
-        # Right arm performs a partial curl, Left arm starts 2nd curl
+        # 3. Right arm performs a partial curl, Left arm performs 2nd curl
         tracker.update(110.0, 100.0)  # Both curling
         self.assertEqual(tracker.left_state, CurlState.CURLING)
         self.assertEqual(tracker.right_state, CurlState.CURLING)
 
-        tracker.update(45.0, 85.0)   # Left reaches peak, Right fails peak
+        tracker.update(42.0, 85.0)    # Left in peak (frame 1), Right fails peak
+        tracker.update(40.0, 85.0)    # Left in peak (frame 2)
         self.assertEqual(tracker.left_state, CurlState.CONTRACTED)
         self.assertEqual(tracker.right_state, CurlState.CURLING)
 
-        tracker.update(150.0, 150.0) # Both return to extension
+        tracker.update(85.0, 110.0)
+        tracker.update(150.0, 150.0)  # Both return to extension
         self.assertEqual(tracker.left_reps, 2)  # Left finished 2nd rep
         self.assertEqual(tracker.right_reps, 0) # Right partial did not count!
+
+    def test_alternating_independent_curls(self):
+        """Scenario 14: Left and Right arms curling alternately without crosstalk."""
+        tracker = BicepCurlTracker(
+            thresholds=CurlThresholds(
+                extension_angle=140.0,
+                curling_angle=125.0,
+                contraction_angle=50.0,
+                uncurling_angle=65.0,
+                min_rep_frames=3,
+                min_contraction_frames=2,
+            ),
+            smoothing_alpha=1.0,
+        )
+
+        # Initial baseline
+        tracker.update(155.0, 155.0)
+
+        # 1. Left curls, Right rests
+        for l_a in [115.0, 40.0, 40.0, 80.0, 150.0]:
+            tracker.update(l_a, 155.0)
+        self.assertEqual(tracker.left_reps, 1)
+        self.assertEqual(tracker.right_reps, 0)
+
+        # 2. Right curls, Left rests
+        for r_a in [115.0, 40.0, 40.0, 80.0, 150.0]:
+            tracker.update(155.0, r_a)
+        self.assertEqual(tracker.left_reps, 1)
+        self.assertEqual(tracker.right_reps, 1)
 
     def test_smoothing_integration(self):
         tracker = BicepCurlTracker(smoothing_alpha=0.5)
@@ -69,9 +103,13 @@ class TestBicepCurlTracker(unittest.TestCase):
         self.assertAlmostEqual(res2.left_smoothed_angle, 75.0, places=3)
 
     def test_reset(self):
-        tracker = BicepCurlTracker(smoothing_alpha=1.0)
-        tracker.update(40.0, 40.0)
-        tracker.update(150.0, 150.0)
+        tracker = BicepCurlTracker(
+            thresholds=CurlThresholds(min_rep_frames=1, min_contraction_frames=1),
+            smoothing_alpha=1.0,
+        )
+        # Execute 1 full curl
+        for a in [155.0, 110.0, 40.0, 80.0, 150.0]:
+            tracker.update(a, a)
         self.assertEqual(tracker.left_reps, 1)
         self.assertEqual(tracker.right_reps, 1)
 

@@ -1,10 +1,24 @@
-"""Exercise analysis, state machines, and repetition tracking."""
+"""Exercise analysis, configuration models, state machines, and repetition tracking."""
 
+from .config import (
+    CurlGripVariation,
+    ExerciseConfig,
+    ExerciseType,
+    GripVerificationResult,
+    GripVerificationStatus,
+)
 from .curl_state_machine import CurlState, CurlStateMachine, CurlThresholds
 from .curl_tracker import BicepCurlTracker, CurlTrackingResult
+from .rep_result import RepResult
 from .smoothing import AngleSmoothingFilter
 
 __all__ = [
+    "ExerciseType",
+    "CurlGripVariation",
+    "GripVerificationStatus",
+    "GripVerificationResult",
+    "ExerciseConfig",
+    "RepResult",
     "CurlState",
     "CurlThresholds",
     "CurlStateMachine",
