@@ -209,3 +209,69 @@ def get_elbow_angle(
             pose, "RIGHT_SHOULDER", "RIGHT_ELBOW", "RIGHT_WRIST", min_visibility=min_visibility
         )
     return None
+
+
+def get_upper_arm_angle(
+    pose: Optional[PoseResult],
+    side: str = "left",
+    min_visibility: float = 0.5,
+) -> Optional[float]:
+    """Calculate the upper-arm segment orientation angle relative to the downward vertical vector (0.0, 1.0).
+
+    The vector is measured from Shoulder (origin) to Elbow (target). In image coordinates,
+    an upper arm hanging vertically at the torso side forms an angle of approximately 0.0 degrees.
+
+    Args:
+        pose: PoseResult container.
+        side: "left" or "right" (case-insensitive).
+        min_visibility: Minimum visibility required for the landmarks.
+
+    Returns:
+        Optional[float]: Upper-arm inclination angle from downward vertical in degrees [0.0, 180.0], or None.
+    """
+    if pose is None or not pose.has_pose:
+        return None
+
+    side_lower = side.strip().lower()
+    if side_lower == "left":
+        shoulder_name, elbow_name = "LEFT_SHOULDER", "LEFT_ELBOW"
+    elif side_lower == "right":
+        shoulder_name, elbow_name = "RIGHT_SHOULDER", "RIGHT_ELBOW"
+    else:
+        return None
+
+    shoulder = pose.get_landmark_by_name(shoulder_name)
+    elbow = pose.get_landmark_by_name(elbow_name)
+
+    pt_shoulder = extract_landmark_point(shoulder, min_visibility=min_visibility)
+    pt_elbow = extract_landmark_point(elbow, min_visibility=min_visibility)
+
+    return calculate_angle_with_vertical(pt_shoulder, pt_elbow, vertical_direction=(0.0, 1.0))
+
+
+def extract_wrist_position(
+    pose: Optional[PoseResult],
+    side: str = "left",
+    min_visibility: float = 0.5,
+) -> Optional[Tuple[float, float]]:
+    """Extract the normalized 2D coordinates (x, y) of the specified wrist.
+
+    Args:
+        pose: PoseResult container.
+        side: "left" or "right" (case-insensitive).
+        min_visibility: Minimum visibility required.
+
+    Returns:
+        Optional[Tuple[float, float]]: Normalized (x, y) coordinates, or None.
+    """
+    if pose is None or not pose.has_pose:
+        return None
+
+    side_lower = side.strip().lower()
+    wrist_name = "LEFT_WRIST" if side_lower == "left" else "RIGHT_WRIST" if side_lower == "right" else None
+    if wrist_name is None:
+        return None
+
+    wrist = pose.get_landmark_by_name(wrist_name)
+    return extract_landmark_point(wrist, min_visibility=min_visibility)
+

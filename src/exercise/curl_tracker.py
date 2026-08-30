@@ -1,7 +1,7 @@
 """Dual-arm bicep curl exercise tracker coordinating smoothing and state machines."""
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Tuple
 
 from .curl_state_machine import CurlState, CurlStateMachine, CurlThresholds
 from .rep_result import RepResult
@@ -24,6 +24,10 @@ class CurlTrackingResult:
     right_rep_completed: bool = False
     latest_left_rep: Optional[RepResult] = None
     latest_right_rep: Optional[RepResult] = None
+    left_upper_arm_deviation: float = 0.0
+    right_upper_arm_deviation: float = 0.0
+    left_quality_status: str = "VALID"
+    right_quality_status: str = "VALID"
 
 
 class BicepCurlTracker:
@@ -87,32 +91,57 @@ class BicepCurlTracker:
         """Most recent completed right arm rep result."""
         return self._right_machine.last_rep_result
 
+    def discard_in_progress_reps(self) -> None:
+        """Discard uncompleted repetition cycles across both arms without resetting completed counts."""
+        self._left_machine.discard_in_progress_rep()
+        self._right_machine.discard_in_progress_rep()
+
     def update(
         self,
         left_elbow_raw: Optional[float],
         right_elbow_raw: Optional[float],
         timestamp_sec: float = 0.0,
+        left_upper_arm_angle: Optional[float] = None,
+        right_upper_arm_angle: Optional[float] = None,
+        left_wrist_pos: Optional[Tuple[float, float]] = None,
+        right_wrist_pos: Optional[Tuple[float, float]] = None,
+        baseline_left_upper_arm: Optional[float] = None,
+        baseline_right_upper_arm: Optional[float] = None,
     ) -> CurlTrackingResult:
-        """Process new frame elbow angles through smoothing and state machines.
+        """Process new frame elbow angles and limb signals through smoothing and state machines.
 
         Args:
             left_elbow_raw: Measured left elbow angle in degrees (or None).
             right_elbow_raw: Measured right elbow angle in degrees (or None).
             timestamp_sec: Current frame timestamp in seconds.
+            left_upper_arm_angle: Angle of left upper arm relative to vertical.
+            right_upper_arm_angle: Angle of right upper arm relative to vertical.
+            left_wrist_pos: Normalized (x, y) coordinates of left wrist.
+            right_wrist_pos: Normalized (x, y) coordinates of right wrist.
+            baseline_left_upper_arm: Anchored baseline left upper arm angle.
+            baseline_right_upper_arm: Anchored baseline right upper arm angle.
 
         Returns:
-            CurlTrackingResult: Current tracking state, smoothed angles, and rep counts.
+            CurlTrackingResult: Current tracking state, smoothed angles, telemetry, and rep counts.
         """
         # 1. Temporal Smoothing
         left_smoothed = self._left_filter.filter(left_elbow_raw)
         right_smoothed = self._right_filter.filter(right_elbow_raw)
 
-        # 2. State Machine Evaluation (using smoothed signals)
+        # 2. State Machine Evaluation (using smoothed signals and movement validation)
         left_state, left_reps, left_rep_done = self._left_machine.update(
-            left_smoothed, timestamp_sec=timestamp_sec
+            left_smoothed,
+            timestamp_sec=timestamp_sec,
+            upper_arm_angle=left_upper_arm_angle,
+            wrist_pos=left_wrist_pos,
+            baseline_upper_arm_angle=baseline_left_upper_arm,
         )
         right_state, right_reps, right_rep_done = self._right_machine.update(
-            right_smoothed, timestamp_sec=timestamp_sec
+            right_smoothed,
+            timestamp_sec=timestamp_sec,
+            upper_arm_angle=right_upper_arm_angle,
+            wrist_pos=right_wrist_pos,
+            baseline_upper_arm_angle=baseline_right_upper_arm,
         )
 
         return CurlTrackingResult(
@@ -128,6 +157,18 @@ class BicepCurlTracker:
             right_rep_completed=right_rep_done,
             latest_left_rep=self._left_machine.last_rep_result if left_rep_done else None,
             latest_right_rep=self._right_machine.last_rep_result if right_rep_done else None,
+            left_upper_arm_deviation=self._left_machine.current_upper_arm_deviation,
+            right_upper_arm_deviation=self._right_machine.current_upper_arm_deviation,
+            left_quality_status=(
+                self._left_machine.last_rep_result.quality_status
+                if self._left_machine.last_rep_result
+                else "VALID"
+            ),
+            right_quality_status=(
+                self._right_machine.last_rep_result.quality_status
+                if self._right_machine.last_rep_result
+                else "VALID"
+            ),
         )
 
     def reset(self) -> None:
@@ -136,3 +177,4 @@ class BicepCurlTracker:
         self._right_filter.reset()
         self._left_machine.reset()
         self._right_machine.reset()
+

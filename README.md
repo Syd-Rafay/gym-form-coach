@@ -3,13 +3,13 @@
 Gym Form Coach is an undergraduate Electrical Engineering Final Year Project (FYP).
 
 The system implements a modular computer vision pipeline providing a guided exercise-session experience:
-**Webcam Capture (OpenCV) → MediaPipe Pose Estimation → Standardized Landmark Representation → Geometry & Joint-Angle Extraction → Setup/Calibration Positioning Guide → Session Lifecycle Management → Temporal Smoothing & Repetition Tracking → Context-Aware Visualizer & CSV Recorder**
+**Webcam Capture (OpenCV) → MediaPipe Pose Estimation → Standardized Landmark Representation → Geometry & Joint-Angle Extraction → Setup/Calibration Positioning Guide → Session Lifecycle Management → Temporal Smoothing & Multi-Signal Repetition Gate → Context-Aware Visualizer & CSV Recorder**
 
 ---
 
 ## User Flow & Session Lifecycle
 
-The application operates as a stateful, guided workout session with an explicit lifecycle:
+The application operates as a stateful, guided workout session with continuous active-set position validation and recovery:
 
 ```
     ┌──────────────┐
@@ -27,20 +27,45 @@ The application operates as a stateful, guided workout session with an explicit 
     └──────┬───────┘       and elbow spatial zones with directional guidance.
            │ Position held continuously (15 frames / ~0.5s)
            ▼
-    ┌──────────────┐       Green readiness banner; rep counter is armed
-    │    READY     │ ────► but reps only begin when first curl motion initiates.
+    ┌──────────────┐       Green readiness banner; anchors user posture baseline.
+    │    READY     │ ────► Rep counter is armed; transitions upon first curl motion.
     └──────┬───────┘
            │ Initial flexion detected (< 125°) or SPACE pressed
            ▼
-    ┌──────────────┐       Dual-arm EMA smoothing & state machine track
-    │    ACTIVE    │ ────► valid full-ROM reps (isolated from setup movements).
-    └──────┬───────┘
-           │ Completed reps >= Target reps
+    ┌──────────────┐ ◄─── Held steady (8 frames) ───┐
+    │              │                                 │
+    │    ACTIVE    │ ──── Hard dropout (5 frames) ──►│ ┌─────────────────────┐
+    │              │                                 │ │ TEMPORARILY_INVALID │
+    └──────┬───────┘                                 │ └──────────┬──────────┘
+           │                                 ┌───────┴────────┐   │
+           │                                 │    RECOVERY    │   │ Timeout (90 frames)
+           │                                 └────────────────┘   ▼
+           │                                                ┌──────────┐
+           │                                                │  SETUP   │
+           │ Completed reps >= Target reps                  └──────────┘
            ▼
     ┌──────────────┐       Modal summary with completion time and rep stats.
     │   COMPLETE   │ ────► Press 's' to reset for a new set, or 'q' to quit.
     └──────────────┘
 ```
+
+---
+
+## Multi-Signal Repetition Validity Gate
+
+Elbow-angle excursions alone can produce false repetitions if a user swings their shoulder or sweeps their arm sideways. Gym Form Coach employs a multi-signal validity gate:
+
+1. **Elbow Joint Angle Excursion**:
+   - Confirms full extension ($\ge 140^\circ$), flexion entry ($\le 125^\circ$), peak contraction ($\le 50^\circ$), and uncurling ($\ge 65^\circ$).
+2. **Upper-Arm Stability Monitoring**:
+   - Computes shoulder-to-elbow vector relative to downward vertical and anchored posture baseline.
+   - Rejects repetitions if peak deviation exceeds tolerance ($25.0^\circ$) due to elbow flare or shoulder swinging.
+3. **Wrist Vertical Trajectory Consistency**:
+   - Measures normalized vertical displacement ($\Delta Y_{\text{start}} - Y_{\text{peak}} \ge 0.08$) during the flexion phase.
+   - Rejects horizontal swings or lateral sweeps lacking upward forearm travel.
+4. **Active Set Invalidation & In-Flight Discard**:
+   - If the user steps away or loses tracking during `ACTIVE` mode ($\ge 5$ frames), set enters `TEMPORARILY_INVALID` and in-flight reps are cleanly discarded.
+   - Returning to position transitions to `RECOVERY`, resuming `ACTIVE` once held for 8 frames (~0.27s).
 
 ---
 
@@ -52,12 +77,13 @@ The bicep curl module supports three distinct grip variations:
 2. **Hammer / Neutral Curl**: Neutral grip with palms facing inward toward the torso.
 3. **Reverse / Pronated Curl**: Overhand grip with palms facing downward.
 
-### Important Scope & Current Limitations
+### Repetition Counting Modes
 
-- **Automatic Grip Recognition (Deferred)**:
-  Automatic hand/palm orientation classification is **intentionally deferred** until fine-grained hand landmark or orientation analysis is integrated. The session executes with the user-selected variation configuration, exposing a structured `GripVerificationResult` hook for future vision models.
-- **Medical & Safety Disclaimer**:
-  The system provides exercise-quality posture and range-of-motion guidance (e.g. target ROM, starting position, posture alignment). It does **not** make clinical safety claims, injury diagnosis, or individualized biomechanical load certifications.
+Configurable counting aggregation via `RepCountingMode`:
+- `MAX_EITHER` (Default): Set progress tracks the arm with the higher completed count.
+- `SUM_TOTAL`: Completed count is the sum of both arms ($L + R$).
+- `LEFT_ONLY` / `RIGHT_ONLY`: Tracks only the designated arm.
+- `SIMULTANEOUS_PAIRS`: Requires completed reps on both arms ($\min(L, R)$).
 
 ---
 
@@ -76,31 +102,32 @@ gym-form-coach/
 │   ├── geometry/
 │   │   ├── __init__.py
 │   │   ├── angle.py           # Pure 2D angle math & numerical safety
-│   │   ├── joint_angles.py    # Joint angle extraction (knee, hip, torso, elbow)
-│   │   └── metrics.py         # SquatObservationMetrics container
+│   │   ├── joint_angles.py    # Joint & upper-arm angle extraction (knee, hip, torso, elbow, upper arm)
+│   │   └── metrics.py         # SquatObservationMetrics container with upper-arm & wrist telemetry
 │   ├── exercise/
 │   │   ├── __init__.py
 │   │   ├── config.py          # ExerciseConfig, CurlGripVariation, GripVerificationResult
-│   │   ├── rep_result.py      # Structured RepResult (ROM, timestamps, durations)
+│   │   ├── rep_result.py      # Structured RepResult (ROM, timestamps, durations, quality_status)
 │   │   ├── smoothing.py       # Exponential Moving Average angle smoothing
-│   │   ├── curl_state_machine.py # Single-arm state machine (excursion & baseline verification)
-│   │   └── curl_tracker.py    # Dual-arm BicepCurlTracker coordinator
+│   │   ├── curl_state_machine.py # Single-arm state machine with multi-signal movement validity gate
+│   │   ├── curl_tracker.py    # Dual-arm BicepCurlTracker coordinator
+│   │   └── eval_harness.py    # Quantitative benchmark harness (Baseline vs Robust)
 │   ├── setup/
 │   │   ├── __init__.py
-│   │   └── setup_checker.py   # Normalized positioning guide, target zones & debounced readiness
+│   │   └── setup_checker.py   # Normalized positioning guide, target zones, active checking & posture baseline
 │   ├── session/
 │   │   ├── __init__.py
-│   │   ├── models.py          # SessionState & WorkoutSession data models
-│   │   └── session_manager.py # Session lifecycle orchestrator
+│   │   ├── models.py          # SessionState & WorkoutSession data models (including TEMPORARILY_INVALID, RECOVERY)
+│   │   └── session_manager.py # Session lifecycle orchestrator & recovery debouncing
 │   ├── recording/
 │   │   ├── __init__.py
 │   │   └── recorder.py        # CSV angle recorder with start/stop/toggle
 │   ├── visualization/
 │   │   ├── __init__.py
-│   │   └── visualizer.py      # Context-aware rendering: Setup guide, Ready banner, Active HUD, Complete modal
+│   │   └── visualizer.py      # Context-aware rendering: Setup guide, Ready banner, Active HUD, Invalid/Recovery banners, Complete modal
 │   ├── __init__.py
 │   └── main.py                # Live application pipeline & keyboard navigation
-├── tests/                     # 93 comprehensive automated unit & integration tests
+├── tests/                     # 106 comprehensive automated unit, integration, and adversarial tests
 ├── requirements.txt
 ├── README.md
 └── LICENSE
@@ -148,25 +175,19 @@ python -m src.main --variation pronated --target-reps 12 --auto-record
 
 ---
 
-## Interactive Runtime Controls
+## Quantitative Evaluation & Benchmark Harness
 
-| Key | Action |
-|---|---|
-| `1` | Select **Supinated / Standard Curl** variation |
-| `2` | Select **Neutral / Hammer Curl** variation |
-| `3` | Select **Pronated / Reverse Curl** variation |
-| `+` / `=` | Increase Target Repetitions (+1) |
-| `-` / `_` | Decrease Target Repetitions (-1) |
-| `SPACE` | Force start active set immediately from SETUP/READY |
-| `s` | **Reset / Start New Set** (clears reps, timers, and returns to setup) |
-| `r` | Toggle CSV Angle Recording on / off |
-| `q` / `ESC` | Quit application cleanly |
+Run the evaluation harness comparing baseline (elbow-angle-only) vs robust (multi-signal validity gate) counting:
+
+```bash
+python -m src.exercise.eval_harness
+```
 
 ---
 
 ## Running Automated Tests
 
-Run the complete test suite (93 tests covering geometry, state machines, setup positioning, session lifecycle, and visual rendering):
+Run the complete test suite (106 tests covering geometry, state machines, setup positioning, session lifecycle, recovery debouncing, adversarial motion rejection, and visual rendering):
 
 ```bash
 python -m unittest discover -v -s tests

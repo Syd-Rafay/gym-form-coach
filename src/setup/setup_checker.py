@@ -60,14 +60,29 @@ class SetupTargetLayout:
 
 
 @dataclass
+class ExerciseBaseline:
+    """Anchored reference posture and spatial landmarks captured at READY."""
+
+    left_upper_arm_angle: Optional[float] = None
+    right_upper_arm_angle: Optional[float] = None
+    left_elbow_pos: Optional[Tuple[float, float]] = None
+    right_elbow_pos: Optional[Tuple[float, float]] = None
+    left_shoulder_pos: Optional[Tuple[float, float]] = None
+    right_shoulder_pos: Optional[Tuple[float, float]] = None
+    torso_angle: Optional[float] = None
+    body_center_x: Optional[float] = None
+
+
+@dataclass
 class SetupFeedback:
-    """Structured feedback result produced per-frame during setup calibration."""
+    """Structured feedback result produced per-frame during setup calibration or active set."""
 
     condition: SetupCondition
     priority: int
     message: str
     affected_landmarks: List[str] = field(default_factory=list)
     is_aligned: bool = False
+    is_hard_invalid: bool = False  # True for unrecoverable dropouts (missing pose, severe out-of-frame)
     left_elbow_aligned: bool = False
     right_elbow_aligned: bool = False
     torso_aligned: bool = False
@@ -145,6 +160,7 @@ class SetupChecker:
                 priority=1,
                 message="Step in front of camera to begin setup",
                 affected_landmarks=["all"],
+                is_hard_invalid=True,
                 left_target_pos=left_target,
                 right_target_pos=right_target,
                 ready_progress=0.0,
@@ -163,6 +179,7 @@ class SetupChecker:
                     priority=1,
                     message="Ensure both arms and upper body are visible",
                     affected_landmarks=[name],
+                    is_hard_invalid=True,
                     left_target_pos=left_target,
                     right_target_pos=right_target,
                     ready_progress=0.0,
@@ -195,6 +212,7 @@ class SetupChecker:
                     priority=2,
                     message="Step back to center yourself inside the frame",
                     affected_landmarks=["body"],
+                    is_hard_invalid=True,
                     left_target_pos=left_target,
                     right_target_pos=right_target,
                     left_current_pos=left_curr,
@@ -346,3 +364,181 @@ class SetupChecker:
             right_current_pos=right_curr,
             ready_progress=progress,
         )
+
+    def capture_baseline(
+        self,
+        pose: Optional[PoseResult],
+        metrics: Optional[SquatObservationMetrics],
+    ) -> ExerciseBaseline:
+        """Capture anchored postural and spatial baseline landmarks when entering READY.
+
+        Args:
+            pose: Detected pose landmarks from PoseEstimator.
+            metrics: Calculated joint angle metrics.
+
+        Returns:
+            ExerciseBaseline: Anchored reference measurements.
+        """
+        if pose is None or not pose.has_pose:
+            return ExerciseBaseline()
+
+        l_sh = pose.get_landmark_by_name("LEFT_SHOULDER")
+        r_sh = pose.get_landmark_by_name("RIGHT_SHOULDER")
+        l_el = pose.get_landmark_by_name("LEFT_ELBOW")
+        r_el = pose.get_landmark_by_name("RIGHT_ELBOW")
+
+        l_sh_pt = (l_sh.x, l_sh.y) if l_sh else None
+        r_sh_pt = (r_sh.x, r_sh.y) if r_sh else None
+        l_el_pt = (l_el.x, l_el.y) if l_el else None
+        r_el_pt = (r_el.x, r_el.y) if r_el else None
+
+        body_center_x = None
+        if l_sh_pt and r_sh_pt:
+            body_center_x = (l_sh_pt[0] + r_sh_pt[0]) / 2.0
+
+        return ExerciseBaseline(
+            left_upper_arm_angle=metrics.left_upper_arm if metrics else None,
+            right_upper_arm_angle=metrics.right_upper_arm if metrics else None,
+            left_elbow_pos=l_el_pt,
+            right_elbow_pos=r_el_pt,
+            left_shoulder_pos=l_sh_pt,
+            right_shoulder_pos=r_sh_pt,
+            torso_angle=metrics.torso if metrics else None,
+            body_center_x=body_center_x,
+        )
+
+    def check_active(
+        self,
+        pose: Optional[PoseResult],
+        metrics: Optional[SquatObservationMetrics],
+        baseline: Optional[ExerciseBaseline] = None,
+    ) -> SetupFeedback:
+        """Continuously evaluate user positioning during ACTIVE mode.
+
+        Distinguishes between hard invalid dropouts (missing pose, severe out of frame)
+        and soft postural deviations (minor torso tilt, lateral shift).
+
+        Args:
+            pose: Detected pose landmarks in raw camera coordinates.
+            metrics: Calculated joint angle metrics.
+            baseline: Anchored baseline captured at READY.
+
+        Returns:
+            SetupFeedback: Structured evaluation with hard/soft validity flag.
+        """
+        l = self.layout
+        left_target = (l.left_elbow_x, l.left_elbow_y)
+        right_target = (l.right_elbow_x, l.right_elbow_y)
+
+        # 1. Hard Check: Pose Presence & Key Landmarks Visibility
+        if pose is None or not pose.has_pose or not pose.landmarks:
+            return SetupFeedback(
+                condition=SetupCondition.MISSING_LANDMARKS,
+                priority=1,
+                message="Tracking lost — step back into camera view",
+                affected_landmarks=["all"],
+                is_hard_invalid=True,
+                is_aligned=False,
+                left_target_pos=left_target,
+                right_target_pos=right_target,
+            )
+
+        req_indices = [11, 12, 13, 14, 15, 16]  # Shoulders, Elbows, Wrists
+        for idx in req_indices:
+            lm = pose.get_landmark(idx)
+            if lm is None or lm.visibility < self.min_visibility:
+                name = POSE_LANDMARK_NAMES.get(idx, str(idx))
+                return SetupFeedback(
+                    condition=SetupCondition.MISSING_LANDMARKS,
+                    priority=1,
+                    message=f"Arms obscured ({name}) — keep upper body in view",
+                    affected_landmarks=[name],
+                    is_hard_invalid=True,
+                    is_aligned=False,
+                    left_target_pos=left_target,
+                    right_target_pos=right_target,
+                )
+
+        l_sh = pose.get_landmark(11)
+        r_sh = pose.get_landmark(12)
+        l_el = pose.get_landmark(13)
+        r_el = pose.get_landmark(14)
+        l_wr = pose.get_landmark(15)
+        r_wr = pose.get_landmark(16)
+
+        left_curr = (l_el.x, l_el.y)
+        right_curr = (r_el.x, r_el.y)
+
+        # 2. Hard Check: Boundary framing (severe exit from sensor boundaries [0.03, 0.97])
+        key_landmarks = [l_sh, r_sh, l_el, r_el, l_wr, r_wr]
+        for lm in key_landmarks:
+            if lm.x < 0.03 or lm.x > 0.97 or lm.y < 0.03 or lm.y > 0.97:
+                return SetupFeedback(
+                    condition=SetupCondition.OUT_OF_FRAME,
+                    priority=2,
+                    message="Move back into camera frame",
+                    affected_landmarks=["body"],
+                    is_hard_invalid=True,
+                    is_aligned=False,
+                    left_target_pos=left_target,
+                    right_target_pos=right_target,
+                    left_current_pos=left_curr,
+                    right_current_pos=right_curr,
+                )
+
+        # 3. Soft Check: Torso Upright Posture deviation
+        torso_angle = metrics.torso if metrics else None
+        max_active_torso_tilt = 32.0  # Slightly more permissive during active exercise
+        if torso_angle is not None and torso_angle > max_active_torso_tilt:
+            return SetupFeedback(
+                condition=SetupCondition.TORSO_NOT_UPRIGHT,
+                priority=3,
+                message="Keep torso upright and steady",
+                affected_landmarks=["torso"],
+                is_hard_invalid=False,  # Soft deviation
+                is_aligned=False,
+                framing_aligned=True,
+                left_target_pos=left_target,
+                right_target_pos=right_target,
+                left_current_pos=left_curr,
+                right_current_pos=right_curr,
+            )
+
+        # 4. Soft Check: Body lateral drift relative to baseline center
+        if baseline and baseline.body_center_x is not None:
+            cur_center_x = (l_sh.x + r_sh.x) / 2.0
+            drift = abs(cur_center_x - baseline.body_center_x)
+            if drift > 0.22:
+                hint_dir = "left" if (1.0 - cur_center_x) > (1.0 - baseline.body_center_x) else "right"
+                return SetupFeedback(
+                    condition=SetupCondition.OUT_OF_FRAME,
+                    priority=4,
+                    message=f"Center yourself — step slightly {hint_dir}",
+                    affected_landmarks=["torso"],
+                    is_hard_invalid=False,  # Soft deviation
+                    is_aligned=False,
+                    framing_aligned=True,
+                    left_target_pos=left_target,
+                    right_target_pos=right_target,
+                    left_current_pos=left_curr,
+                    right_current_pos=right_curr,
+                )
+
+        # All conditions satisfied for active exercise
+        return SetupFeedback(
+            condition=SetupCondition.ALIGNED,
+            priority=99,
+            message="ACTIVE",
+            is_aligned=True,
+            is_hard_invalid=False,
+            left_elbow_aligned=True,
+            right_elbow_aligned=True,
+            torso_aligned=True,
+            framing_aligned=True,
+            left_target_pos=left_target,
+            right_target_pos=right_target,
+            left_current_pos=left_curr,
+            right_current_pos=right_curr,
+            ready_progress=1.0,
+        )
+

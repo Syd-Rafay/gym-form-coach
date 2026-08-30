@@ -493,6 +493,98 @@ class PoseVisualizer:
             cv2.LINE_AA,
         )
 
+    def draw_invalid_banner(self, frame: np.ndarray, session: WorkoutSession) -> None:
+        """Render pause notification when tracking is temporarily lost during an active set."""
+        h, w = frame.shape[:2]
+        bw = int(w * 0.75)
+        bh = 75
+        bx1 = (w - bw) // 2
+        by1 = 15
+        bx2 = bx1 + bw
+        by2 = by1 + bh
+
+        overlay = frame.copy()
+        cv2.rectangle(overlay, (bx1, by1), (bx2, by2), (15, 15, 50), -1)
+        cv2.addWeighted(overlay, 0.85, frame, 0.15, 0, frame)
+        cv2.rectangle(frame, (bx1, by1), (bx2, by2), (0, 140, 255), 2)  # Amber border
+
+        cv2.putText(
+            frame,
+            "PAUSED - MOVE BACK INTO POSITION",
+            (bx1 + 20, by1 + 30),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (0, 165, 255),
+            2,
+            cv2.LINE_AA,
+        )
+
+        msg = session.setup_feedback.message if session.setup_feedback else "Step into camera view to resume"
+        cv2.putText(
+            frame,
+            msg,
+            (bx1 + 20, by1 + 58),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.5,
+            (220, 220, 220),
+            1,
+            cv2.LINE_AA,
+        )
+
+    def draw_recovery_banner(self, frame: np.ndarray, session: WorkoutSession) -> None:
+        """Render recovery confirmation countdown when user returns to valid position."""
+        h, w = frame.shape[:2]
+        bw = int(w * 0.75)
+        bh = 80
+        bx1 = (w - bw) // 2
+        by1 = 15
+        bx2 = bx1 + bw
+        by2 = by1 + bh
+
+        overlay = frame.copy()
+        cv2.rectangle(overlay, (bx1, by1), (bx2, by2), (20, 35, 30), -1)
+        cv2.addWeighted(overlay, 0.85, frame, 0.15, 0, frame)
+        cv2.rectangle(frame, (bx1, by1), (bx2, by2), (0, 255, 200), 2)
+
+        cv2.putText(
+            frame,
+            "POSITIONING... HOLD STILL",
+            (bx1 + 20, by1 + 28),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (0, 255, 200),
+            2,
+            cv2.LINE_AA,
+        )
+
+        # Recovery Progress Bar
+        bar_x1 = bx1 + 20
+        bar_y1 = by1 + 45
+        bar_w = bw - 40
+        bar_h = 10
+        cv2.rectangle(frame, (bar_x1, bar_y1), (bar_x1 + bar_w, bar_y1 + bar_h), (50, 50, 50), -1)
+        prog = session.setup_feedback.ready_progress if session.setup_feedback else 0.0
+        fill_w = int(bar_w * prog)
+        if fill_w > 0:
+            cv2.rectangle(
+                frame,
+                (bar_x1, bar_y1),
+                (bar_x1 + fill_w, bar_y1 + bar_h),
+                (0, 255, 120),
+                -1,
+            )
+
+        cv2.putText(
+            frame,
+            f"Hold steady ({int(prog * 100)}%)",
+            (bar_x1, bar_y1 + 24),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.42,
+            (200, 200, 200),
+            1,
+            cv2.LINE_AA,
+        )
+
     def draw_angle_metrics(
         self,
         frame: np.ndarray,
@@ -500,11 +592,11 @@ class PoseVisualizer:
         curl_result: Optional[Any] = None,
         is_recording: bool = False,
     ) -> None:
-        """Render diagnostic angles panel at the bottom right."""
+        """Render diagnostic angles and limb stability panel at the bottom right."""
         h, w = frame.shape[:2]
 
         panel_w = 320
-        panel_h = 135
+        panel_h = 155
         panel_x1 = w - panel_w - 15
         panel_y1 = h - panel_h - 20
         panel_x2 = panel_x1 + panel_w
@@ -516,8 +608,8 @@ class PoseVisualizer:
 
         cv2.putText(
             frame,
-            "JOINT ANGLES",
-            (panel_x1 + 12, panel_y1 + 22),
+            "JOINT ANGLES & STABILITY",
+            (panel_x1 + 12, panel_y1 + 20),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.45,
             (0, 255, 255),
@@ -530,21 +622,23 @@ class PoseVisualizer:
 
         l_el = curl_result.left_smoothed_angle if curl_result else (metrics.left_elbow if metrics else None)
         r_el = curl_result.right_smoothed_angle if curl_result else (metrics.right_elbow if metrics else None)
+        l_dev = curl_result.left_upper_arm_deviation if curl_result else 0.0
+        r_dev = curl_result.right_upper_arm_deviation if curl_result else 0.0
 
         rows = [
-            f"L Elbow: {fmt(l_el)}",
-            f"R Elbow: {fmt(r_el)}",
+            f"L Elbow: {fmt(l_el)} (Dev: {l_dev:.1f}d)",
+            f"R Elbow: {fmt(r_el)} (Dev: {r_dev:.1f}d)",
             f"Torso:   {fmt(metrics.torso if metrics else None)}",
         ]
 
-        y_offset = panel_y1 + 45
+        y_offset = panel_y1 + 42
         for row in rows:
             cv2.putText(
                 frame,
                 row,
                 (panel_x1 + 12, y_offset),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.45,
+                0.42,
                 (255, 255, 255),
                 1,
                 cv2.LINE_AA,
@@ -557,7 +651,7 @@ class PoseVisualizer:
         cv2.putText(
             frame,
             rec_text,
-            (panel_x1 + 12, panel_y1 + 120),
+            (panel_x1 + 12, panel_y1 + 138),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.42,
             rec_color,
@@ -618,6 +712,20 @@ class PoseVisualizer:
             self.draw_overlays(canvas, fps, pose_result)
             self.draw_active_hud(canvas, session, curl_result=curl_result, metrics=metrics, is_recording=is_recording)
 
+        # TEMPORARILY_INVALID Stage: Pause warning banner
+        elif state == SessionState.TEMPORARILY_INVALID:
+            self.draw_skeleton(canvas, pose_result)
+            self.draw_overlays(canvas, fps, pose_result)
+            self.draw_invalid_banner(canvas, session)
+            self.draw_active_hud(canvas, session, curl_result=curl_result, metrics=metrics, is_recording=is_recording)
+
+        # RECOVERY Stage: Recovery hold countdown banner
+        elif state == SessionState.RECOVERY:
+            self.draw_skeleton(canvas, pose_result)
+            self.draw_overlays(canvas, fps, pose_result)
+            self.draw_recovery_banner(canvas, session)
+            self.draw_active_hud(canvas, session, curl_result=curl_result, metrics=metrics, is_recording=is_recording)
+
         # COMPLETE Stage: Set complete overlay
         elif state == SessionState.COMPLETE:
             self.draw_skeleton(canvas, pose_result)
@@ -630,6 +738,7 @@ class PoseVisualizer:
             self.draw_angle_metrics(canvas, metrics, curl_result=curl_result, is_recording=is_recording)
 
         return canvas
+
 
     @staticmethod
     def show(window_name: str, frame: np.ndarray) -> None:

@@ -264,6 +264,10 @@ def run_pipeline(args: argparse.Namespace) -> int:
                     print("[STATE] Position held! Begin curling or press SPACE to start active set.")
                 elif session.state == SessionState.ACTIVE:
                     print(f"[STATE] Active set in progress! Target: {session.target_reps} reps.")
+                elif session.state == SessionState.TEMPORARILY_INVALID:
+                    print("[STATE] Tracking lost/paused! Move back into camera frame to resume.")
+                elif session.state == SessionState.RECOVERY:
+                    print("[STATE] Position recovered. Hold steady to resume active set...")
                 elif session.state == SessionState.COMPLETE:
                     print(f"[STATE] ★ SET COMPLETE! ★ Finished {session.completed_reps} reps in {session.elapsed_time:.1f}s.")
                 prev_session_state = session.state

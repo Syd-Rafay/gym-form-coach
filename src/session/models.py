@@ -6,19 +6,31 @@ from typing import List, Optional
 
 from ..exercise.config import ExerciseConfig, GripVerificationResult
 from ..exercise.rep_result import RepResult
-from ..setup.setup_checker import SetupFeedback
+from ..setup.setup_checker import ExerciseBaseline, SetupFeedback
 
 
 class SessionState(str, Enum):
     """Session lifecycle states."""
 
-    IDLE = "IDLE"                # Application launched, waiting for configuration
-    CONFIGURING = "CONFIGURING"  # Selecting variation and target reps
-    SETUP = "SETUP"              # Guided calibration / positioning overlay active
-    READY = "READY"              # Setup position verified & held; ready to start
-    ACTIVE = "ACTIVE"            # Live exercise set in progress, counting reps
-    COMPLETE = "COMPLETE"        # Target reps achieved, displaying set summary
-    EXIT = "EXIT"                # Session finalized, preparing to terminate
+    IDLE = "IDLE"                                # Application launched, waiting for configuration
+    CONFIGURING = "CONFIGURING"                  # Selecting variation and target reps
+    SETUP = "SETUP"                              # Guided calibration / positioning overlay active
+    READY = "READY"                              # Setup position verified & held; ready to start
+    ACTIVE = "ACTIVE"                            # Live exercise set in progress, counting reps
+    TEMPORARILY_INVALID = "TEMPORARILY_INVALID"  # User stepped away or posture invalid during set
+    RECOVERY = "RECOVERY"                        # User returned to valid posture; debouncing resume
+    COMPLETE = "COMPLETE"                        # Target reps achieved, displaying set summary
+    EXIT = "EXIT"                                # Session finalized, preparing to terminate
+
+
+class RepCountingMode(str, Enum):
+    """Modes for aggregating left and right repetitions into session completed count."""
+
+    MAX_EITHER = "max_either"                    # Higher of left or right count (default)
+    SUM_TOTAL = "sum_total"                      # Combined total reps across both arms
+    LEFT_ONLY = "left_only"                      # Count only left arm reps
+    RIGHT_ONLY = "right_only"                    # Count only right arm reps
+    SIMULTANEOUS_PAIRS = "simultaneous_pairs"    # Pairs completed concurrently (min of both)
 
 
 @dataclass
@@ -28,6 +40,7 @@ class WorkoutSession:
     exercise: ExerciseConfig
     state: SessionState = SessionState.CONFIGURING
     target_reps: int = 10
+    counting_mode: RepCountingMode = RepCountingMode.MAX_EITHER
     left_reps: int = 0
     right_reps: int = 0
     reps: List[RepResult] = field(default_factory=list)
@@ -36,10 +49,21 @@ class WorkoutSession:
     elapsed_time: float = 0.0
     setup_feedback: Optional[SetupFeedback] = None
     grip_verification: Optional[GripVerificationResult] = None
+    baseline: Optional[ExerciseBaseline] = None
 
     @property
     def completed_reps(self) -> int:
-        """Effective completed reps for the session (max of both arms or total)."""
+        """Effective completed reps for the session based on configured counting mode."""
+        if self.counting_mode == RepCountingMode.MAX_EITHER:
+            return max(self.left_reps, self.right_reps)
+        elif self.counting_mode == RepCountingMode.SUM_TOTAL:
+            return self.left_reps + self.right_reps
+        elif self.counting_mode == RepCountingMode.LEFT_ONLY:
+            return self.left_reps
+        elif self.counting_mode == RepCountingMode.RIGHT_ONLY:
+            return self.right_reps
+        elif self.counting_mode == RepCountingMode.SIMULTANEOUS_PAIRS:
+            return min(self.left_reps, self.right_reps)
         return max(self.left_reps, self.right_reps)
 
     @property
@@ -69,6 +93,7 @@ class WorkoutSession:
             "exercise": self.exercise.display_name,
             "variation": self.exercise.variation_display_name,
             "target_reps": self.target_reps,
+            "counting_mode": self.counting_mode.value,
             "completed_reps": self.completed_reps,
             "left_reps": self.left_reps,
             "right_reps": self.right_reps,
@@ -77,3 +102,4 @@ class WorkoutSession:
             "total_reps_recorded": len(self.reps),
             "rep_details": [r.to_dict() for r in self.reps],
         }
+

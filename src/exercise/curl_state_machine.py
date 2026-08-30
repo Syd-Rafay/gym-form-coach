@@ -36,6 +36,11 @@ class CurlThresholds:
     min_contraction_frames: int = 2   # Minimum consecutive frames in contraction zone to confirm peak
     max_missing_frames: int = 30      # Missing tracking frames before state resets to EXTENDED (~1.0s)
 
+    # Multi-signal movement validity gate thresholds
+    max_upper_arm_deviation_deg: float = 25.0  # Max deviation allowed from baseline upper-arm orientation
+    min_wrist_vertical_travel: float = 0.08    # Min normalized vertical upward displacement of wrist
+    enable_movement_gate: bool = True          # Enable multi-signal validity gate
+
     def __post_init__(self) -> None:
         """Validate threshold hierarchy and temporal parameters."""
         if not (self.contraction_angle < self.uncurling_angle < self.curling_angle < self.extension_angle):
@@ -81,6 +86,12 @@ class CurlStateMachine:
         self._rep_start_time: float = 0.0
         self._last_rep_result: Optional[RepResult] = None
 
+        # Multi-signal tracking state
+        self._current_upper_arm_deviation: float = 0.0
+        self._max_upper_arm_dev_in_rep: float = 0.0
+        self._rep_start_wrist_y: Optional[float] = None
+        self._min_wrist_y: Optional[float] = None
+
     @property
     def state(self) -> CurlState:
         """Return the current movement state."""
@@ -111,42 +122,84 @@ class CurlStateMachine:
         """Return whether arm has established a valid extended baseline."""
         return self._has_confirmed_extension
 
+    @property
+    def current_upper_arm_deviation(self) -> float:
+        """Return the latest frame upper-arm angular deviation from baseline."""
+        return self._current_upper_arm_deviation
+
+    @property
+    def max_upper_arm_deviation_in_rep(self) -> float:
+        """Return the maximum upper-arm angular deviation recorded in the current rep."""
+        return self._max_upper_arm_dev_in_rep
+
+    def discard_in_progress_rep(self) -> None:
+        """Discard any uncompleted repetition cycle (e.g. upon session pause or dropout)."""
+        if self._state != CurlState.EXTENDED:
+            self._state = CurlState.EXTENDED
+            self._frames_in_current_rep = 0
+            self._contraction_counter = 0
+            self._min_angle_in_rep = 180.0
+            self._max_upper_arm_dev_in_rep = 0.0
+            self._rep_start_wrist_y = None
+            self._min_wrist_y = None
+
     def update(
         self,
         angle: Optional[float],
         timestamp_sec: float = 0.0,
+        upper_arm_angle: Optional[float] = None,
+        wrist_pos: Optional[Tuple[float, float]] = None,
+        baseline_upper_arm_angle: Optional[float] = None,
     ) -> Tuple[CurlState, int, bool]:
         """Update the state machine with a new angle observation.
 
         Args:
             angle: Measured elbow angle in degrees (or None if landmark tracking was lost).
             timestamp_sec: Frame timestamp in seconds for duration measurement.
+            upper_arm_angle: Orientation angle of upper arm relative to vertical.
+            wrist_pos: Normalized (x, y) coordinates of the wrist.
+            baseline_upper_arm_angle: Anchored reference upper arm angle captured at READY.
 
         Returns:
             Tuple[CurlState, int, bool]:
                 - current_state: Active CurlState after transition.
                 - rep_count: Cumulative completed repetitions.
-                - rep_completed: True only on the exact frame a rep finishes.
+                - rep_completed: True only on the exact frame a valid rep finishes.
         """
         t = self.thresholds
 
-        # 1. Handle missing landmark tracking
+        # 1. Update multi-signal tracking telemetry
+        if upper_arm_angle is not None and baseline_upper_arm_angle is not None:
+            self._current_upper_arm_deviation = abs(upper_arm_angle - baseline_upper_arm_angle)
+            if self._state != CurlState.EXTENDED:
+                self._max_upper_arm_dev_in_rep = max(
+                    self._max_upper_arm_dev_in_rep, self._current_upper_arm_deviation
+                )
+
+        if wrist_pos is not None and self._state != CurlState.EXTENDED:
+            if self._rep_start_wrist_y is None:
+                self._rep_start_wrist_y = wrist_pos[1]
+                self._min_wrist_y = wrist_pos[1]
+            else:
+                self._min_wrist_y = min(
+                    self._min_wrist_y if self._min_wrist_y is not None else wrist_pos[1],
+                    wrist_pos[1],
+                )
+
+        # 2. Handle missing landmark tracking
         if angle is None:
             self._missing_frames_counter += 1
             if self._missing_frames_counter >= t.max_missing_frames:
                 # Reset active movement if tracking has been lost for too long
-                self._state = CurlState.EXTENDED
-                self._frames_in_current_rep = 0
-                self._contraction_counter = 0
+                self.discard_in_progress_rep()
                 self._has_confirmed_extension = False
-                self._min_angle_in_rep = 180.0
             return self._state, self._rep_count, False
 
         self._missing_frames_counter = 0
         self._last_valid_angle = angle
         rep_completed_this_frame = False
 
-        # 2. Check for baseline extension confirmation
+        # 3. Check for baseline extension confirmation
         if not self._has_confirmed_extension:
             if angle >= t.extension_angle:
                 self._has_confirmed_extension = True
@@ -157,12 +210,12 @@ class CurlStateMachine:
                 self._state = CurlState.EXTENDED
                 return self._state, self._rep_count, False
 
-        # 3. Track excursion & minimum angle during rep
+        # 4. Track excursion & minimum angle during rep
         if self._state != CurlState.EXTENDED:
             self._frames_in_current_rep += 1
             self._min_angle_in_rep = min(self._min_angle_in_rep, angle)
 
-        # 4. State Transitions
+        # 5. State Transitions
         if self._state == CurlState.EXTENDED:
             if angle < t.curling_angle:
                 self._state = CurlState.CURLING
@@ -171,6 +224,9 @@ class CurlStateMachine:
                 self._rep_start_angle = angle
                 self._rep_start_time = timestamp_sec
                 self._contraction_counter = 0
+                self._max_upper_arm_dev_in_rep = self._current_upper_arm_deviation
+                self._rep_start_wrist_y = wrist_pos[1] if wrist_pos else None
+                self._min_wrist_y = wrist_pos[1] if wrist_pos else None
             else:
                 self._contraction_counter = 0
 
@@ -182,10 +238,7 @@ class CurlStateMachine:
                     self._contraction_counter = 0
             elif angle >= t.extension_angle:
                 # Aborted partial curl: returned to extension without reaching peak contraction
-                self._state = CurlState.EXTENDED
-                self._frames_in_current_rep = 0
-                self._contraction_counter = 0
-                self._min_angle_in_rep = 180.0
+                self.discard_in_progress_rep()
             else:
                 self._contraction_counter = 0
 
@@ -197,39 +250,88 @@ class CurlStateMachine:
         elif self._state == CurlState.UNCURLING:
             if angle >= t.extension_angle:
                 # Full cycle completion check:
-                # Must have reached peak contraction (min_angle <= contraction_angle)
-                # and satisfied minimum frame duration
+                # Must have reached peak contraction and satisfied minimum duration
                 if (
                     self._min_angle_in_rep <= t.contraction_angle
                     and self._frames_in_current_rep >= t.min_rep_frames
                 ):
+                    valid_movement = True
+                    faults = []
+
+                    if t.enable_movement_gate:
+                        # 1. Check upper-arm stability
+                        if (
+                            baseline_upper_arm_angle is not None
+                            and self._max_upper_arm_dev_in_rep > t.max_upper_arm_deviation_deg
+                        ):
+                            valid_movement = False
+                            faults.append(
+                                f"EXCESSIVE_UPPER_ARM_SWING ({self._max_upper_arm_dev_in_rep:.1f}deg > {t.max_upper_arm_deviation_deg:.1f}deg)"
+                            )
+
+                        # 2. Check wrist vertical trajectory travel (upward displacement in normalized Y)
+                        if self._rep_start_wrist_y is not None and self._min_wrist_y is not None:
+                            travel = self._rep_start_wrist_y - self._min_wrist_y
+                            if travel < t.min_wrist_vertical_travel:
+                                valid_movement = False
+                                faults.append(
+                                    f"INSUFFICIENT_WRIST_VERTICAL_TRAVEL ({travel:.2f} < {t.min_wrist_vertical_travel:.2f})"
+                                )
+
                     self._state = CurlState.EXTENDED
-                    self._rep_count += 1
-                    rep_completed_this_frame = True
-                    self._last_rep_result = RepResult(
-                        rep_number=self._rep_count,
-                        arm=self.side,
-                        start_time=self._rep_start_time,
-                        end_time=timestamp_sec,
-                        duration=max(0.0, timestamp_sec - self._rep_start_time),
-                        start_angle=self._rep_start_angle,
-                        minimum_angle=self._min_angle_in_rep,
-                        final_angle=angle,
-                        range_of_motion=max(
-                            0.0, max(self._rep_start_angle, angle) - self._min_angle_in_rep
-                        ),
-                        full_rom_achieved=(
-                            self._min_angle_in_rep <= t.contraction_angle
-                            and angle >= t.extension_angle
-                        ),
-                        quality_status="VALID",
-                    )
+                    if valid_movement:
+                        self._rep_count += 1
+                        rep_completed_this_frame = True
+                        self._last_rep_result = RepResult(
+                            rep_number=self._rep_count,
+                            arm=self.side,
+                            start_time=self._rep_start_time,
+                            end_time=timestamp_sec,
+                            duration=max(0.0, timestamp_sec - self._rep_start_time),
+                            start_angle=self._rep_start_angle,
+                            minimum_angle=self._min_angle_in_rep,
+                            final_angle=angle,
+                            range_of_motion=max(
+                                0.0, max(self._rep_start_angle, angle) - self._min_angle_in_rep
+                            ),
+                            full_rom_achieved=(
+                                self._min_angle_in_rep <= t.contraction_angle
+                                and angle >= t.extension_angle
+                            ),
+                            detected_faults=faults,
+                            quality_status="VALID",
+                        )
+                    else:
+                        # Rejected invalid movement — do not increment rep count
+                        rep_completed_this_frame = False
+                        self._last_rep_result = RepResult(
+                            rep_number=self._rep_count + 1,
+                            arm=self.side,
+                            start_time=self._rep_start_time,
+                            end_time=timestamp_sec,
+                            duration=max(0.0, timestamp_sec - self._rep_start_time),
+                            start_angle=self._rep_start_angle,
+                            minimum_angle=self._min_angle_in_rep,
+                            final_angle=angle,
+                            range_of_motion=max(
+                                0.0, max(self._rep_start_angle, angle) - self._min_angle_in_rep
+                            ),
+                            full_rom_achieved=(
+                                self._min_angle_in_rep <= t.contraction_angle
+                                and angle >= t.extension_angle
+                            ),
+                            detected_faults=faults,
+                            quality_status="REJECTED",
+                        )
                 else:
                     self._state = CurlState.EXTENDED
 
                 self._frames_in_current_rep = 0
                 self._contraction_counter = 0
                 self._min_angle_in_rep = 180.0
+                self._max_upper_arm_dev_in_rep = 0.0
+                self._rep_start_wrist_y = None
+                self._min_wrist_y = None
 
             elif angle <= t.contraction_angle:
                 # Re-curling before reaching bottom extension
@@ -251,3 +353,8 @@ class CurlStateMachine:
         self._rep_start_angle = 180.0
         self._rep_start_time = 0.0
         self._last_rep_result = None
+        self._current_upper_arm_deviation = 0.0
+        self._max_upper_arm_dev_in_rep = 0.0
+        self._rep_start_wrist_y = None
+        self._min_wrist_y = None
+
