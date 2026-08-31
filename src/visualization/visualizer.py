@@ -3,6 +3,7 @@
 Strictly decoupled from pose estimation logic and workout domain rules.
 """
 
+import math
 import time
 from typing import Any, Optional, Tuple
 import cv2
@@ -171,73 +172,278 @@ class PoseVisualizer:
             cv2.LINE_AA,
         )
 
+    @staticmethod
+    def get_alignment_color(score: float) -> Tuple[int, int, int]:
+        """Return a smooth BGR color interpolated across Red (poor) -> Yellow (fair) -> Green (good)."""
+        score = max(0.0, min(1.0, score))
+        if score < 0.60:
+            # Red (40, 40, 230) to Orange/Yellow (0, 160, 255)
+            t = score / 0.60
+            b = int(40 * (1.0 - t) + 0 * t)
+            g = int(40 * (1.0 - t) + 160 * t)
+            r = int(230 * (1.0 - t) + 255 * t)
+        elif score < 0.85:
+            # Orange/Yellow (0, 160, 255) to Yellow-Green (0, 230, 200)
+            t = (score - 0.60) / 0.25
+            b = 0
+            g = int(160 * (1.0 - t) + 230 * t)
+            r = int(255 * (1.0 - t) + 200 * t)
+        else:
+            # Yellow-Green (0, 230, 200) to Vibrant Green (0, 255, 120)
+            t = (score - 0.85) / 0.15
+            b = 0
+            g = int(230 * (1.0 - t) + 255 * t)
+            r = int(200 * (1.0 - t) + 0 * t)
+        return (b, g, r)
+
+    def draw_adaptive_reference_body(
+        self,
+        frame: np.ndarray,
+        reference_pose: Optional[Any],
+        scores: Optional[Any],
+        highlight_region: str = "none",
+    ) -> None:
+        """Render the ideal reference pose with each body segment colored by its individual regional alignment state.
+
+        Args:
+            frame: OpenCV BGR frame (modified in-place).
+            reference_pose: AdaptiveReferencePose joint coordinates.
+            scores: Calculated alignment score metrics containing regional results.
+            highlight_region: Active checkpoint region to visually emphasize.
+        """
+        if reference_pose is None:
+            return
+
+        h, w = frame.shape[:2]
+
+        def to_disp(pt: Tuple[float, float]) -> Tuple[int, int]:
+            disp_x = int((1.0 - pt[0]) * w) if self.mirror else int(pt[0] * w)
+            disp_y = int(pt[1] * h)
+            return (disp_x, disp_y)
+
+        head_pt = to_disp(reference_pose.head)
+        mid_sh_pt = to_disp(reference_pose.mid_shoulder)
+        l_sh_pt = to_disp(reference_pose.left_shoulder)
+        r_sh_pt = to_disp(reference_pose.right_shoulder)
+        l_el_pt = to_disp(reference_pose.left_elbow)
+        r_el_pt = to_disp(reference_pose.right_elbow)
+        l_wr_pt = to_disp(reference_pose.left_wrist)
+        r_wr_pt = to_disp(reference_pose.right_wrist)
+        l_hip_pt = to_disp(reference_pose.left_hip)
+        r_hip_pt = to_disp(reference_pose.right_hip)
+
+        overlay = frame.copy()
+
+        # Extract per-region alignment colors
+        regions = scores.regions if (scores and hasattr(scores, "regions")) else {}
+
+        def get_reg_color(reg_id: str, default_score: float = 1.0) -> Tuple[int, int, int]:
+            if reg_id in regions:
+                reg = regions[reg_id]
+                if getattr(reg.state, "value", reg.state) == "green":
+                    return (0, 255, 120)  # Green
+                elif getattr(reg.state, "value", reg.state) == "yellow":
+                    return (0, 215, 255)  # Amber / Yellow
+                else:
+                    return (40, 40, 230)  # Red
+            return PoseVisualizer.get_alignment_color(default_score)
+
+        torso_col = get_reg_color("torso", scores.torso_score if scores else 1.0)
+        sh_col = get_reg_color("shoulders", scores.shoulders_score if scores else 1.0)
+        l_ua_col = get_reg_color("left_elbow", scores.left_elbow_score if scores else 1.0)
+        r_ua_col = get_reg_color("right_elbow", scores.right_elbow_score if scores else 1.0)
+        l_fa_col = get_reg_color("left_wrist", scores.left_wrist_score if scores else 1.0)
+        r_fa_col = get_reg_color("right_wrist", scores.right_wrist_score if scores else 1.0)
+        quiet_color = (175, 175, 175)
+
+        # Region check flags
+        hl = highlight_region.lower()
+        hl_torso = "torso" in hl or "orientation" in hl
+        hl_shoulders = "shoulder" in hl or "orientation" in hl
+        hl_l_el = "left_elbow" in hl or "elbows" in hl or "arms" in hl
+        hl_r_el = "right_elbow" in hl or "elbows" in hl or "arms" in hl
+        hl_l_wr = "left_wrist" in hl or "wrists" in hl or "arms" in hl
+        hl_r_wr = "right_wrist" in hl or "wrists" in hl or "arms" in hl
+
+        # 1. Head & Neck
+        head_col = (0, 215, 255) if "body" in hl else quiet_color
+        head_radius = max(8, int(0.035 * min(w, h)))
+        cv2.circle(overlay, head_pt, head_radius, head_col, 2, cv2.LINE_AA)
+        cv2.line(overlay, head_pt, mid_sh_pt, head_col, 2, cv2.LINE_AA)
+
+        # 2. Shoulders
+        sh_th = 4 if hl_shoulders else 2
+        cv2.line(overlay, mid_sh_pt, l_sh_pt, sh_col, sh_th, cv2.LINE_AA)
+        cv2.line(overlay, mid_sh_pt, r_sh_pt, sh_col, sh_th, cv2.LINE_AA)
+
+        # 3. Upper Arms
+        l_ua_th = 4 if hl_l_el else 2
+        r_ua_th = 4 if hl_r_el else 2
+        cv2.line(overlay, l_sh_pt, l_el_pt, l_ua_col, l_ua_th, cv2.LINE_AA)
+        cv2.line(overlay, r_sh_pt, r_el_pt, r_ua_col, r_ua_th, cv2.LINE_AA)
+
+        # 4. Forearms
+        l_fa_th = 4 if hl_l_wr else 2
+        r_fa_th = 4 if hl_r_wr else 2
+        cv2.line(overlay, l_el_pt, l_wr_pt, l_fa_col, l_fa_th, cv2.LINE_AA)
+        cv2.line(overlay, r_el_pt, r_wr_pt, r_fa_col, r_fa_th, cv2.LINE_AA)
+
+        # 5. Torso & Hips
+        torso_th = 4 if hl_torso else 2
+        cv2.line(overlay, l_sh_pt, l_hip_pt, torso_col, torso_th, cv2.LINE_AA)
+        cv2.line(overlay, r_sh_pt, r_hip_pt, torso_col, torso_th, cv2.LINE_AA)
+        cv2.line(overlay, l_hip_pt, r_hip_pt, torso_col, torso_th, cv2.LINE_AA)
+
+        # 6. Knees
+        if reference_pose.left_knee and reference_pose.right_knee:
+            l_knee_pt = to_disp(reference_pose.left_knee)
+            r_knee_pt = to_disp(reference_pose.right_knee)
+            cv2.line(overlay, l_hip_pt, l_knee_pt, quiet_color, 2, cv2.LINE_AA)
+            cv2.line(overlay, r_hip_pt, r_knee_pt, quiet_color, 2, cv2.LINE_AA)
+
+        # 7. Joint Target Rings (Distinctive double-ring styling for wrists and joints)
+        joint_targets = [
+            (l_sh_pt, sh_col, hl_shoulders, False),
+            (r_sh_pt, sh_col, hl_shoulders, False),
+            (l_el_pt, l_ua_col, hl_l_el, False),
+            (r_el_pt, r_ua_col, hl_r_el, False),
+            (l_wr_pt, l_fa_col, hl_l_wr, True),
+            (r_wr_pt, r_fa_col, hl_r_wr, True),
+            (l_hip_pt, torso_col, hl_torso, False),
+            (r_hip_pt, torso_col, hl_torso, False),
+        ]
+        for pt, col, is_hl, is_wrist in joint_targets:
+            if is_wrist:
+                r1 = 6 if is_hl else 4
+                r2 = 15 if is_hl else 11
+                cv2.circle(overlay, pt, r1, col, -1, cv2.LINE_AA)
+                cv2.circle(overlay, pt, r2, col, 2 if is_hl else 1, cv2.LINE_AA)
+                # Subtle crosshair ticks for explicit wrist target visualization
+                cv2.line(overlay, (pt[0], pt[1] - r2 - 3), (pt[0], pt[1] - r2 + 2), col, 1, cv2.LINE_AA)
+                cv2.line(overlay, (pt[0], pt[1] + r2 - 2), (pt[0], pt[1] + r2 + 3), col, 1, cv2.LINE_AA)
+            else:
+                r1 = 6 if is_hl else 4
+                r2 = 14 if is_hl else 9
+                cv2.circle(overlay, pt, r1, col, -1, cv2.LINE_AA)
+                cv2.circle(overlay, pt, r2, col, 2 if is_hl else 1, cv2.LINE_AA)
+
+        # Alpha blend overlay onto frame
+        alpha = 0.50 if highlight_region != "none" else 0.35
+        cv2.addWeighted(overlay, alpha, frame, 1.0 - alpha, 0, frame)
+
     def draw_setup_guide(
         self,
         frame: np.ndarray,
         feedback: SetupFeedback,
         session: Optional[WorkoutSession] = None,
+        pose_result: Optional[PoseResult] = None,
     ) -> None:
-        """Render the positioning layout guide, target markers, and actionable setup guidance.
+        """Render the adaptive human reference pose, sequential checklist, and progressive actionable guidance.
 
         Args:
             frame: OpenCV BGR image (modified in-place).
             feedback: Structured feedback from SetupChecker.
             session: Current WorkoutSession metadata.
+            pose_result: Current detected pose landmarks.
         """
         h, w = frame.shape[:2]
 
-        # 1. Draw Target Regions for Left and Right Elbows (transformed to mirror display coords)
-        l_tx = int((1.0 - feedback.left_target_pos[0]) * w) if self.mirror else int(feedback.left_target_pos[0] * w)
-        l_ty = int(feedback.left_target_pos[1] * h)
-        r_tx = int((1.0 - feedback.right_target_pos[0]) * w) if self.mirror else int(feedback.right_target_pos[0] * w)
-        r_ty = int(feedback.right_target_pos[1] * h)
-        radius = int(0.08 * min(w, h))
-
-        # Helper to draw target marker
-        def draw_target(
-            center: Tuple[int, int],
-            is_aligned: bool,
-            label: str,
-            current_pt: Optional[Tuple[float, float]],
-        ):
-            cx, cy = center
-            color = (0, 255, 120) if is_aligned else (0, 165, 255)  # Green if aligned, Amber if not
-
-            # Outer dashed/semi-transparent ring
-            cv2.circle(frame, (cx, cy), radius, color, 2, cv2.LINE_AA)
-            cv2.circle(frame, (cx, cy), 6, color, -1, cv2.LINE_AA)
-            cv2.putText(
+        # 1. Render Reference Body with Per-Body-Part Regional Colors
+        if feedback.reference_pose is not None:
+            self.draw_adaptive_reference_body(
                 frame,
-                label,
-                (cx - 35, cy + radius + 20),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.45,
-                color,
-                1,
-                cv2.LINE_AA,
+                feedback.reference_pose,
+                feedback.scores,
+                highlight_region=feedback.highlight_region,
             )
 
-            # Draw directional arrow from current landmark to target if not aligned
-            if not is_aligned and current_pt is not None:
-                cur_x = int((1.0 - current_pt[0]) * w) if self.mirror else int(current_pt[0] * w)
-                cur_y = int(current_pt[1] * h)
-                cv2.circle(frame, (cur_x, cur_y), 5, (0, 200, 255), -1, cv2.LINE_AA)
+        # Draw detected user wrist points during setup so actual vs target hand positions are visible
+        if pose_result and pose_result.has_pose:
+            l_wr_lm = pose_result.get_landmark(15) or pose_result.get_landmark_by_name("LEFT_WRIST")
+            r_wr_lm = pose_result.get_landmark(16) or pose_result.get_landmark_by_name("RIGHT_WRIST")
+            regions = feedback.scores.regions if (feedback.scores and hasattr(feedback.scores, "regions")) else {}
+
+            if l_wr_lm and l_wr_lm.visibility >= self.min_visibility:
+                l_pt = (
+                    int((1.0 - l_wr_lm.x) * w) if self.mirror else int(l_wr_lm.x * w),
+                    int(l_wr_lm.y * h),
+                )
+                l_col = (0, 255, 120) if (regions.get("left_wrist") and regions["left_wrist"].passed) else (0, 215, 255)
+                cv2.circle(frame, l_pt, 5, l_col, -1, cv2.LINE_AA)
+
+            if r_wr_lm and r_wr_lm.visibility >= self.min_visibility:
+                r_pt = (
+                    int((1.0 - r_wr_lm.x) * w) if self.mirror else int(r_wr_lm.x * w),
+                    int(r_wr_lm.y * h),
+                )
+                r_col = (0, 255, 120) if (regions.get("right_wrist") and regions["right_wrist"].passed) else (0, 215, 255)
+                cv2.circle(frame, r_pt, 5, r_col, -1, cv2.LINE_AA)
+
+        # 2. Draw Progressive Directional Guidance Cue
+        if feedback.priority_arrow is not None:
+            start_raw, end_raw = feedback.priority_arrow
+            cur_x = (1.0 - start_raw[0]) * w if self.mirror else start_raw[0] * w
+            cur_y = start_raw[1] * h
+            tgt_x = (1.0 - end_raw[0]) * w if self.mirror else end_raw[0] * w
+            tgt_y = end_raw[1] * h
+
+            dx = tgt_x - cur_x
+            dy = tgt_y - cur_y
+            pixel_dist = math.hypot(dx, dy)
+
+            # Determine active regional state
+            regions = feedback.scores.regions if (feedback.scores and hasattr(feedback.scores, "regions")) else {}
+            active_reg = regions.get(feedback.highlight_region) if feedback.highlight_region in regions else None
+            active_state = getattr(active_reg.state, "value", active_reg.state) if active_reg else ("green" if feedback.is_aligned else "yellow")
+
+            cur_pt = (int(cur_x), int(cur_y))
+            tgt_pt = (int(tgt_x), int(tgt_y))
+
+            # Progressive behavior based on error magnitude & regional state
+            if active_state == "green" or pixel_dist <= 8.0:
+                # Small error / aligned -> subtle green target lock ring (no distracting arrow)
+                cv2.circle(frame, tgt_pt, 9, (0, 255, 120), 2, cv2.LINE_AA)
+                cv2.circle(frame, tgt_pt, 3, (0, 255, 120), -1, cv2.LINE_AA)
+                if pixel_dist > 2.0:
+                    cv2.circle(frame, cur_pt, 4, (0, 255, 120), -1, cv2.LINE_AA)
+            elif active_state == "yellow" or pixel_dist <= 35.0:
+                # Moderate error -> smaller amber cue (arrow length 18-40px, thickness 2)
+                arrow_len = max(18.0, min(40.0, pixel_dist * 0.75))
+                scale = arrow_len / max(0.001, pixel_dist)
+                end_px = (int(cur_x + dx * scale), int(cur_y + dy * scale))
+
+                cv2.circle(frame, cur_pt, 4, (0, 215, 255), -1, cv2.LINE_AA)
+                cv2.circle(frame, tgt_pt, 8, (0, 215, 255), 1, cv2.LINE_AA)
                 cv2.arrowedLine(
                     frame,
-                    (cur_x, cur_y),
-                    (cx, cy),
-                    (0, 165, 255),
+                    cur_pt,
+                    end_px,
+                    (0, 215, 255),
                     2,
-                    tipLength=0.25,
+                    tipLength=0.30,
+                    line_type=cv2.LINE_AA,
+                )
+            else:
+                # Large error -> stronger red/coral cue (arrow length 42-70px, thickness 3)
+                arrow_len = max(42.0, min(70.0, pixel_dist * 0.85))
+                scale = arrow_len / max(0.001, pixel_dist)
+                end_px = (int(cur_x + dx * scale), int(cur_y + dy * scale))
+
+                cv2.circle(frame, cur_pt, 5, (40, 40, 230), -1, cv2.LINE_AA)
+                cv2.circle(frame, tgt_pt, 11, (40, 40, 230), 2, cv2.LINE_AA)
+                cv2.arrowedLine(
+                    frame,
+                    cur_pt,
+                    end_px,
+                    (40, 40, 230),
+                    3,
+                    tipLength=0.35,
                     line_type=cv2.LINE_AA,
                 )
 
-        draw_target((l_tx, l_ty), feedback.left_elbow_aligned, "LEFT ELBOW", feedback.left_current_pos)
-        draw_target((r_tx, r_ty), feedback.right_elbow_aligned, "RIGHT ELBOW", feedback.right_current_pos)
-
-        # 2. Top Guidance Banner Panel
-        banner_w = int(w * 0.70)
-        banner_h = 75
+        # 3. Top Guidance Banner Panel
+        banner_w = int(w * 0.84)
+        banner_h = 104
         bx1 = (w - banner_w) // 2
         by1 = 12
         bx2 = bx1 + banner_w
@@ -245,19 +451,39 @@ class PoseVisualizer:
 
         overlay = frame.copy()
         cv2.rectangle(overlay, (bx1, by1), (bx2, by2), (20, 20, 20), -1)
-        cv2.addWeighted(overlay, 0.75, frame, 0.25, 0, frame)
+        cv2.addWeighted(overlay, 0.82, frame, 0.18, 0, frame)
+        cv2.rectangle(frame, (bx1, by1), (bx2, by2), (70, 70, 70), 1)
 
-        # Title & Variation
-        var_text = session.exercise.variation_display_name if session else "Bicep Curl"
-        target_text = f"Target: {session.target_reps} Reps" if session else ""
+        # Header Title: Sequential Step Progress
+        step_idx = feedback.active_step_index
+        total_steps = feedback.total_steps
+        step_text = f"SETUP: Step {step_idx} / {total_steps}"
+        if feedback.all_checkpoints_passed:
+            step_text = "SETUP: All Checkpoints Compliant"
+
         cv2.putText(
             frame,
-            f"SETUP: {var_text.upper()}  ({target_text})",
+            step_text,
             (bx1 + 15, by1 + 22),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.5,
-            (200, 200, 200),
+            0.50,
+            (255, 255, 255),
             1,
+            cv2.LINE_AA,
+        )
+
+        # Setup Alignment Score Badge
+        overall_score = feedback.scores.overall if feedback.scores else 0.0
+        score_pct = int(overall_score * 100)
+        score_col = self.get_alignment_color(overall_score)
+        cv2.putText(
+            frame,
+            f"ALIGNMENT: {score_pct}%",
+            (bx2 - 180, by1 + 22),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.50,
+            score_col,
+            2,
             cv2.LINE_AA,
         )
 
@@ -266,31 +492,76 @@ class PoseVisualizer:
         cv2.putText(
             frame,
             feedback.message,
-            (bx1 + 15, by1 + 46),
+            (bx1 + 15, by1 + 48),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.6,
+            0.62,
             msg_color,
             2,
             cv2.LINE_AA,
         )
 
-        # Progress bar for holding position
+        # Sequential Checklist Status Chips (Colored by individual state)
+        if feedback.checkpoint_statuses:
+            chip_x = bx1 + 15
+            chip_y = by1 + 72
+            for cp in feedback.checkpoint_statuses:
+                cp_state = getattr(cp.state, "value", cp.state) if hasattr(cp, "state") else ("green" if cp.passed else "red")
+                if cp_state == "green" or cp.passed:
+                    chip_label = f"[{cp.name}]"
+                    col = (0, 255, 120)  # Green
+                elif cp_state == "yellow":
+                    chip_label = f"[{cp.name}]"
+                    col = (0, 215, 255)  # Amber
+                elif cp.step_number == step_idx:
+                    chip_label = f"[{cp.name}]"
+                    col = (40, 40, 230)  # Red active
+                else:
+                    chip_label = f"[{cp.name}]"
+                    col = (130, 130, 130)  # Gray pending
+
+                cv2.putText(
+                    frame,
+                    chip_label,
+                    (chip_x, chip_y),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.38,
+                    col,
+                    1,
+                    cv2.LINE_AA,
+                )
+                chip_x += int(len(chip_label) * 8.5) + 10
+
+        # Debounced Hold Countdown Progress Bar
         bar_x1 = bx1 + 15
-        bar_y1 = by1 + 55
+        bar_y1 = by1 + 86
         bar_w = banner_w - 30
         bar_h = 8
-        cv2.rectangle(frame, (bar_x1, bar_y1), (bar_x1 + bar_w, bar_y1 + bar_h), (60, 60, 60), -1)
+        cv2.rectangle(frame, (bar_x1, bar_y1), (bar_x1 + bar_w, bar_y1 + bar_h), (50, 50, 50), -1)
         fill_w = int(bar_w * feedback.ready_progress)
         if fill_w > 0:
+            bar_col = (0, 255, 120) if feedback.ready_progress >= 1.0 else (0, 215, 255)
             cv2.rectangle(
                 frame,
                 (bar_x1, bar_y1),
                 (bar_x1 + fill_w, bar_y1 + bar_h),
-                (0, 255, 120) if feedback.ready_progress >= 1.0 else (0, 215, 255),
+                bar_col,
                 -1,
             )
 
-        # 3. Bottom Controls Info Bar
+        # 4. Bottom Controls Info Bar
+        controls_text = "[1/2/3] Grip Variation  |  [+/-] Target Reps  |  [SPACE] Force Start  |  [q] Quit"
+        cv2.putText(
+            frame,
+            controls_text,
+            (20, h - 18),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.45,
+            (220, 220, 220),
+            1,
+            cv2.LINE_AA,
+        )
+
+        # 4. Bottom Controls Info Bar
         controls_text = "[1/2/3] Grip Variation  |  [+/-] Target Reps  |  [SPACE] Force Start  |  [q] Quit"
         cv2.putText(
             frame,
@@ -697,14 +968,14 @@ class PoseVisualizer:
         if state == SessionState.SETUP:
             self.draw_overlays(canvas, fps, pose_result)
             if session.setup_feedback:
-                self.draw_setup_guide(canvas, session.setup_feedback, session)
+                self.draw_setup_guide(canvas, session.setup_feedback, session, pose_result=pose_result)
 
         # READY Stage: Ready banner + positioning guide
         elif state == SessionState.READY:
             self.draw_overlays(canvas, fps, pose_result)
             self.draw_ready_banner(canvas, session)
             if session.setup_feedback:
-                self.draw_setup_guide(canvas, session.setup_feedback, session)
+                self.draw_setup_guide(canvas, session.setup_feedback, session, pose_result=pose_result)
 
         # ACTIVE Stage: Full skeleton, Active HUD, angles
         elif state == SessionState.ACTIVE:

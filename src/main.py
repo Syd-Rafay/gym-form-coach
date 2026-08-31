@@ -17,6 +17,7 @@ Controls:
 import argparse
 import sys
 import time
+import traceback
 from typing import Optional
 import cv2
 
@@ -350,6 +351,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
         return 0
     except Exception as exc:
         print(f"[ERROR] Unexpected runtime error: {exc}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
         return 1
     finally:
         print("[INFO] Cleaning up and releasing resources...")

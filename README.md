@@ -3,7 +3,7 @@
 Gym Form Coach is an undergraduate Electrical Engineering Final Year Project (FYP).
 
 The system implements a modular computer vision pipeline providing a guided exercise-session experience:
-**Webcam Capture (OpenCV) → MediaPipe Pose Estimation → Standardized Landmark Representation → Geometry & Joint-Angle Extraction → Setup/Calibration Positioning Guide → Session Lifecycle Management → Temporal Smoothing & Multi-Signal Repetition Gate → Context-Aware Visualizer & CSV Recorder**
+**Webcam Capture (OpenCV) → MediaPipe Pose Estimation → Standardized Landmark Representation → Geometry & Joint-Angle Extraction → Adaptive Reference Setup & Alignment Scoring → Session Lifecycle Management → Temporal Smoothing & Multi-Signal Repetition Gate → Context-Aware Visualizer & CSV Recorder**
 
 ---
 
@@ -22,10 +22,10 @@ The application operates as a stateful, guided workout session with continuous a
     └──────┬───────┘
            │
            ▼
-    ┌──────────────┐       Normalized target layout overlays camera feed;
-    │    SETUP     │ ────► checks landmark visibility, framing, upright posture,
-    └──────┬───────┘       and elbow spatial zones with directional guidance.
-           │ Position held continuously (15 frames / ~0.5s)
+    ┌──────────────┐       Adaptive semi-transparent ghost body overlays camera feed;
+    │    SETUP     │ ────► estimates body proportions and calculates real-time
+    └──────┬───────┘       Setup Alignment Score (0%–100%) with dynamic directional guidance.
+           │ Position held continuously (Score >= 85% for 15 frames / ~0.5s)
            ▼
     ┌──────────────┐       Green readiness banner; anchors user posture baseline.
     │    READY     │ ────► Rep counter is armed; transitions upon first curl motion.
@@ -48,6 +48,91 @@ The application operates as a stateful, guided workout session with continuous a
     │   COMPLETE   │ ────► Press 's' to reset for a new set, or 'q' to quit.
     └──────────────┘
 ```
+
+---
+
+## Setup v5: Two-Layer Architecture, Standing Axis & Progressive Guidance
+
+To ensure setup feels natural while enforcing genuine exercise posture standards, Gym Form Coach employs **Setup v5 (Strict-but-Natural Multi-Signal Setup)**:
+
+```
+                          USER CAMERA FRAME
+                                  ↓
+                  ┌───────────────────────────────┐
+                  │ Layer 1: Adaptive Placement   │
+                  │ - Center (cx, cy)             │
+                  │ - Scale & Measured Dimensions │
+                  └───────────────┬───────────────┘
+                                  │ (Translation & Scale ONLY)
+                                  ▼
+                  ┌───────────────────────────────┐
+                  │ Layer 2: Invariant Ideal Pose │
+                  │ - Vertical Torso (0° tilt)    │
+                  │ - Level Shoulders (0° tilt)   │
+                  │ - Side Elbows & Hanging Arms  │
+                  │ - Explicit Wrist Target Rings │
+                  └───────────────┬───────────────┘
+                                  │
+                                  ▼
+                  ┌───────────────────────────────┐
+                  │ Regional Alignment Scorer     │
+                  │ Evaluates each body part:     │
+                  │  - Torso & Hips:[R/Y/G]       │
+                  │  - Shoulders:   [R/Y/G]       │
+                  │  - Left Elbow:  [R/Y/G]       │
+                  │  - Right Elbow: [R/Y/G]       │
+                  │  - Left Wrist:  [R/Y/G]       │
+                  │  - Right Wrist: [R/Y/G]       │
+                  │  - Extension:   [R/Y/G]       │
+                  └───────────────┬───────────────┘
+                                  │
+                 ┌────────────────┴────────────────┐
+                 ▼                                 ▼
+    ┌───────────────────────────┐    ┌───────────────────────────┐
+    │ Constraint Readiness Gate │    │ Progressive Guidance HUD  │
+    │ ALL required regions == G │    │  - Error-proportional cue │
+    │ for 12 frames -> READY    │    │  - Subtle green lock ring │
+    └───────────────────────────┘    └───────────────────────────┘
+```
+
+### 1. The Two Layers: Placement vs Posture
+- **Layer 1 (Adaptive Placement & Scale)**: Smoothly tracks the user's position in camera $(c_x, c_y)$, camera distance/scale, and measured body proportions. When the user moves slightly left/right or steps closer/farther, the guide follows naturally.
+- **Layer 2 (Invariant Ideal Exercise Guide)**: Represents the biomechanically ideal standing bicep curl starting stance (upright vertical torso, level horizontal shoulders, upper arms hanging naturally by sides, forearms extended downwards). The ideal posture relationships **never warp or absorb bad user postures** (such as shrugging or elbow flare).
+
+### 2. Hip + Torso Standing Validation
+- **Primary Signals**:
+  - Shoulder midpoint $\to$ Hip midpoint torso axis vector angle relative to upward vertical ($\le 12.0^\circ$ for `GREEN`, $12.0^\circ - 18.0^\circ$ for `YELLOW`, $> 18.0^\circ$ for `RED`).
+  - Lateral center offset $|\text{mid\_shoulder}_x - \text{mid\_hip}_x|$ ($\le 0.050$ for `GREEN`, $\le 0.085$ for `YELLOW`, $> 0.085$ for `RED`).
+- **Secondary Supporting Signal**:
+  - Projected 2D torso-length / shoulder-width aspect ratio. Mild foreshortening ($< 1.15$) triggers a forward-lean `YELLOW` advisory (`"Stand upright — avoid leaning forward"`). Multiple signal agreement ($< 0.95$ with elevated tilt) triggers `RED`.
+
+### 3. Progressive Directional Guidance
+Visual cues scale dynamically with error magnitude:
+- **`RED` (Large Error, $> 35\text{ px}$)**: Prominent red/coral arrow ($42 - 70\text{ px}$, thickness 3).
+- **`YELLOW` (Moderate Error, $8 - 35\text{ px}$)**: Moderate amber arrow ($18 - 40\text{ px}$, thickness 2).
+- **`GREEN` (Small Error / Aligned, $\le 8\text{ px}$)**: No distracting arrow. Replaced with a subtle green target lock ring (`(0, 255, 120)`).
+
+### 4. Wrist & Forearm Setup Visibility
+- **Explicit Target Rings**: Concentric target circles with crosshair markers highlight ideal starting hand positions.
+- **Detected User Forearm Overlay**: User's detected wrist points are visible during setup, colorized by their regional alignment status.
+- **Directional Hints**: Specific directional feedback (`"Lower left hand down naturally by side"`, `"Move left hand slightly inward"`).
+
+### 5. Strict Constraint Readiness Gate & Temporal Hysteresis
+- **Constraint Gate**: An overall composite percentage alone cannot trigger `READY`. Advancing to `READY` strictly requires **every required body region to reach `GREEN` simultaneously**.
+- **Temporal Hysteresis**:
+  - `GREEN` across all regions: Increments debounced hold counter (target: 12 frames / ~0.4s).
+  - `Brief YELLOW` (1–2 frames of webcam noise): Hold counter is preserved without immediate wipeout.
+  - `Sustained YELLOW` (> 2 frames): Resets hold counter to 0.
+  - `RED` on any required region: Resets hold counter immediately.
+
+### 6. Active Posture Monitoring
+- During `ACTIVE` mode, background checkpoints monitor torso lean and shoulder tilt:
+  - **Soft Advisory**: Minor sway ($18^\circ - 32^\circ$ torso tilt) triggers a visual advisory banner (`"Keep torso upright and steady"`) without interrupting rep counting.
+  - **Hard Invalidation**: Severe form breakdown ($> 32^\circ$ torso tilt) or tracking dropout ($\ge 5$ frames) triggers `TEMPORARILY_INVALID`, cancels in-progress reps, and enters debounced `RECOVERY`.
+
+> [!NOTE]
+> **Prototype Guidance Disclaimer**:
+> Setup Alignment and Active Posture monitoring are internal computer-vision guidance heuristics designed to assist webcam positioning. They are **not** clinical diagnostics or medical injury-prevention guarantees.
 
 ---
 
@@ -114,6 +199,8 @@ gym-form-coach/
 │   │   └── eval_harness.py    # Quantitative benchmark harness (Baseline vs Robust)
 │   ├── setup/
 │   │   ├── __init__.py
+│   │   ├── reference_body.py  # BodyProportionsEstimator & AdaptiveReferencePose generator
+│   │   ├── alignment_scorer.py# Multi-signal Setup Alignment Scorer & priority correction
 │   │   └── setup_checker.py   # Normalized positioning guide, target zones, active checking & posture baseline
 │   ├── session/
 │   │   ├── __init__.py
@@ -124,10 +211,10 @@ gym-form-coach/
 │   │   └── recorder.py        # CSV angle recorder with start/stop/toggle
 │   ├── visualization/
 │   │   ├── __init__.py
-│   │   └── visualizer.py      # Context-aware rendering: Setup guide, Ready banner, Active HUD, Invalid/Recovery banners, Complete modal
+│   │   └── visualizer.py      # Context-aware rendering: Adaptive ghost body, Setup guide, Ready banner, Active HUD, Invalid/Recovery banners, Complete modal
 │   ├── __init__.py
 │   └── main.py                # Live application pipeline & keyboard navigation
-├── tests/                     # 106 comprehensive automated unit, integration, and adversarial tests
+├── tests/                     # 119 comprehensive automated unit, integration, and adversarial tests
 ├── requirements.txt
 ├── README.md
 └── LICENSE
@@ -187,7 +274,7 @@ python -m src.exercise.eval_harness
 
 ## Running Automated Tests
 
-Run the complete test suite (106 tests covering geometry, state machines, setup positioning, session lifecycle, recovery debouncing, adversarial motion rejection, and visual rendering):
+Run the complete test suite (188 tests covering Setup v5 standing axis validation, progressive guidance, wrist targets, two-layer reference architecture, sequential checkpoints, geometry, state machines, session lifecycle, recovery debouncing, adversarial motion rejection, and visual rendering):
 
 ```bash
 python -m unittest discover -v -s tests

@@ -186,5 +186,89 @@ class TestPoseVisualizer(unittest.TestCase):
         self.assertGreater(np.mean(rendered_u[:, :100, :]), 100)
 
 
+    def test_render_setup_guide_with_v4_feedback_and_directional_arrows(self):
+        """Regression test for Setup v4 rendering with priority arrows, regional colors, and chips."""
+        from src.exercise.config import ExerciseConfig, CurlGripVariation
+        from src.session.models import SessionState, WorkoutSession
+        from src.setup.alignment_scorer import AlignmentScores, AlignmentState, RegionalAlignment, CheckpointStatus, SetupCheckpoint
+        from src.setup.reference_body import AdaptiveReferencePose, BodyProportions
+        from src.setup.setup_checker import SetupCondition, SetupFeedback
+
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        ref_pose = AdaptiveReferencePose(
+            head=(0.5, 0.1),
+            mid_shoulder=(0.5, 0.25),
+            left_shoulder=(0.6, 0.25),
+            right_shoulder=(0.4, 0.25),
+            left_elbow=(0.62, 0.52),
+            right_elbow=(0.38, 0.52),
+            left_wrist=(0.62, 0.75),
+            right_wrist=(0.38, 0.75),
+            left_hip=(0.56, 0.65),
+            right_hip=(0.44, 0.65),
+            proportions=BodyProportions(shoulder_width=0.2, torso_length=0.4, upper_arm_length=0.27, forearm_length=0.23, hip_width=0.12, center_x=0.5, center_y=0.45),
+        )
+
+        regions = {
+            "torso": RegionalAlignment(region_id="torso", name="Torso", score=1.0, state=AlignmentState.GREEN, is_required=True, passed=True),
+            "shoulders": RegionalAlignment(region_id="shoulders", name="Shoulders", score=1.0, state=AlignmentState.GREEN, is_required=True, passed=True),
+            "left_elbow": RegionalAlignment(region_id="left_elbow", name="Left Elbow", score=0.4, state=AlignmentState.RED, is_required=True, passed=False, priority_arrow=((0.75, 0.52), (0.62, 0.52))),
+            "right_elbow": RegionalAlignment(region_id="right_elbow", name="Right Elbow", score=0.8, state=AlignmentState.YELLOW, is_required=True, passed=False),
+        }
+
+        scores = AlignmentScores(
+            torso_score=1.0,
+            shoulders_score=1.0,
+            left_elbow_score=0.4,
+            right_elbow_score=0.8,
+            left_wrist_score=1.0,
+            right_wrist_score=1.0,
+            extension=1.0,
+            orientation_score=1.0,
+            framing=1.0,
+            overall=0.82,
+            all_required_green=False,
+            regions=regions,
+        )
+
+        checkpoints = [
+            CheckpointStatus(checkpoint=SetupCheckpoint.PERSON_DETECTED, step_number=1, name="PERSON", passed=True, state=AlignmentState.GREEN),
+            CheckpointStatus(checkpoint=SetupCheckpoint.FRAMING, step_number=2, name="FRAME", passed=True, state=AlignmentState.GREEN),
+            CheckpointStatus(checkpoint=SetupCheckpoint.BODY_ORIENTATION, step_number=3, name="ORIENTATION", passed=True, state=AlignmentState.GREEN),
+            CheckpointStatus(checkpoint=SetupCheckpoint.TORSO_POSTURE, step_number=4, name="TORSO", passed=True, state=AlignmentState.GREEN),
+            CheckpointStatus(checkpoint=SetupCheckpoint.SHOULDERS, step_number=5, name="SHOULDERS", passed=True, state=AlignmentState.GREEN),
+            CheckpointStatus(checkpoint=SetupCheckpoint.ELBOWS, step_number=6, name="ELBOWS", passed=False, state=AlignmentState.RED, priority_arrow=((0.75, 0.52), (0.62, 0.52))),
+            CheckpointStatus(checkpoint=SetupCheckpoint.WRISTS_FOREARMS, step_number=7, name="WRISTS", passed=True, state=AlignmentState.GREEN),
+            CheckpointStatus(checkpoint=SetupCheckpoint.STARTING_POSITION, step_number=8, name="START_POS", passed=True, state=AlignmentState.GREEN),
+        ]
+
+        feedback = SetupFeedback(
+            condition=SetupCondition.LEFT_ELBOW_OFF_TARGET,
+            priority=6,
+            message="Move left elbow slightly inward",
+            is_aligned=False,
+            scores=scores,
+            reference_pose=ref_pose,
+            active_step_index=6,
+            total_steps=8,
+            current_checkpoint=SetupCheckpoint.ELBOWS,
+            checkpoint_statuses=checkpoints,
+            priority_arrow=((0.75, 0.52), (0.62, 0.52)),
+            highlight_region="left_elbow",
+            ready_progress=0.0,
+        )
+
+        session = WorkoutSession(
+            exercise=ExerciseConfig(selected_variation=CurlGripVariation.SUPINATED),
+            state=SessionState.SETUP,
+            setup_feedback=feedback,
+        )
+
+        no_pose = PoseResult(has_pose=False, landmarks=[])
+        rendered = self.visualizer.render(frame, no_pose, session=session)
+        self.assertEqual(rendered.shape, (720, 1280, 3))
+        self.assertGreater(np.sum(rendered), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

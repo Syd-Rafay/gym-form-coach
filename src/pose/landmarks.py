@@ -94,9 +94,10 @@ class PoseResult:
         return self.get_landmark_by_id(landmark_id)
 
     def get_landmark_by_name(self, name: str) -> Optional[Landmark]:
-        """Retrieve landmark by its descriptive name (e.g. 'LEFT_SHOULDER')."""
+        """Retrieve landmark by its descriptive name (case-insensitive, e.g. 'LEFT_SHOULDER' or 'left_shoulder')."""
         target_name = name.upper()
         for lm in self.landmarks:
-            if lm.name == target_name:
+            if lm.name.upper() == target_name:
                 return lm
         return None
+

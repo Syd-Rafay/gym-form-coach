@@ -62,5 +62,46 @@ class TestPipelineIntegration(unittest.TestCase):
         self.assertAlmostEqual(knee_angle, 90.0, places=4)
 
 
+    def test_pipeline_session_lifecycle_and_rendering(self):
+        """Verify full pipeline loop from camera frame through SessionManager to Visualizer rendering."""
+        from src.exercise.curl_tracker import BicepCurlTracker
+        from src.geometry import extract_squat_angles
+        from src.session.models import SessionState
+        from src.session.session_manager import SessionManager
+        from src.setup.setup_checker import SetupChecker, SetupTargetLayout
+        from tests.test_setup_v4 import make_v4_pose
+
+        setup_checker = SetupChecker(layout=SetupTargetLayout())
+        curl_tracker = BicepCurlTracker()
+        session_manager = SessionManager(setup_checker=setup_checker, tracker=curl_tracker)
+        visualizer = PoseVisualizer(mirror=True)
+
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+        # 1. SETUP with directional arrow
+        pose_bad = make_v4_pose(left_elbow_offset_x=0.15)
+        metrics = extract_squat_angles(pose_bad)
+        session = session_manager.update(pose_bad, metrics, timestamp_sec=0.1)
+        rendered = visualizer.render(frame, pose_bad, session=session, metrics=metrics)
+        self.assertEqual(session.state, SessionState.SETUP)
+        self.assertEqual(rendered.shape, (720, 1280, 3))
+
+        # 2. Progression to READY
+        pose_good = make_v4_pose()
+        for i in range(15):
+            metrics = extract_squat_angles(pose_good)
+            session = session_manager.update(pose_good, metrics, timestamp_sec=0.2 + i * 0.033)
+            rendered = visualizer.render(frame, pose_good, session=session, metrics=metrics)
+            self.assertEqual(rendered.shape, (720, 1280, 3))
+
+        self.assertEqual(session.state, SessionState.READY)
+
+        # 3. Transition to ACTIVE
+        session_manager.start_active_set(timestamp_sec=1.0)
+        rendered_active = visualizer.render(frame, pose_good, session=session_manager.session, metrics=metrics)
+        self.assertEqual(session_manager.state, SessionState.ACTIVE)
+        self.assertEqual(rendered_active.shape, (720, 1280, 3))
+
+
 if __name__ == "__main__":
     unittest.main()

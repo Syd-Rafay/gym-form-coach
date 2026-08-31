@@ -88,7 +88,7 @@ class TestSetupChecker(unittest.TestCase):
         )
         fb = self.checker.check(pose, bent_metrics)
         self.assertEqual(fb.condition, SetupCondition.ARMS_NOT_EXTENDED)
-        self.assertIn("lower", fb.message.lower())
+        self.assertIn("extend", fb.message.lower())
 
     def test_left_elbow_off_target(self):
         # Left elbow shifted far outwards (l_el_x=0.85 in raw camera space -> x_screen=0.15 vs target 0.38)
