@@ -51,9 +51,9 @@ The application operates as a stateful, guided workout session with continuous a
 
 ---
 
-## Multi-View Posture Calibration v1: Side Sagittal Baseline & Front Setup
+## Multi-View Posture Calibration v3: Full-Body Profile Acquisition & Stability
 
-To resolve 2D monocular perspective ambiguity where forward/backward sagittal lean cannot be directly observed from a single front-facing camera, Gym Form Coach incorporates **Multi-View Posture Calibration**:
+To resolve 2D monocular perspective ambiguity without being fooled by walking or motion, Gym Form Coach incorporates **Multi-View Posture Calibration v3 (Full-Body Profile & Stability Architecture)**:
 
 ```
                          SESSION START
@@ -64,46 +64,60 @@ To resolve 2D monocular perspective ambiguity where forward/backward sagittal le
                  └─────────────┬─────────────┘
                                │
                 ┌──────────────┴──────────────┐
-             NO │                             │ YES (or after reset)
+             NO │                             │ YES (or after set reset)
                 ▼                             ▼
    ┌─────────────────────────┐   ┌─────────────────────────┐
-   │ SIDE CALIBRATION        │   │ FRONT SETUP             │
-   │ 1. Profile Detection    │   │ Sequential Checkpoints: │
-   │ 2. Sagittal Torso Angle │   │ - Bilateral Symmetry    │
-   │ 3. Hold Confirmation    │   │ - Shoulder Level        │
-   └────────────┬────────────┘   │ - Elbow & Arm Placement │
-                │                │ - Wrist/Forearm Target  │
-                ▼                └────────────┬────────────┘
+   │ SIDE CALIBRATION (v3)   │   │ FRONT SETUP             │
+   │ 1. Full-Body Visibility │   │ Sequential Checkpoints: │
+   │ 2. Bilateral Overlap    │   │ - Bilateral Symmetry    │
+   │ 3. Kinetic & Scale Stab.│   │ - Shoulder Level        │
+   │ 4. Sagittal Torso Angle │   │ - Elbow & Arm Placement │
+   │ 5. Wall-Clock Hold 1.5s │   │ - Wrist/Forearm Target  │
+   └────────────┬────────────┘   └────────────┬────────────┘
+                │                             │
+                ▼                             │
    ┌─────────────────────────┐                │
    │ TRANSITION TO FRONT     │                ▼
-   │ "Face the camera"       │   ┌─────────────────────────┐
-   └────────────┬────────────┘   │ READY & ACTIVE WORKOUT  │
-                │                └─────────────────────────┘
-                └─────────────────────────────▲
+   │ - "Now face the camera" │   ┌─────────────────────────┐
+   │ - ~0.4s front hold      │   │ READY & ACTIVE WORKOUT  │
+   └────────────┬────────────┘   └─────────────────────────┘
+                │                             ▲
+                └─────────────────────────────┘
 ```
 
 ### 1. View Responsibilities & Design Principle
 Each camera perspective is leveraged exclusively for the spatial geometry it can reliably measure:
 - **Side Profile View**:
+  - **Full-Body Visibility & Bilateral Overlap**: Validates 2D horizontal contraction across shoulders, hips, arms (elbows/wrists), and legs (knees/ankles).
+  - **Kinetic Motion & Scale Stability Tracker**: Tracks torso scale rate-of-change ($\Delta \text{scale} / \Delta t$) and multi-joint displacement velocity to immediately reject walking away, walking toward, or stepping during calibration.
   - **Sagittal Torso Inclination**: Evaluates shoulder midpoint $\to$ hip midpoint vector relative to upward vertical.
-  - **Profile Detection**: 2D projected shoulder and hip width contraction ($sh\_w \le 0.125$, $hip\_w \le 0.105$).
-  - **One-Time Baseline Capture**: Stored in session memory (`SideCalibrationBaseline`) to capture upright stance.
+  - **Ear/Shoulder Alignment Proxy**: Monitors near-side ear and shoulder position as a non-blocking posture advisory.
+  - **Deliberate Wall-Clock Hold (1.5s)**: Requires the user to remain completely stationary in an upright side profile for $1.5\text{s}$.
+  - **One-Time Baseline Capture**: Stored in session memory (`SideCalibrationBaseline`).
 - **Front View**:
   - **Bilateral Posture**: Level shoulders, bilateral symmetry, elbow placement, forearm extension, and camera framing.
   - **Live Movement & Curls**: Continuous active-set repetition tracking and form validity.
-- **Architectural Boundary**: Side-derived sagittal inclination is **not** continuously enforceable once the user faces the front. The front view monitors lateral sway and 2D foreshortening heuristics.
 
-### 2. Side-View Profile Detection & Posture Evaluation
-- **Profile Detection**: Evaluates 2D projected shoulder/hip widths and nose offset to determine `LEFT_PROFILE` vs `RIGHT_PROFILE` with temporal smoothing over 5 frames. Rejects front-facing poses (`sh_w \ge 0.155`).
+### 2. Side-View Profile Detection, Stability & Posture Evaluation
+- **Profile Detection**: Evaluates scale-normalized bilateral width ($d / L_{\text{torso}}$) and nose orientation relative to shoulders.
+- **Kinetic Motion & Scale Stability**:
+  - Volatility check: $\frac{|\Delta L_{\text{torso}}|}{\text{scale} \cdot \Delta t} \le 0.35/\text{s}$ (rejects walking away/closer).
+  - Velocity check: Center velocity $\le 0.65/\text{s}$, Kinetic displacement $\le 1.00/\text{s}$ (rejects stepping/moving).
 - **Sagittal Torso Inclination**:
-  - **`GREEN` (Acceptably Upright)**: $|\theta_{\text{sagittal}}| \le 10.0^\circ$.
-  - **`YELLOW` (Mild Lean / Adjusting)**: $10.0^\circ < |\theta_{\text{sagittal}}| \le 16.0^\circ$.
-  - **`RED` (Clearly Leaning / Non-Profile)**: $|\theta_{\text{sagittal}}| > 16.0^\circ$.
-- **Hold Confirmation**: Requires 10 consecutive `GREEN` frames (~0.35s) with a 2-frame hysteresis tolerance before storing the baseline.
+  - **`GREEN` (Acceptably Upright & Stationary)**: $|\theta_{\text{sagittal}}| \le 10.0^\circ$.
+  - **`YELLOW` (Mild Lean / Limb Separation)**: $10.0^\circ < |\theta_{\text{sagittal}}| \le 16.0^\circ$ or separated limbs.
+  - **`RED` (Clearly Leaning / Motion / Non-Profile)**: $|\theta_{\text{sagittal}}| > 16.0^\circ$ or moving.
+- **Hierarchical Feedback**: Displays prioritized cues (e.g. `"Hold still — stop moving"`, `"Keep your arms together"`, `"Bring your legs together"`, `"Stand upright"`).
 
 ### 3. Transition to Front & Session Lifecycle
-- **Transition Prompt**: On side calibration confirmation, prompts `"Good! Now turn and face the camera"`.
-- **Automatic Front Setup Entry**: Once 2 consecutive frames of front-facing orientation are confirmed, transitions into front `SETUP`.
+- **Transition Prompt**: On side calibration confirmation, prompts `"Side posture confirmed. Now face the camera."`.
+- **Time-Debounced Front Entry**: Requires $\ge 0.4\text{s}$ of stable front-facing orientation before entering front `SETUP`.
+- **Set Reset Immunity**: Resetting the session (`[s]` key) preserves the side baseline and starts directly in front `SETUP`.
+- **Manual Recalibration**: Pressing `[c]` manually clears the baseline and triggers side calibration.
+
+### 3. Transition to Front & Session Lifecycle
+- **Transition Prompt**: On side calibration confirmation, prompts `"Side posture confirmed. Now face the camera."`.
+- **Time-Debounced Front Entry**: Requires $\ge 0.4\text{s}$ of stable front-facing orientation before entering front `SETUP`.
 - **Set Reset Immunity**: Resetting the session (`[s]` key) preserves the side baseline and starts directly in front `SETUP`.
 - **Manual Recalibration**: Pressing `[c]` manually clears the baseline and triggers side calibration.
 
@@ -332,7 +346,7 @@ python -m src.exercise.eval_harness
 
 ## Running Automated Tests
 
-Run the complete test suite (208 tests covering Multi-View Posture Calibration v1, Setup v5 standing axis validation, progressive guidance, wrist targets, two-layer reference architecture, sequential checkpoints, geometry, state machines, session lifecycle, recovery debouncing, adversarial motion rejection, and visual rendering):
+Run the complete test suite (228 tests covering Multi-View Posture Calibration v3 full-body profile validation, kinetic motion and scale stability tracking, walking-away rejection, Setup v5 standing axis validation, progressive guidance, wrist targets, two-layer reference architecture, sequential checkpoints, geometry, state machines, session lifecycle, recovery debouncing, adversarial motion rejection, and visual rendering):
 
 ```bash
 python -m unittest discover -v -s tests

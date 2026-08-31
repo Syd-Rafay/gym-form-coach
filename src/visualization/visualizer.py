@@ -586,7 +586,7 @@ class PoseVisualizer:
         reference_pose: AdaptiveSideReferencePose,
         feedback: SideCalibrationFeedback,
     ) -> None:
-        """Render invariant ideal upright side profile reference skeleton."""
+        """Render invariant ideal upright full-body side profile reference skeleton."""
         h, w = frame.shape[:2]
         overlay = frame.copy()
 
@@ -603,36 +603,46 @@ class PoseVisualizer:
         else:
             col = (40, 40, 230)
 
-        quiet_col = (175, 175, 175)
+        limb_col = (0, 230, 255) if state == "green" else ((0, 200, 240) if state == "yellow" else (70, 70, 200))
+        quiet_col = (180, 180, 180)
+        far_col = (100, 100, 100)
 
         head_pt = to_disp(reference_pose.head)
         neck_pt = to_disp(reference_pose.neck)
         sh_pt = to_disp(reference_pose.shoulder)
+        elb_pt = to_disp(reference_pose.elbow)
+        wri_pt = to_disp(reference_pose.wrist)
         spine_pt = to_disp(reference_pose.spine_mid)
         hip_pt = to_disp(reference_pose.hip)
         knee_pt = to_disp(reference_pose.knee)
         ankle_pt = to_disp(reference_pose.ankle)
+        foot_pt = to_disp(reference_pose.foot)
 
-        # 1. Head & Neck
-        head_radius = max(8, int(0.035 * min(w, h)))
+        # 1. Head & Neck Profile
+        head_radius = max(9, int(0.038 * min(w, h)))
         cv2.circle(overlay, head_pt, head_radius, col, 2, cv2.LINE_AA)
         cv2.line(overlay, head_pt, neck_pt, col, 2, cv2.LINE_AA)
         cv2.line(overlay, neck_pt, sh_pt, col, 2, cv2.LINE_AA)
 
-        # 2. Upright Sagittal Torso Spine Line
+        # 2. Upright Sagittal Torso Spine Line (Center Axis)
         cv2.line(overlay, sh_pt, spine_pt, col, 3, cv2.LINE_AA)
         cv2.line(overlay, spine_pt, hip_pt, col, 3, cv2.LINE_AA)
 
-        # 3. Straight Legs
+        # 3. Arms Resting Naturally at Side (Near-Side Arm)
+        cv2.line(overlay, sh_pt, elb_pt, limb_col, 2, cv2.LINE_AA)
+        cv2.line(overlay, elb_pt, wri_pt, limb_col, 2, cv2.LINE_AA)
+
+        # 4. Aligned Legs (Hip -> Knee -> Ankle -> Foot)
         cv2.line(overlay, hip_pt, knee_pt, quiet_col, 2, cv2.LINE_AA)
         cv2.line(overlay, knee_pt, ankle_pt, quiet_col, 2, cv2.LINE_AA)
+        cv2.line(overlay, ankle_pt, foot_pt, quiet_col, 2, cv2.LINE_AA)
 
-        # 4. Joint Target Rings
-        for pt in [sh_pt, hip_pt, knee_pt, ankle_pt]:
-            cv2.circle(overlay, pt, 5, col, -1, cv2.LINE_AA)
-            cv2.circle(overlay, pt, 11, col, 1, cv2.LINE_AA)
+        # 5. Joint Target Rings
+        for pt in [sh_pt, elb_pt, wri_pt, hip_pt, knee_pt, ankle_pt]:
+            cv2.circle(overlay, pt, 4, col, -1, cv2.LINE_AA)
+            cv2.circle(overlay, pt, 9, col, 1, cv2.LINE_AA)
 
-        cv2.addWeighted(overlay, 0.45, frame, 0.55, 0, frame)
+        cv2.addWeighted(overlay, 0.50, frame, 0.50, 0, frame)
 
     def draw_side_calibration_guide(
         self,
@@ -640,14 +650,14 @@ class PoseVisualizer:
         feedback: SideCalibrationFeedback,
         session: Optional[WorkoutSession] = None,
     ) -> None:
-        """Render side profile guidance banner, sagittal inclination readout, and progress bar."""
+        """Render side profile guidance banner, stability badge, sagittal inclination readout, and progress bar."""
         h, w = frame.shape[:2]
 
         if feedback.reference_pose is not None:
             self.draw_adaptive_side_reference_body(frame, feedback.reference_pose, feedback)
 
         # Top Banner
-        banner_w = int(w * 0.84)
+        banner_w = int(w * 0.86)
         banner_h = 96
         bx1 = (w - banner_w) // 2
         by1 = 12
@@ -659,10 +669,10 @@ class PoseVisualizer:
         cv2.addWeighted(overlay, 0.82, frame, 0.18, 0, frame)
         cv2.rectangle(frame, (bx1, by1), (bx2, by2), (70, 70, 70), 1)
 
-        # Header Title
+        # Header Title & Stability Status
         cv2.putText(
             frame,
-            "SIDE POSTURE CALIBRATION (1-Time Setup)",
+            "SIDE POSTURE CALIBRATION",
             (bx1 + 15, by1 + 22),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.50,
@@ -671,14 +681,27 @@ class PoseVisualizer:
             cv2.LINE_AA,
         )
 
-        # Sagittal Tilt Readout
+        stability_text = "STATIONARY" if feedback.is_stationary else "MOTION DETECTED"
+        stability_col = (0, 255, 120) if feedback.is_stationary else (40, 40, 230)
+        cv2.putText(
+            frame,
+            f"[{stability_text}]",
+            (bx1 + 230, by1 + 22),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.45,
+            stability_col,
+            1,
+            cv2.LINE_AA,
+        )
+
+        # Sagittal Tilt Readout & Hold Time
         lean_text = f"SAGITTAL TILT: {feedback.abs_sagittal_angle:.1f}\u00b0"
         state = getattr(feedback.state, "value", feedback.state)
         lean_col = (0, 255, 120) if state == "green" else ((0, 215, 255) if state == "yellow" else (40, 40, 230))
         cv2.putText(
             frame,
             lean_text,
-            (bx2 - 220, by1 + 22),
+            (bx2 - 210, by1 + 22),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.50,
             lean_col,
@@ -698,10 +721,14 @@ class PoseVisualizer:
             cv2.LINE_AA,
         )
 
-        # Advisory Subtitle
+        # Advisory Subtitle (including head/shoulder proxy advisory when applicable)
+        advisory_text = feedback.advisory
+        if feedback.head_shoulder_advisory and feedback.state == AlignmentState.GREEN:
+            advisory_text = f"{feedback.advisory}  |  [NOTE: {feedback.head_shoulder_advisory}]"
+
         cv2.putText(
             frame,
-            feedback.advisory,
+            advisory_text,
             (bx1 + 15, by1 + 68),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.42,
@@ -710,7 +737,7 @@ class PoseVisualizer:
             cv2.LINE_AA,
         )
 
-        # Hold Progress Bar
+        # Hold Progress Bar & Timer
         bar_x1 = bx1 + 15
         bar_y1 = by1 + 78
         bar_w = banner_w - 30
@@ -767,7 +794,7 @@ class PoseVisualizer:
         )
         cv2.putText(
             frame,
-            "Good! Now turn and face the camera to begin front setup.",
+            "Side posture confirmed. Now face the camera.",
             (bx1 + 25, by1 + 56),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.55,

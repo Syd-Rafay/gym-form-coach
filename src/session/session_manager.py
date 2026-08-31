@@ -39,6 +39,7 @@ class SessionManager:
         max_invalid_frames: int = 90,
         side_baseline: Optional[SideCalibrationBaseline] = None,
         require_side_calibration: bool = True,
+        front_transition_hold_sec: float = 0.4,
     ) -> None:
         """Initialize the session manager.
 
@@ -52,6 +53,7 @@ class SessionManager:
             max_invalid_frames: Maximum invalid frames (~3.0s at 30fps) before resetting to SETUP.
             side_baseline: Optional pre-existing SideCalibrationBaseline.
             require_side_calibration: Whether to require side calibration on cold start.
+            front_transition_hold_sec: Minimum front-facing hold duration (sec) before entering SETUP.
         """
         self.config: ExerciseConfig = config or ExerciseConfig()
         self.setup_checker: SetupChecker = setup_checker or SetupChecker(
@@ -66,11 +68,13 @@ class SessionManager:
         self.recovery_frames_required: int = recovery_frames_required
         self.max_invalid_frames: int = max_invalid_frames
         self.require_side_calibration: bool = require_side_calibration
+        self.front_transition_hold_sec: float = front_transition_hold_sec
 
         self._consecutive_invalid_frames: int = 0
         self._consecutive_recovery_frames: int = 0
         self._total_invalid_frames: int = 0
         self._front_transition_frames: int = 0
+        self._front_transition_start_sec: Optional[float] = None
 
         self.side_baseline: Optional[SideCalibrationBaseline] = side_baseline
 
@@ -97,7 +101,7 @@ class SessionManager:
 
     @property
     def state(self) -> SessionState:
-        """Return the current session state."""
+        """Current session lifecycle state."""
         return self.session.state
 
     @property
@@ -131,16 +135,37 @@ class SessionManager:
         self.session.counting_mode = mode
 
     def start_active_set(self, timestamp_sec: float = 0.0) -> None:
-        """Transition from READY/SETUP into ACTIVE mode and begin counting reps."""
-        self.tracker.reset()
-        self.session.state = SessionState.ACTIVE
-        self.session.start_time = timestamp_sec
-        self.session.left_reps = 0
-        self.session.right_reps = 0
-        self.session.reps.clear()
-        self._consecutive_invalid_frames = 0
-        self._consecutive_recovery_frames = 0
-        self._total_invalid_frames = 0
+        """Transition from READY to ACTIVE, starting the repetition countdown.
+
+        Args:
+            timestamp_sec: Session timestamp when the active set began.
+        """
+        if self.session.state in (SessionState.READY, SessionState.SETUP):
+            self.session.state = SessionState.ACTIVE
+            self.session.start_time = timestamp_sec
+            self.session.left_reps = 0
+            self.session.right_reps = 0
+            self.session.reps.clear()
+            self._consecutive_invalid_frames = 0
+            self._consecutive_recovery_frames = 0
+            self._total_invalid_frames = 0
+
+    def cancel_active_set(self) -> None:
+        """Cancel an active workout and return to SETUP."""
+        if self.session.state in (
+            SessionState.READY,
+            SessionState.ACTIVE,
+            SessionState.TEMPORARILY_INVALID,
+            SessionState.RECOVERY,
+        ):
+            self.session.state = SessionState.SETUP
+            self.session.start_time = None
+            self.session.end_time = None
+            self.setup_checker.reset()
+            self.tracker.reset()
+            self._consecutive_invalid_frames = 0
+            self._consecutive_recovery_frames = 0
+            self._total_invalid_frames = 0
 
     def update(
         self,
@@ -160,7 +185,7 @@ class SessionManager:
         """
         # 1. SIDE_CALIBRATION Stage (One-time sagittal torso posture capture)
         if self.session.state == SessionState.SIDE_CALIBRATION:
-            side_feedback = self.side_checker.check(pose, metrics)
+            side_feedback = self.side_checker.check(pose, metrics, timestamp_sec=timestamp_sec)
             self.session.side_feedback = side_feedback
 
             if self.side_checker.is_confirmed_ready:
@@ -174,17 +199,26 @@ class SessionManager:
                 self.session.state = SessionState.TRANSITION_TO_FRONT
                 self.side_checker.detector.reset()
                 self._front_transition_frames = 0
+                self._front_transition_start_sec = None
 
         # 2. TRANSITION_TO_FRONT Stage (Prompt user to face camera before front setup)
         elif self.session.state == SessionState.TRANSITION_TO_FRONT:
             orient = self.side_checker.detector.update(pose)
             if orient == ProfileOrientation.FRONT_FACING:
                 self._front_transition_frames += 1
-                if self._front_transition_frames >= 2:
+                if self._front_transition_start_sec is None:
+                    self._front_transition_start_sec = timestamp_sec
+
+                elapsed_front = max(0.0, timestamp_sec - self._front_transition_start_sec)
+                if (
+                    elapsed_front >= self.front_transition_hold_sec
+                    and self._front_transition_frames >= 2
+                ):
                     self.session.state = SessionState.SETUP
                     self.setup_checker.reset()
             else:
                 self._front_transition_frames = 0
+                self._front_transition_start_sec = None
 
         # 3. SETUP Stage (Front-facing sequential checkpoints)
         elif self.session.state == SessionState.SETUP:
@@ -338,6 +372,7 @@ class SessionManager:
         self._consecutive_recovery_frames = 0
         self._total_invalid_frames = 0
         self._front_transition_frames = 0
+        self._front_transition_start_sec = None
 
         # If side calibration has already been completed in this session run, skip directly to SETUP
         initial_state = (
@@ -363,5 +398,7 @@ class SessionManager:
         self.side_baseline = None
         self.side_checker.reset()
         self._front_transition_frames = 0
+        self._front_transition_start_sec = None
         self.reset()
         self.session.state = SessionState.SIDE_CALIBRATION
+        self.session.side_baseline = None

@@ -120,9 +120,9 @@ class TestSessionManager(unittest.TestCase):
     def test_session_reset(self):
         self.mgr.start_active_set(timestamp_sec=1.0)
         # Execute 1 rep
-        for a in [155.0, 115.0, 40.0, 80.0, 150.0]:
+        for idx, a in enumerate([155.0, 115.0, 40.0, 80.0, 150.0]):
             m = SquatObservationMetrics(left_elbow=a, right_elbow=155.0)
-            self.mgr.update(self.aligned_pose, m, timestamp_sec=1.5)
+            self.mgr.update(self.aligned_pose, m, timestamp_sec=1.5 + idx * 0.1)
         self.assertEqual(self.mgr.session.completed_reps, 1)
 
         # Reset
