@@ -12,7 +12,17 @@ from ..exercise.curl_tracker import BicepCurlTracker, CurlTrackingResult
 from ..geometry.metrics import SquatObservationMetrics
 from ..pose.landmarks import PoseResult
 from ..setup.setup_checker import SetupChecker, SetupCondition, SetupFeedback
-from .models import RepCountingMode, SessionState, WorkoutSession
+from ..setup.side_calibration import (
+    ProfileOrientation,
+    SideCalibrationFeedback,
+    SidePostureChecker,
+)
+from .models import (
+    RepCountingMode,
+    SessionState,
+    SideCalibrationBaseline,
+    WorkoutSession,
+)
 
 
 class SessionManager:
@@ -22,25 +32,32 @@ class SessionManager:
         self,
         config: Optional[ExerciseConfig] = None,
         setup_checker: Optional[SetupChecker] = None,
+        side_checker: Optional[SidePostureChecker] = None,
         tracker: Optional[BicepCurlTracker] = None,
         invalid_frames_threshold: int = 5,
         recovery_frames_required: int = 8,
         max_invalid_frames: int = 90,
+        side_baseline: Optional[SideCalibrationBaseline] = None,
+        require_side_calibration: bool = True,
     ) -> None:
         """Initialize the session manager.
 
         Args:
             config: Exercise configuration and thresholds.
-            setup_checker: Positioning guide and readiness evaluator.
+            setup_checker: Front positioning guide and readiness evaluator.
+            side_checker: Side-view profile detector and sagittal torso posture evaluator.
             tracker: Dual-arm repetition and state tracker.
             invalid_frames_threshold: Consecutive hard-invalid frames before pausing set.
             recovery_frames_required: Consecutive valid frames before resuming paused set.
             max_invalid_frames: Maximum invalid frames (~3.0s at 30fps) before resetting to SETUP.
+            side_baseline: Optional pre-existing SideCalibrationBaseline.
+            require_side_calibration: Whether to require side calibration on cold start.
         """
         self.config: ExerciseConfig = config or ExerciseConfig()
         self.setup_checker: SetupChecker = setup_checker or SetupChecker(
             min_visibility=0.5
         )
+        self.side_checker: SidePostureChecker = side_checker or SidePostureChecker()
         self.tracker: BicepCurlTracker = tracker or BicepCurlTracker(
             thresholds=self.config.thresholds
         )
@@ -48,20 +65,32 @@ class SessionManager:
         self.invalid_frames_threshold: int = invalid_frames_threshold
         self.recovery_frames_required: int = recovery_frames_required
         self.max_invalid_frames: int = max_invalid_frames
+        self.require_side_calibration: bool = require_side_calibration
 
         self._consecutive_invalid_frames: int = 0
         self._consecutive_recovery_frames: int = 0
         self._total_invalid_frames: int = 0
+        self._front_transition_frames: int = 0
+
+        self.side_baseline: Optional[SideCalibrationBaseline] = side_baseline
+
+        if self.side_baseline is not None and self.side_baseline.is_calibrated:
+            initial_state = SessionState.SETUP
+        elif not self.require_side_calibration:
+            initial_state = SessionState.SETUP
+        else:
+            initial_state = SessionState.SIDE_CALIBRATION
 
         self.session: WorkoutSession = WorkoutSession(
             exercise=self.config,
-            state=SessionState.SETUP,
+            state=initial_state,
             target_reps=self.config.target_reps,
             counting_mode=RepCountingMode.MAX_EITHER,
             grip_verification=GripVerificationResult(
                 requested_variation=self.config.selected_variation,
                 status=GripVerificationStatus.DEFERRED,
             ),
+            side_baseline=self.side_baseline,
         )
 
         self._active_tracking_result: Optional[CurlTrackingResult] = None
@@ -129,8 +158,36 @@ class SessionManager:
         Returns:
             WorkoutSession: Updated session model containing current status.
         """
-        # 1. SETUP Stage
-        if self.session.state == SessionState.SETUP:
+        # 1. SIDE_CALIBRATION Stage (One-time sagittal torso posture capture)
+        if self.session.state == SessionState.SIDE_CALIBRATION:
+            side_feedback = self.side_checker.check(pose, metrics)
+            self.session.side_feedback = side_feedback
+
+            if self.side_checker.is_confirmed_ready:
+                self.side_baseline = SideCalibrationBaseline(
+                    sagittal_torso_angle=side_feedback.sagittal_torso_angle,
+                    profile_direction=getattr(side_feedback.orientation, "value", str(side_feedback.orientation)),
+                    is_calibrated=True,
+                    timestamp_sec=timestamp_sec,
+                )
+                self.session.side_baseline = self.side_baseline
+                self.session.state = SessionState.TRANSITION_TO_FRONT
+                self.side_checker.detector.reset()
+                self._front_transition_frames = 0
+
+        # 2. TRANSITION_TO_FRONT Stage (Prompt user to face camera before front setup)
+        elif self.session.state == SessionState.TRANSITION_TO_FRONT:
+            orient = self.side_checker.detector.update(pose)
+            if orient == ProfileOrientation.FRONT_FACING:
+                self._front_transition_frames += 1
+                if self._front_transition_frames >= 2:
+                    self.session.state = SessionState.SETUP
+                    self.setup_checker.reset()
+            else:
+                self._front_transition_frames = 0
+
+        # 3. SETUP Stage (Front-facing sequential checkpoints)
+        elif self.session.state == SessionState.SETUP:
             feedback = self.setup_checker.check(pose, metrics)
             self.session.setup_feedback = feedback
 
@@ -138,7 +195,7 @@ class SessionManager:
                 self.session.baseline = self.setup_checker.capture_baseline(pose, metrics)
                 self.session.state = SessionState.READY
 
-        # 2. READY Stage (position held; waiting for user curl movement or auto-transition)
+        # 4. READY Stage (position held; waiting for user curl movement or auto-transition)
         elif self.session.state == SessionState.READY:
             if self.session.baseline is None:
                 self.session.baseline = self.setup_checker.capture_baseline(pose, metrics)
@@ -161,7 +218,7 @@ class SessionManager:
             if not feedback.is_aligned and feedback.is_hard_invalid:
                 self.session.state = SessionState.SETUP
 
-        # 3. ACTIVE Stage (live rep counting with continuous position validation)
+        # 5. ACTIVE Stage (live rep counting with continuous position validation)
         elif self.session.state == SessionState.ACTIVE:
             if self.session.start_time is None:
                 self.session.start_time = timestamp_sec
@@ -211,21 +268,23 @@ class SessionManager:
 
                 # Synchronize rep counts
                 if res.left_rep_completed and res.latest_left_rep is not None:
-                    self.session.add_rep(res.latest_left_rep)
+                    self.session.left_reps += 1
+                    self.session.reps.append(res.latest_left_rep)
 
                 if res.right_rep_completed and res.latest_right_rep is not None:
-                    self.session.add_rep(res.latest_right_rep)
+                    self.session.right_reps += 1
+                    self.session.reps.append(res.latest_right_rep)
 
-                # Check if set target reached
-                if self.session.is_completed:
+                # Check set completion
+                if self.session.completed_reps >= self.session.target_reps:
                     self.session.state = SessionState.COMPLETE
                     self.session.end_time = timestamp_sec
 
-        # 4. TEMPORARILY_INVALID Stage (paused due to missing landmarks or leaving frame)
+        # 6. TEMPORARILY_INVALID Stage
         elif self.session.state == SessionState.TEMPORARILY_INVALID:
             self._total_invalid_frames += 1
             if self._total_invalid_frames >= self.max_invalid_frames:
-                # Timeout: lost tracking for too long (~3.0s). Full reset to SETUP
+                # User absent for too long; return to front SETUP
                 self.reset()
                 return self.session
 
@@ -235,11 +294,12 @@ class SessionManager:
             self.session.setup_feedback = feedback
 
             if not feedback.is_hard_invalid:
-                # User returned to frame with usable pose
+                # Posture recovered! Begin recovery hold debouncing
                 self.session.state = SessionState.RECOVERY
                 self._consecutive_recovery_frames = 1
+                self._consecutive_invalid_frames = 0
 
-        # 5. RECOVERY Stage (debouncing valid position hold before resuming ACTIVE)
+        # 7. RECOVERY Stage
         elif self.session.state == SessionState.RECOVERY:
             feedback = self.setup_checker.check_active(
                 pose, metrics, baseline=self.session.baseline
@@ -262,7 +322,7 @@ class SessionManager:
                     self._consecutive_recovery_frames = 0
                     feedback.message = "RESUMING SET!"
 
-        # 6. COMPLETE Stage
+        # 8. COMPLETE Stage
         elif self.session.state == SessionState.COMPLETE:
             if self.session.end_time is not None and self.session.start_time is not None:
                 self.session.elapsed_time = self.session.end_time - self.session.start_time
@@ -270,21 +330,38 @@ class SessionManager:
         return self.session
 
     def reset(self) -> None:
-        """Reset the session manager to clean SETUP state for a new set."""
+        """Reset the session manager for a new set, skipping side calibration if already calibrated."""
         self.setup_checker.reset()
         self.tracker.reset()
         self._active_tracking_result = None
         self._consecutive_invalid_frames = 0
         self._consecutive_recovery_frames = 0
         self._total_invalid_frames = 0
+        self._front_transition_frames = 0
+
+        # If side calibration has already been completed in this session run, skip directly to SETUP
+        initial_state = (
+            SessionState.SETUP
+            if (self.side_baseline is not None and self.side_baseline.is_calibrated) or (not self.require_side_calibration)
+            else SessionState.SIDE_CALIBRATION
+        )
+
         self.session = WorkoutSession(
             exercise=self.config,
-            state=SessionState.SETUP,
+            state=initial_state,
             target_reps=self.config.target_reps,
             counting_mode=self.session.counting_mode if hasattr(self, "session") else RepCountingMode.MAX_EITHER,
             grip_verification=GripVerificationResult(
                 requested_variation=self.config.selected_variation,
                 status=GripVerificationStatus.DEFERRED,
             ),
+            side_baseline=self.side_baseline,
         )
 
+    def recalibrate_side(self) -> None:
+        """Manually clear the side posture baseline and trigger side calibration."""
+        self.side_baseline = None
+        self.side_checker.reset()
+        self._front_transition_frames = 0
+        self.reset()
+        self.session.state = SessionState.SIDE_CALIBRATION

@@ -338,6 +338,9 @@ def run_pipeline(args: argparse.Namespace) -> int:
             elif key == ord("s") or key == ord("S"):
                 session_manager.reset()
                 print("[INFO] Session reset! Returning to SETUP stage.")
+            elif key == ord("c") or key == ord("C"):
+                session_manager.recalibrate_side()
+                print("[INFO] Side recalibration triggered! Returning to SIDE_CALIBRATION stage.")
 
             # Check if user clicked window 'X' close button
             if cv2.getWindowProperty(window_name, cv2.WND_PROP_VISIBLE) < 1:

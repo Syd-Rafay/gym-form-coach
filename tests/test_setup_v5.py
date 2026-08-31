@@ -259,7 +259,7 @@ class TestSetupV5(unittest.TestCase):
     # -------------------------------------------------------------------------
     def test_16_full_session_lifecycle(self):
         """Session progresses from SETUP to READY to ACTIVE set."""
-        manager = SessionManager(setup_checker=self.checker)
+        manager = SessionManager(setup_checker=self.checker, require_side_calibration=False)
         pose = make_v4_pose()
 
         # Step through calibration hold

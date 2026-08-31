@@ -1,8 +1,6 @@
-"""Workout session data models and state lifecycle definitions."""
-
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from ..exercise.config import ExerciseConfig, GripVerificationResult
 from ..exercise.rep_result import RepResult
@@ -14,7 +12,9 @@ class SessionState(str, Enum):
 
     IDLE = "IDLE"                                # Application launched, waiting for configuration
     CONFIGURING = "CONFIGURING"                  # Selecting variation and target reps
-    SETUP = "SETUP"                              # Guided calibration / positioning overlay active
+    SIDE_CALIBRATION = "SIDE_CALIBRATION"        # One-time side profile torso calibration
+    TRANSITION_TO_FRONT = "TRANSITION_TO_FRONT"  # Side confirmed; waiting for user to face front
+    SETUP = "SETUP"                              # Guided front calibration / positioning overlay active
     READY = "READY"                              # Setup position verified & held; ready to start
     ACTIVE = "ACTIVE"                            # Live exercise set in progress, counting reps
     TEMPORARILY_INVALID = "TEMPORARILY_INVALID"  # User stepped away or posture invalid during set
@@ -34,6 +34,16 @@ class RepCountingMode(str, Enum):
 
 
 @dataclass
+class SideCalibrationBaseline:
+    """Captured sagittal torso posture baseline from one-time side calibration."""
+
+    sagittal_torso_angle: float = 0.0            # Measured sagittal torso angle (deg from vertical)
+    profile_direction: str = "unknown"           # "left", "right", or "unknown"
+    is_calibrated: bool = False                  # Whether side calibration has been completed
+    timestamp_sec: float = 0.0                   # Session timestamp of calibration
+
+
+@dataclass
 class WorkoutSession:
     """Consolidated state and telemetry for an entire exercise session."""
 
@@ -48,8 +58,10 @@ class WorkoutSession:
     end_time: Optional[float] = None
     elapsed_time: float = 0.0
     setup_feedback: Optional[SetupFeedback] = None
+    side_feedback: Optional[Any] = None
     grip_verification: Optional[GripVerificationResult] = None
     baseline: Optional[ExerciseBaseline] = None
+    side_baseline: Optional[SideCalibrationBaseline] = None
 
     @property
     def completed_reps(self) -> int:

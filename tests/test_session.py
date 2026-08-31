@@ -40,6 +40,7 @@ class TestSessionManager(unittest.TestCase):
             config=self.config,
             setup_checker=self.setup_checker,
             tracker=self.tracker,
+            require_side_calibration=False,
         )
         self.aligned_pose = create_mock_pose()
         self.extended_metrics = SquatObservationMetrics(

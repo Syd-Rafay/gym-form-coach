@@ -51,6 +51,64 @@ The application operates as a stateful, guided workout session with continuous a
 
 ---
 
+## Multi-View Posture Calibration v1: Side Sagittal Baseline & Front Setup
+
+To resolve 2D monocular perspective ambiguity where forward/backward sagittal lean cannot be directly observed from a single front-facing camera, Gym Form Coach incorporates **Multi-View Posture Calibration**:
+
+```
+                         SESSION START
+                               ↓
+                 ┌───────────────────────────┐
+                 │ Has side calibration been │
+                 │ completed this runtime?   │
+                 └─────────────┬─────────────┘
+                               │
+                ┌──────────────┴──────────────┐
+             NO │                             │ YES (or after reset)
+                ▼                             ▼
+   ┌─────────────────────────┐   ┌─────────────────────────┐
+   │ SIDE CALIBRATION        │   │ FRONT SETUP             │
+   │ 1. Profile Detection    │   │ Sequential Checkpoints: │
+   │ 2. Sagittal Torso Angle │   │ - Bilateral Symmetry    │
+   │ 3. Hold Confirmation    │   │ - Shoulder Level        │
+   └────────────┬────────────┘   │ - Elbow & Arm Placement │
+                │                │ - Wrist/Forearm Target  │
+                ▼                └────────────┬────────────┘
+   ┌─────────────────────────┐                │
+   │ TRANSITION TO FRONT     │                ▼
+   │ "Face the camera"       │   ┌─────────────────────────┐
+   └────────────┬────────────┘   │ READY & ACTIVE WORKOUT  │
+                │                └─────────────────────────┘
+                └─────────────────────────────▲
+```
+
+### 1. View Responsibilities & Design Principle
+Each camera perspective is leveraged exclusively for the spatial geometry it can reliably measure:
+- **Side Profile View**:
+  - **Sagittal Torso Inclination**: Evaluates shoulder midpoint $\to$ hip midpoint vector relative to upward vertical.
+  - **Profile Detection**: 2D projected shoulder and hip width contraction ($sh\_w \le 0.125$, $hip\_w \le 0.105$).
+  - **One-Time Baseline Capture**: Stored in session memory (`SideCalibrationBaseline`) to capture upright stance.
+- **Front View**:
+  - **Bilateral Posture**: Level shoulders, bilateral symmetry, elbow placement, forearm extension, and camera framing.
+  - **Live Movement & Curls**: Continuous active-set repetition tracking and form validity.
+- **Architectural Boundary**: Side-derived sagittal inclination is **not** continuously enforceable once the user faces the front. The front view monitors lateral sway and 2D foreshortening heuristics.
+
+### 2. Side-View Profile Detection & Posture Evaluation
+- **Profile Detection**: Evaluates 2D projected shoulder/hip widths and nose offset to determine `LEFT_PROFILE` vs `RIGHT_PROFILE` with temporal smoothing over 5 frames. Rejects front-facing poses (`sh_w \ge 0.155`).
+- **Sagittal Torso Inclination**:
+  - **`GREEN` (Acceptably Upright)**: $|\theta_{\text{sagittal}}| \le 10.0^\circ$.
+  - **`YELLOW` (Mild Lean / Adjusting)**: $10.0^\circ < |\theta_{\text{sagittal}}| \le 16.0^\circ$.
+  - **`RED` (Clearly Leaning / Non-Profile)**: $|\theta_{\text{sagittal}}| > 16.0^\circ$.
+- **Hold Confirmation**: Requires 10 consecutive `GREEN` frames (~0.35s) with a 2-frame hysteresis tolerance before storing the baseline.
+
+### 3. Transition to Front & Session Lifecycle
+- **Transition Prompt**: On side calibration confirmation, prompts `"Good! Now turn and face the camera"`.
+- **Automatic Front Setup Entry**: Once 2 consecutive frames of front-facing orientation are confirmed, transitions into front `SETUP`.
+- **Set Reset Immunity**: Resetting the session (`[s]` key) preserves the side baseline and starts directly in front `SETUP`.
+- **Manual Recalibration**: Pressing `[c]` manually clears the baseline and triggers side calibration.
+
+---
+
 ## Setup v5: Two-Layer Architecture, Standing Axis & Progressive Guidance
 
 To ensure setup feels natural while enforcing genuine exercise posture standards, Gym Form Coach employs **Setup v5 (Strict-but-Natural Multi-Signal Setup)**:
@@ -132,7 +190,7 @@ Visual cues scale dynamically with error magnitude:
 
 > [!NOTE]
 > **Prototype Guidance Disclaimer**:
-> Setup Alignment and Active Posture monitoring are internal computer-vision guidance heuristics designed to assist webcam positioning. They are **not** clinical diagnostics or medical injury-prevention guarantees.
+> Setup Alignment, Side Calibration, and Active Posture monitoring are internal computer-vision guidance heuristics designed to assist webcam positioning. They are **not** clinical diagnostics or medical injury-prevention guarantees.
 
 ---
 
@@ -274,7 +332,7 @@ python -m src.exercise.eval_harness
 
 ## Running Automated Tests
 
-Run the complete test suite (188 tests covering Setup v5 standing axis validation, progressive guidance, wrist targets, two-layer reference architecture, sequential checkpoints, geometry, state machines, session lifecycle, recovery debouncing, adversarial motion rejection, and visual rendering):
+Run the complete test suite (208 tests covering Multi-View Posture Calibration v1, Setup v5 standing axis validation, progressive guidance, wrist targets, two-layer reference architecture, sequential checkpoints, geometry, state machines, session lifecycle, recovery debouncing, adversarial motion rejection, and visual rendering):
 
 ```bash
 python -m unittest discover -v -s tests

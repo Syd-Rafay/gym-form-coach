@@ -342,7 +342,7 @@ class TestSetupV4RegionalAlignment(unittest.TestCase):
 
     # 14. Full SessionManager lifecycle
     def test_session_lifecycle_v4(self):
-        manager = SessionManager(setup_checker=self.checker)
+        manager = SessionManager(setup_checker=self.checker, require_side_calibration=False)
         pose = make_v4_pose()
 
         for t in [0.1, 0.2, 0.3]:

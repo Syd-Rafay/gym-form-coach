@@ -1,10 +1,16 @@
-"""Setup and calibration module for pre-exercise positioning and guidance."""
-
 from .setup_checker import (
     SetupChecker,
     SetupCondition,
     SetupFeedback,
     SetupTargetLayout,
+)
+from .side_calibration import (
+    AdaptiveSideReferencePose,
+    ProfileDetector,
+    ProfileOrientation,
+    SideCalibrationFeedback,
+    SidePostureChecker,
+    generate_side_reference_pose,
 )
 
 __all__ = [
@@ -12,4 +18,10 @@ __all__ = [
     "SetupTargetLayout",
     "SetupFeedback",
     "SetupChecker",
+    "ProfileOrientation",
+    "AdaptiveSideReferencePose",
+    "SideCalibrationFeedback",
+    "ProfileDetector",
+    "SidePostureChecker",
+    "generate_side_reference_pose",
 ]

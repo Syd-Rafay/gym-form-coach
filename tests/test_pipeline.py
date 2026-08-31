@@ -73,7 +73,11 @@ class TestPipelineIntegration(unittest.TestCase):
 
         setup_checker = SetupChecker(layout=SetupTargetLayout())
         curl_tracker = BicepCurlTracker()
-        session_manager = SessionManager(setup_checker=setup_checker, tracker=curl_tracker)
+        session_manager = SessionManager(
+            setup_checker=setup_checker,
+            tracker=curl_tracker,
+            require_side_calibration=False,
+        )
         visualizer = PoseVisualizer(mirror=True)
 
         frame = np.zeros((720, 1280, 3), dtype=np.uint8)

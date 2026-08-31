@@ -361,7 +361,7 @@ class TestSessionAdaptiveV2Integration(unittest.TestCase):
             layout=SetupTargetLayout(required_ready_frames=2),
             min_visibility=0.5,
         )
-        manager = SessionManager(setup_checker=setup_checker)
+        manager = SessionManager(setup_checker=setup_checker, require_side_calibration=False)
         pose = make_test_pose()
         metrics = SquatObservationMetrics(
             left_elbow=155.0,

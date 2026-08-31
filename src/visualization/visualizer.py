@@ -12,7 +12,13 @@ import numpy as np
 from ..geometry.metrics import SquatObservationMetrics
 from ..pose.landmarks import POSE_CONNECTIONS, PoseResult
 from ..session.models import SessionState, WorkoutSession
+from ..setup.alignment_scorer import AlignmentState
 from ..setup.setup_checker import SetupCondition, SetupFeedback
+from ..setup.side_calibration import (
+    AdaptiveSideReferencePose,
+    ProfileOrientation,
+    SideCalibrationFeedback,
+)
 
 
 class PoseVisualizer:
@@ -562,7 +568,7 @@ class PoseVisualizer:
         )
 
         # 4. Bottom Controls Info Bar
-        controls_text = "[1/2/3] Grip Variation  |  [+/-] Target Reps  |  [SPACE] Force Start  |  [q] Quit"
+        controls_text = "[1/2/3] Grip Variation  |  [+/-] Target Reps  |  [c] Recalibrate Side  |  [SPACE] Start  |  [q] Quit"
         cv2.putText(
             frame,
             controls_text,
@@ -570,6 +576,202 @@ class PoseVisualizer:
             cv2.FONT_HERSHEY_SIMPLEX,
             0.45,
             (220, 220, 220),
+            1,
+            cv2.LINE_AA,
+        )
+
+    def draw_adaptive_side_reference_body(
+        self,
+        frame: np.ndarray,
+        reference_pose: AdaptiveSideReferencePose,
+        feedback: SideCalibrationFeedback,
+    ) -> None:
+        """Render invariant ideal upright side profile reference skeleton."""
+        h, w = frame.shape[:2]
+        overlay = frame.copy()
+
+        def to_disp(pt: Tuple[float, float]) -> Tuple[int, int]:
+            disp_x = int((1.0 - pt[0]) * w) if self.mirror else int(pt[0] * w)
+            disp_y = int(pt[1] * h)
+            return (disp_x, disp_y)
+
+        state = getattr(feedback.state, "value", feedback.state)
+        if state == "green":
+            col = (0, 255, 120)
+        elif state == "yellow":
+            col = (0, 215, 255)
+        else:
+            col = (40, 40, 230)
+
+        quiet_col = (175, 175, 175)
+
+        head_pt = to_disp(reference_pose.head)
+        neck_pt = to_disp(reference_pose.neck)
+        sh_pt = to_disp(reference_pose.shoulder)
+        spine_pt = to_disp(reference_pose.spine_mid)
+        hip_pt = to_disp(reference_pose.hip)
+        knee_pt = to_disp(reference_pose.knee)
+        ankle_pt = to_disp(reference_pose.ankle)
+
+        # 1. Head & Neck
+        head_radius = max(8, int(0.035 * min(w, h)))
+        cv2.circle(overlay, head_pt, head_radius, col, 2, cv2.LINE_AA)
+        cv2.line(overlay, head_pt, neck_pt, col, 2, cv2.LINE_AA)
+        cv2.line(overlay, neck_pt, sh_pt, col, 2, cv2.LINE_AA)
+
+        # 2. Upright Sagittal Torso Spine Line
+        cv2.line(overlay, sh_pt, spine_pt, col, 3, cv2.LINE_AA)
+        cv2.line(overlay, spine_pt, hip_pt, col, 3, cv2.LINE_AA)
+
+        # 3. Straight Legs
+        cv2.line(overlay, hip_pt, knee_pt, quiet_col, 2, cv2.LINE_AA)
+        cv2.line(overlay, knee_pt, ankle_pt, quiet_col, 2, cv2.LINE_AA)
+
+        # 4. Joint Target Rings
+        for pt in [sh_pt, hip_pt, knee_pt, ankle_pt]:
+            cv2.circle(overlay, pt, 5, col, -1, cv2.LINE_AA)
+            cv2.circle(overlay, pt, 11, col, 1, cv2.LINE_AA)
+
+        cv2.addWeighted(overlay, 0.45, frame, 0.55, 0, frame)
+
+    def draw_side_calibration_guide(
+        self,
+        frame: np.ndarray,
+        feedback: SideCalibrationFeedback,
+        session: Optional[WorkoutSession] = None,
+    ) -> None:
+        """Render side profile guidance banner, sagittal inclination readout, and progress bar."""
+        h, w = frame.shape[:2]
+
+        if feedback.reference_pose is not None:
+            self.draw_adaptive_side_reference_body(frame, feedback.reference_pose, feedback)
+
+        # Top Banner
+        banner_w = int(w * 0.84)
+        banner_h = 96
+        bx1 = (w - banner_w) // 2
+        by1 = 12
+        bx2 = bx1 + banner_w
+        by2 = by1 + banner_h
+
+        overlay = frame.copy()
+        cv2.rectangle(overlay, (bx1, by1), (bx2, by2), (20, 20, 20), -1)
+        cv2.addWeighted(overlay, 0.82, frame, 0.18, 0, frame)
+        cv2.rectangle(frame, (bx1, by1), (bx2, by2), (70, 70, 70), 1)
+
+        # Header Title
+        cv2.putText(
+            frame,
+            "SIDE POSTURE CALIBRATION (1-Time Setup)",
+            (bx1 + 15, by1 + 22),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.50,
+            (255, 255, 255),
+            1,
+            cv2.LINE_AA,
+        )
+
+        # Sagittal Tilt Readout
+        lean_text = f"SAGITTAL TILT: {feedback.abs_sagittal_angle:.1f}\u00b0"
+        state = getattr(feedback.state, "value", feedback.state)
+        lean_col = (0, 255, 120) if state == "green" else ((0, 215, 255) if state == "yellow" else (40, 40, 230))
+        cv2.putText(
+            frame,
+            lean_text,
+            (bx2 - 220, by1 + 22),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.50,
+            lean_col,
+            1,
+            cv2.LINE_AA,
+        )
+
+        # Main Actionable Instruction
+        cv2.putText(
+            frame,
+            feedback.message,
+            (bx1 + 15, by1 + 48),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.65,
+            lean_col,
+            2,
+            cv2.LINE_AA,
+        )
+
+        # Advisory Subtitle
+        cv2.putText(
+            frame,
+            feedback.advisory,
+            (bx1 + 15, by1 + 68),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.42,
+            (180, 180, 180),
+            1,
+            cv2.LINE_AA,
+        )
+
+        # Hold Progress Bar
+        bar_x1 = bx1 + 15
+        bar_y1 = by1 + 78
+        bar_w = banner_w - 30
+        bar_h = 8
+        cv2.rectangle(frame, (bar_x1, bar_y1), (bar_x1 + bar_w, bar_y1 + bar_h), (50, 50, 50), -1)
+        fill_w = int(bar_w * feedback.hold_progress)
+        if fill_w > 0:
+            bar_col = (0, 255, 120) if feedback.hold_progress >= 1.0 else (0, 215, 255)
+            cv2.rectangle(
+                frame,
+                (bar_x1, bar_y1),
+                (bar_x1 + fill_w, bar_y1 + bar_h),
+                bar_col,
+                -1,
+            )
+
+        # Bottom Controls Info Bar
+        controls_text = "[c] Recalibrate Side  |  [1/2/3] Grip Variation  |  [q] Quit"
+        cv2.putText(
+            frame,
+            controls_text,
+            (20, h - 18),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.45,
+            (220, 220, 220),
+            1,
+            cv2.LINE_AA,
+        )
+
+    def draw_transition_to_front_banner(self, frame: np.ndarray, session: WorkoutSession) -> None:
+        """Render banner prompting user to face the camera after side calibration completes."""
+        h, w = frame.shape[:2]
+        bw = int(w * 0.80)
+        bh = 76
+        bx1 = (w - bw) // 2
+        by1 = 15
+        bx2 = bx1 + bw
+        by2 = by1 + bh
+
+        overlay = frame.copy()
+        cv2.rectangle(overlay, (bx1, by1), (bx2, by2), (0, 70, 30), -1)
+        cv2.addWeighted(overlay, 0.85, frame, 0.15, 0, frame)
+        cv2.rectangle(frame, (bx1, by1), (bx2, by2), (0, 255, 120), 2)
+
+        cv2.putText(
+            frame,
+            "SIDE POSTURE CONFIRMED",
+            (bx1 + 25, by1 + 28),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.65,
+            (0, 255, 120),
+            2,
+            cv2.LINE_AA,
+        )
+        cv2.putText(
+            frame,
+            "Good! Now turn and face the camera to begin front setup.",
+            (bx1 + 25, by1 + 56),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.55,
+            (255, 255, 255),
             1,
             cv2.LINE_AA,
         )
@@ -964,8 +1166,19 @@ class PoseVisualizer:
 
         state = session.state
 
+        # SIDE_CALIBRATION Stage: One-time side profile torso calibration
+        if state == SessionState.SIDE_CALIBRATION:
+            self.draw_overlays(canvas, fps, pose_result)
+            if session.side_feedback:
+                self.draw_side_calibration_guide(canvas, session.side_feedback, session)
+
+        # TRANSITION_TO_FRONT Stage: Prompt user to face camera
+        elif state == SessionState.TRANSITION_TO_FRONT:
+            self.draw_overlays(canvas, fps, pose_result)
+            self.draw_transition_to_front_banner(canvas, session)
+
         # SETUP Stage: Clean setup positioning guide
-        if state == SessionState.SETUP:
+        elif state == SessionState.SETUP:
             self.draw_overlays(canvas, fps, pose_result)
             if session.setup_feedback:
                 self.draw_setup_guide(canvas, session.setup_feedback, session, pose_result=pose_result)

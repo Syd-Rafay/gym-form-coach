@@ -385,7 +385,7 @@ class TestTwoLayerSetupArchitecture(unittest.TestCase):
 
     # 19. Full SessionManager lifecycle integration
     def test_19_session_manager_lifecycle(self):
-        manager = SessionManager(setup_checker=self.checker)
+        manager = SessionManager(setup_checker=self.checker, require_side_calibration=False)
         pose = make_two_layer_pose()
 
         # Hold for 3 frames

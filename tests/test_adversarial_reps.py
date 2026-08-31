@@ -59,6 +59,7 @@ class TestAdversarialSessionValidation(unittest.TestCase):
             invalid_frames_threshold=3,
             recovery_frames_required=3,
             max_invalid_frames=10,
+            require_side_calibration=False,
         )
         self.valid_pose = make_pose()
         self.valid_metrics = SquatObservationMetrics(
