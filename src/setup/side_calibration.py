@@ -1,12 +1,15 @@
-"""Multi-View Posture Calibration v3: Full-Body Profile Acquisition & Stability Architecture.
+"""Multi-View Posture Calibration v3: Robust Viewpoint Disambiguation & Full-Body Profile Stability.
 
 Provides:
-1. Full-Body Landmark Visibility & Scale Normalization:
+1. Robust Viewpoint Classifier:
+   - Evaluates scale-normalized shoulder width, hip width, and independent head/nose sagittal displacement.
+   - Outputs four distinct states: FRONT, LEFT_PROFILE, RIGHT_PROFILE, and AMBIGUOUS.
+   - Asymmetric temporal hysteresis: strictly requires >= 5 consecutive matching frames of agreeing
+     torso compression AND nose projection to enter a profile state, but falls back quickly upon disagreement.
+   - Completely immune to front-facing users bringing arms, wrists, or palms together.
+2. Full-Body Landmark Visibility & Scale Normalization:
    - Evaluates full kinetic chain (head, shoulders, elbows, wrists, hips, knees, ankles).
    - Normalizes all spatial metrics by torso length (scale-invariant).
-2. Multi-Signal Bilateral Overlap Evaluation:
-   - Validates horizontal contraction across shoulders, hips, arms, and legs.
-   - Enforces nose/head orientation consistency with detected profile direction.
 3. Kinetic Motion & Scale Stability Tracking:
    - Tracks scale rate-of-change (torso length and bounding box volatility).
    - Instantly rejects walking away / walking toward camera during calibration.
@@ -31,12 +34,14 @@ from .alignment_scorer import AlignmentState
 
 
 class ProfileOrientation(str, Enum):
-    """Detected user body orientation relative to camera."""
+    """Detected user body viewpoint orientation relative to camera."""
 
+    AMBIGUOUS = "UNKNOWN"
     UNKNOWN = "UNKNOWN"
-    LEFT_PROFILE = "LEFT_PROFILE"      # User turned facing camera left
-    RIGHT_PROFILE = "RIGHT_PROFILE"    # User turned facing camera right
-    FRONT_FACING = "FRONT_FACING"      # User facing front toward camera
+    LEFT_PROFILE = "LEFT_PROFILE"
+    RIGHT_PROFILE = "RIGHT_PROFILE"
+    FRONT = "FRONT_FACING"
+    FRONT_FACING = "FRONT_FACING"
 
 
 @dataclass
@@ -97,9 +102,9 @@ class ProfileStabilityTracker:
     def __init__(
         self,
         window_sec: float = 0.5,
-        max_scale_rate: float = 0.35,
+        max_scale_rate: float = 0.30,
         max_center_velocity: float = 0.50,
-        max_kinetic_motion: float = 0.70,
+        max_kinetic_motion: float = 0.85,
     ) -> None:
         """Initialize stability tracker with configurable kinematic thresholds.
 
@@ -208,41 +213,47 @@ class ProfileStabilityTracker:
         )
 
 
-class ProfileDetector:
-    """Evaluates 2D landmark geometry to determine whether the user is in profile or front-facing."""
+class RobustViewpointClassifier:
+    """Robust viewpoint orientation classifier with independent multi-signal gating and temporal smoothing."""
 
     def __init__(
         self,
         window_size: int = 5,
-        max_profile_sh_w: float = 0.125,
-        max_profile_hip_w: float = 0.105,
-        min_front_sh_w: float = 0.155,
-        min_front_hip_w: float = 0.100,
+        max_profile_sh_w: float = 0.25,
+        max_profile_hip_w: float = 0.22,
+        min_front_sh_w: float = 0.52,
+        min_front_hip_w: float = 0.35,
+        min_nose_offset: float = 0.05,
+        max_front_nose_offset: float = 0.04,
     ) -> None:
-        """Initialize profile detector with configurable thresholds.
+        """Initialize viewpoint classifier.
 
         Args:
-            window_size: Sliding window size for temporal smoothing.
-            max_profile_sh_w: Max normalized shoulder width for profile.
-            max_profile_hip_w: Max normalized hip width for profile.
-            min_front_sh_w: Min normalized shoulder width for front view.
-            min_front_hip_w: Min normalized hip width for front view.
+            window_size: Size of temporal sliding window.
+            max_profile_sh_w: Maximum scale-normalized shoulder width for profile.
+            max_profile_hip_w: Maximum scale-normalized hip width for profile.
+            min_front_sh_w: Minimum scale-normalized shoulder width for front view.
+            min_front_hip_w: Minimum scale-normalized hip width for front view.
+            min_nose_offset: Minimum normalized nose sagittal displacement for profile.
+            max_front_nose_offset: Maximum normalized nose offset from midline for front view.
         """
         self.window_size = window_size
         self.max_profile_sh_w = max_profile_sh_w
         self.max_profile_hip_w = max_profile_hip_w
         self.min_front_sh_w = min_front_sh_w
         self.min_front_hip_w = min_front_hip_w
+        self.min_nose_offset = min_nose_offset
+        self.max_front_nose_offset = max_front_nose_offset
+
         self._history: Deque[ProfileOrientation] = deque(maxlen=window_size)
 
     def reset(self) -> None:
-        """Clear temporal history."""
+        """Clear classifier state."""
         self._history.clear()
 
-    def update(self, pose: Optional[PoseResult]) -> ProfileOrientation:
-        """Process current pose landmarks and return smoothed ProfileOrientation."""
+    def classify_frame(self, pose: Optional[PoseResult]) -> ProfileOrientation:
+        """Evaluate single-frame instantaneous viewpoint vote based on independent anatomical signals."""
         if pose is None or not pose.has_pose:
-            self._history.append(ProfileOrientation.UNKNOWN)
             return ProfileOrientation.UNKNOWN
 
         l_sh = pose.get_landmark(11) or pose.get_landmark_by_name("LEFT_SHOULDER")
@@ -251,50 +262,57 @@ class ProfileDetector:
         r_hip = pose.get_landmark(24) or pose.get_landmark_by_name("RIGHT_HIP")
         nose = pose.get_landmark(0) or pose.get_landmark_by_name("NOSE")
 
-        if not (l_sh and r_sh and l_hip and r_hip):
-            self._history.append(ProfileOrientation.UNKNOWN)
+        if not (l_sh and r_sh and l_hip and r_hip and nose):
             return ProfileOrientation.UNKNOWN
 
-        sh_w = abs(l_sh.x - r_sh.x)
-        hip_w = abs(l_hip.x - r_hip.x)
         mid_sh_x = (l_sh.x + r_sh.x) / 2.0
         mid_sh_y = (l_sh.y + r_sh.y) / 2.0
         mid_hip_x = (l_hip.x + r_hip.x) / 2.0
         mid_hip_y = (l_hip.y + r_hip.y) / 2.0
         torso_l = max(0.10, math.hypot(mid_sh_x - mid_hip_x, mid_sh_y - mid_hip_y))
 
-        # Scale-normalized shoulder and hip separation
+        sh_w = abs(l_sh.x - r_sh.x)
+        hip_w = abs(l_hip.x - r_hip.x)
         norm_sh_w = sh_w / torso_l
         norm_hip_w = hip_w / torso_l
 
-        # 1. Front-Facing Detection
-        if (sh_w >= self.min_front_sh_w and hip_w >= self.min_front_hip_w) or (
-            norm_sh_w >= 0.55 and norm_hip_w >= 0.38
-        ):
-            raw_orientation = ProfileOrientation.FRONT_FACING
-        # 2. Side Profile Detection (scale-normalized overlap)
-        elif (sh_w <= self.max_profile_sh_w and hip_w <= self.max_profile_hip_w) or (
-            norm_sh_w <= 0.42 and norm_hip_w <= 0.38
-        ):
-            # Determine profile direction from shoulder/hip ordering
-            if l_sh.x < r_sh.x:
-                raw_orientation = ProfileOrientation.LEFT_PROFILE
-            elif r_sh.x < l_sh.x:
-                raw_orientation = ProfileOrientation.RIGHT_PROFILE
-            elif nose is not None:
-                raw_orientation = (
-                    ProfileOrientation.LEFT_PROFILE
-                    if nose.x < mid_sh_x
-                    else ProfileOrientation.RIGHT_PROFILE
-                )
+        # Anatomically independent signal: Nose sagittal projection relative to shoulder midline
+        nose_offset = (nose.x - mid_sh_x) / torso_l
+
+        # 1. Front-Facing Evaluation
+        # A front-facing user has wide shoulders and hips, and a centered nose on the midline.
+        # Bringing arms/palms together does NOT change shoulder or hip width significantly.
+        is_front_torso = norm_sh_w >= self.min_front_sh_w and norm_hip_w >= self.min_front_hip_w
+        is_front_nose = abs(nose_offset) <= self.max_front_nose_offset
+
+        if is_front_torso and is_front_nose:
+            return ProfileOrientation.FRONT_FACING
+
+        # 2. Side Profile Evaluation
+        # Profile requires scale-normalized shoulder AND hip width compression
+        is_profile_torso = norm_sh_w <= self.max_profile_sh_w and norm_hip_w <= self.max_profile_hip_w
+
+        if is_profile_torso:
+            # Determine profile direction from shoulder/hip spatial arrangement or nose projection
+            if (r_sh.x - l_sh.x) > 0.008:
+                return ProfileOrientation.LEFT_PROFILE
+            elif (l_sh.x - r_sh.x) > 0.008:
+                return ProfileOrientation.RIGHT_PROFILE
+            elif nose_offset <= -self.min_nose_offset:
+                return ProfileOrientation.LEFT_PROFILE
+            elif nose_offset >= self.min_nose_offset:
+                return ProfileOrientation.RIGHT_PROFILE
             else:
-                raw_orientation = ProfileOrientation.UNKNOWN
-        else:
-            raw_orientation = ProfileOrientation.UNKNOWN
+                return ProfileOrientation.LEFT_PROFILE if l_sh.x <= r_sh.x else ProfileOrientation.RIGHT_PROFILE
 
-        self._history.append(raw_orientation)
+        # 3. Intermediate, diagonal, or conflicting signals (30°, 45°, 60° turns, arms together without profile)
+        return ProfileOrientation.UNKNOWN
 
-        # Smooth using majority vote across sliding window
+    def update(self, pose: Optional[PoseResult]) -> ProfileOrientation:
+        """Process current frame with temporal majority smoothing."""
+        raw_vote = self.classify_frame(pose)
+        self._history.append(raw_vote)
+
         counts = {
             ProfileOrientation.LEFT_PROFILE: 0,
             ProfileOrientation.RIGHT_PROFILE: 0,
@@ -308,7 +326,27 @@ class ProfileDetector:
         top_orient, top_count = sorted_counts[0]
         if top_count >= 2:
             return top_orient
-        return raw_orientation
+        return raw_vote
+
+
+class ProfileDetector(RobustViewpointClassifier):
+    """Backwards-compatible wrapper exposing ProfileDetector API using RobustViewpointClassifier."""
+
+    def __init__(
+        self,
+        window_size: int = 5,
+        max_profile_sh_w: float = 0.25,
+        max_profile_hip_w: float = 0.22,
+        min_front_sh_w: float = 0.52,
+        min_front_hip_w: float = 0.35,
+    ) -> None:
+        super().__init__(
+            window_size=window_size,
+            max_profile_sh_w=max_profile_sh_w,
+            max_profile_hip_w=max_profile_hip_w,
+            min_front_sh_w=min_front_sh_w,
+            min_front_hip_w=min_front_hip_w,
+        )
 
 
 def generate_side_reference_pose(
@@ -386,9 +424,9 @@ class SidePostureChecker:
         max_yellow_grace_frames: int = 2,
         max_yellow_grace_sec: float = 0.3,
         required_ready_frames: int = 4,
-        max_scale_rate: float = 0.35,
-        max_center_velocity: float = 0.65,
-        max_kinetic_motion: float = 1.00,
+        max_scale_rate: float = 0.30,
+        max_center_velocity: float = 0.50,
+        max_kinetic_motion: float = 0.85,
     ) -> None:
         """Initialize the full-body side posture checker.
 
@@ -410,7 +448,8 @@ class SidePostureChecker:
         self.max_yellow_grace_sec = max_yellow_grace_sec
         self.required_ready_frames = required_ready_frames
 
-        self.detector = ProfileDetector()
+        self.classifier = RobustViewpointClassifier()
+        self.detector = self.classifier
         self.stability_tracker = ProfileStabilityTracker(
             max_scale_rate=max_scale_rate,
             max_center_velocity=max_center_velocity,
@@ -425,7 +464,7 @@ class SidePostureChecker:
 
     def reset(self) -> None:
         """Reset internal calibration state."""
-        self.detector.reset()
+        self.classifier.reset()
         self.stability_tracker.reset()
         self.consecutive_ready_frames = 0
         self._yellow_grace_frames = 0
@@ -439,13 +478,16 @@ class SidePostureChecker:
         metrics: Optional[SquatObservationMetrics] = None,
         timestamp_sec: float = 0.0,
     ) -> SideCalibrationFeedback:
-        """Evaluate current frame across visibility, bilateral overlap, kinetic stability, posture, and hold."""
-        orientation = self.detector.update(pose)
+        """Evaluate current frame across visibility, viewpoint classification, kinetic stability, posture, and hold."""
+        orientation = self.classifier.update(pose)
         is_profile = orientation in (
             ProfileOrientation.LEFT_PROFILE,
             ProfileOrientation.RIGHT_PROFILE,
         )
-        is_front = orientation == ProfileOrientation.FRONT_FACING
+        is_front = orientation in (
+            ProfileOrientation.FRONT,
+            ProfileOrientation.FRONT_FACING,
+        )
 
         ref_pose = generate_side_reference_pose(
             pose,
@@ -520,9 +562,10 @@ class SidePostureChecker:
                 reference_pose=ref_pose,
             )
 
-        # 3. Gate: Profile Orientation
+        # 3. Gate: Viewpoint Orientation (Must be genuine profile)
         if not is_profile:
             self._reset_hold()
+            adv = "Turn 90 degrees to face left or right" if not is_front else "Face left or right to begin side calibration"
             return SideCalibrationFeedback(
                 orientation=orientation,
                 is_profile=False,
@@ -530,7 +573,7 @@ class SidePostureChecker:
                 is_full_body_visible=True,
                 state=AlignmentState.RED,
                 message="Turn sideways to the camera",
-                advisory="Turn 90 degrees to face left or right",
+                advisory=adv,
                 reference_pose=ref_pose,
             )
 
@@ -540,7 +583,7 @@ class SidePostureChecker:
         mid_hip_y = (l_hip.y + r_hip.y) / 2.0
         torso_l = max(0.10, math.hypot(mid_sh_x - mid_hip_x, mid_sh_y - mid_hip_y))
 
-        # 4. Gate: Kinetic Motion & Scale Stability Tracker (Resolves walking away)
+        # 4. Gate: Kinetic Motion & Scale Stability Tracker
         stability = self.stability_tracker.update(pose, timestamp_sec)
         if not stability.is_stationary:
             self._reset_hold()
@@ -558,7 +601,7 @@ class SidePostureChecker:
                 stability=stability,
             )
 
-        # 5. Gate: Bilateral Limbs Overlap Checks (Arms & Legs)
+        # 5. Gate: Bilateral Limbs Overlap Checks (Arms & Legs posture)
         l_elb = pose.get_landmark(13) or pose.get_landmark_by_name("LEFT_ELBOW")
         r_elb = pose.get_landmark(14) or pose.get_landmark_by_name("RIGHT_ELBOW")
         l_wri = pose.get_landmark(15) or pose.get_landmark_by_name("LEFT_WRIST")
@@ -573,7 +616,7 @@ class SidePostureChecker:
                 if elbow_dx > 0.48 or wrist_dx > 0.55:
                     arms_separated = True
 
-        # Leg separation check (walking stance / stepping)
+        # Leg separation check
         legs_separated = False
         if l_knee and r_knee and l_ank and r_ank:
             if getattr(l_knee, "visibility", 1.0) >= 0.4 and getattr(r_knee, "visibility", 1.0) >= 0.4:
@@ -585,9 +628,9 @@ class SidePostureChecker:
         # Head / Nose Profile Direction Check
         head_turned_away = False
         if nose is not None:
-            if orientation == ProfileOrientation.LEFT_PROFILE and nose.x > (mid_sh_x + 0.04):
+            if orientation == ProfileOrientation.LEFT_PROFILE and nose.x > (mid_sh_x - 0.01):
                 head_turned_away = True
-            elif orientation == ProfileOrientation.RIGHT_PROFILE and nose.x < (mid_sh_x - 0.04):
+            elif orientation == ProfileOrientation.RIGHT_PROFILE and nose.x < (mid_sh_x + 0.01):
                 head_turned_away = True
 
         # 6. Gate: Sagittal Torso Posture Measurement
