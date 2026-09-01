@@ -275,3 +275,31 @@ def extract_wrist_position(
     wrist = pose.get_landmark_by_name(wrist_name)
     return extract_landmark_point(wrist, min_visibility=min_visibility)
 
+
+def extract_shoulder_position(
+    pose: Optional[PoseResult],
+    side: str = "left",
+    min_visibility: float = 0.5,
+) -> Optional[Tuple[float, float]]:
+    """Extract the normalized 2D coordinates (x, y) of the specified shoulder.
+
+    Args:
+        pose: PoseResult container.
+        side: "left" or "right" (case-insensitive).
+        min_visibility: Minimum visibility required.
+
+    Returns:
+        Optional[Tuple[float, float]]: Normalized (x, y) coordinates, or None.
+    """
+    if pose is None or not pose.has_pose:
+        return None
+
+    side_lower = side.strip().lower()
+    shoulder_name = "LEFT_SHOULDER" if side_lower == "left" else "RIGHT_SHOULDER" if side_lower == "right" else None
+    if shoulder_name is None:
+        return None
+
+    shoulder = pose.get_landmark_by_name(shoulder_name)
+    return extract_landmark_point(shoulder, min_visibility=min_visibility)
+
+

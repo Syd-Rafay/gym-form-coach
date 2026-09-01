@@ -427,6 +427,218 @@ class TestAdversarialMovementGate(unittest.TestCase):
         session.counting_mode = RepCountingMode.SIMULTANEOUS_PAIRS
         self.assertEqual(session.completed_reps, 3)
 
+    def test_cross_body_rejected_2d_shoulder_relative(self):
+        """Cross-body curl reaching across body (wx sweeps past shoulder line) is rejected in 2D."""
+        # 1. Start extension (Right arm: shoulder at x=0.38, wrist at rest x=0.38, y=0.75)
+        self.machine.update(
+            160.0,
+            timestamp_sec=0.0,
+            upper_arm_angle=5.0,
+            wrist_pos=(0.38, 0.75),
+            shoulder_pos=(0.38, 0.25),
+            baseline_upper_arm_angle=5.0,
+        )
+
+        # 2. Curl while sweeping hand across chest to left shoulder (wx reaches 0.60; rel_x drift = 0.22 > 0.12)
+        for angle, wy, wx in [(120.0, 0.65, 0.44), (90.0, 0.55, 0.52), (60.0, 0.45, 0.58), (42.0, 0.35, 0.60)]:
+            self.machine.update(
+                angle,
+                timestamp_sec=0.1,
+                upper_arm_angle=6.0,
+                wrist_pos=(wx, wy),
+                shoulder_pos=(0.38, 0.25),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 3. Peak hold
+        for _ in range(2):
+            self.machine.update(
+                42.0,
+                timestamp_sec=0.2,
+                upper_arm_angle=6.0,
+                wrist_pos=(0.60, 0.35),
+                shoulder_pos=(0.38, 0.25),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 4. Uncurl down back to rest
+        for angle, wy, wx in [(70.0, 0.45, 0.58), (100.0, 0.55, 0.50), (130.0, 0.65, 0.42), (160.0, 0.75, 0.38)]:
+            _, reps, done = self.machine.update(
+                angle,
+                timestamp_sec=0.3,
+                upper_arm_angle=5.0,
+                wrist_pos=(wx, wy),
+                shoulder_pos=(0.38, 0.25),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        self.assertEqual(self.machine.rep_count, 0)
+        self.assertFalse(done)
+        self.assertEqual(self.machine.last_rep_result.quality_status, "REJECTED")
+        self.assertTrue(
+            any("EXCESSIVE_LATERAL_WRIST_DISPLACEMENT" in f for f in self.machine.last_rep_result.detected_faults)
+        )
+
+    def test_cross_body_rejected_3d_shoulder_relative(self):
+        """Cross-body curl in 3D world space relative to shoulder is rejected."""
+        # 1. Start extension (Right shoulder at 3D X = 0.20, wrist at 3D X = 0.20)
+        self.machine.update(
+            160.0,
+            timestamp_sec=0.0,
+            upper_arm_angle=5.0,
+            wrist_pos=(0.38, 0.75),
+            shoulder_pos=(0.38, 0.25),
+            wrist_3d=(0.20, -0.40, 0.05),
+            shoulder_3d_x=0.20,
+            baseline_upper_arm_angle=5.0,
+        )
+
+        # 2. Curl reaching across body to X = -0.15m (drift = 0.35m > 0.18m)
+        for angle, wx3d, wy in [(120.0, 0.10, 0.65), (90.0, 0.00, 0.55), (60.0, -0.10, 0.45), (42.0, -0.15, 0.38)]:
+            self.machine.update(
+                angle,
+                timestamp_sec=0.1,
+                upper_arm_angle=6.0,
+                wrist_pos=(0.38, wy),
+                shoulder_pos=(0.38, 0.25),
+                wrist_3d=(wx3d, 0.0, 0.15),
+                shoulder_3d_x=0.20,
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 3. Peak hold
+        for _ in range(2):
+            self.machine.update(
+                42.0,
+                timestamp_sec=0.2,
+                upper_arm_angle=6.0,
+                wrist_pos=(0.38, 0.38),
+                shoulder_pos=(0.38, 0.25),
+                wrist_3d=(-0.15, 0.0, 0.15),
+                shoulder_3d_x=0.20,
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 4. Return to rest
+        for angle, wx3d, wy in [(70.0, -0.10, 0.45), (100.0, 0.00, 0.55), (130.0, 0.10, 0.65), (160.0, 0.20, 0.75)]:
+            _, reps, done = self.machine.update(
+                angle,
+                timestamp_sec=0.3,
+                upper_arm_angle=5.0,
+                wrist_pos=(0.38, wy),
+                shoulder_pos=(0.38, 0.25),
+                wrist_3d=(wx3d, -0.40, 0.05),
+                shoulder_3d_x=0.20,
+                baseline_upper_arm_angle=5.0,
+            )
+
+        self.assertEqual(self.machine.rep_count, 0)
+        self.assertFalse(done)
+        self.assertEqual(self.machine.last_rep_result.quality_status, "REJECTED")
+        self.assertTrue(
+            any("EXCESSIVE_LATERAL_WRIST_DISPLACEMENT" in f and "3D" in f for f in self.machine.last_rep_result.detected_faults)
+        )
+
+    def test_missing_shoulder_data_fallback_safe(self):
+        """Missing shoulder data mid-rep degrades gracefully to pre-fix absolute delta without crashing or failing valid rep."""
+        # 1. Start extension with shoulder present
+        self.machine.update(
+            160.0,
+            timestamp_sec=0.0,
+            upper_arm_angle=5.0,
+            wrist_pos=(0.62, 0.75),
+            shoulder_pos=(0.62, 0.25),
+            baseline_upper_arm_angle=5.0,
+        )
+
+        # 2. Curl upwards, but shoulder is occluded mid-rep (shoulder_pos=None)
+        for angle, wy in [(120.0, 0.65), (90.0, 0.55), (60.0, 0.45), (42.0, 0.35)]:
+            self.machine.update(
+                angle,
+                timestamp_sec=0.1,
+                upper_arm_angle=5.0,
+                wrist_pos=(0.62, wy),
+                shoulder_pos=None,  # Occluded shoulder!
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 3. Peak hold (shoulder returns)
+        for _ in range(2):
+            self.machine.update(
+                42.0,
+                timestamp_sec=0.2,
+                upper_arm_angle=5.0,
+                wrist_pos=(0.62, 0.35),
+                shoulder_pos=(0.62, 0.25),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 4. Uncurl down (shoulder None again)
+        for angle, wy in [(70.0, 0.45), (100.0, 0.55), (130.0, 0.65), (160.0, 0.75)]:
+            _, reps, done = self.machine.update(
+                angle,
+                timestamp_sec=0.3,
+                upper_arm_angle=5.0,
+                wrist_pos=(0.62, wy),
+                shoulder_pos=None,
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # Rep must successfully complete valid because wrist stayed vertically aligned throughout
+        self.assertEqual(self.machine.rep_count, 1)
+        self.assertTrue(done)
+        self.assertEqual(self.machine.last_rep_result.quality_status, "VALID")
+
+    def test_natural_elbow_flare_with_shoulder_tracking(self):
+        """Natural curl with slight outward elbow flare and continuous shoulder tracking is accepted."""
+        # 1. Start extension
+        self.machine.update(
+            160.0,
+            timestamp_sec=0.0,
+            upper_arm_angle=5.0,
+            wrist_pos=(0.62, 0.75),
+            shoulder_pos=(0.62, 0.25),
+            baseline_upper_arm_angle=5.0,
+        )
+
+        # 2. Curl with mild outward flare (wx: 0.62 -> 0.66, dx = 0.04 < 0.12)
+        for angle, wy, wx in [(120.0, 0.65, 0.63), (90.0, 0.55, 0.65), (60.0, 0.45, 0.66), (42.0, 0.35, 0.66)]:
+            self.machine.update(
+                angle,
+                timestamp_sec=0.1,
+                upper_arm_angle=6.0,
+                wrist_pos=(wx, wy),
+                shoulder_pos=(0.62, 0.25),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 3. Peak hold
+        for _ in range(2):
+            self.machine.update(
+                42.0,
+                timestamp_sec=0.2,
+                upper_arm_angle=6.0,
+                wrist_pos=(0.66, 0.35),
+                shoulder_pos=(0.62, 0.25),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 4. Uncurl down
+        for angle, wy, wx in [(70.0, 0.45, 0.65), (100.0, 0.55, 0.64), (130.0, 0.65, 0.63), (160.0, 0.75, 0.62)]:
+            _, reps, done = self.machine.update(
+                angle,
+                timestamp_sec=0.3,
+                upper_arm_angle=5.0,
+                wrist_pos=(wx, wy),
+                shoulder_pos=(0.62, 0.25),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        self.assertEqual(self.machine.rep_count, 1)
+        self.assertTrue(done)
+        self.assertEqual(self.machine.last_rep_result.quality_status, "VALID")
+
 
 if __name__ == "__main__":
     unittest.main()
+

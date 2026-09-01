@@ -984,7 +984,7 @@ class PoseVisualizer:
 
         cv2.putText(
             frame,
-            "[s] Start New Set   |   [q] Quit",
+            "[SPACE] Quick New Set   |   [s] Re-Setup   |   [q] Quit",
             (mx1 + 30, my1 + 172),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.55,

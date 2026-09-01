@@ -91,12 +91,18 @@ class CurlStateMachine:
         # Multi-signal tracking state
         self._current_upper_arm_deviation: float = 0.0
         self._max_upper_arm_dev_in_rep: float = 0.0
+        self._last_extended_wrist_pos: Optional[Tuple[float, float]] = None
+        self._last_extended_shoulder_pos: Optional[Tuple[float, float]] = None
+        self._last_extended_wrist_3d_x: Optional[float] = None
+        self._last_extended_shoulder_3d_x: Optional[float] = None
         self._rep_start_wrist_x: Optional[float] = None
         self._rep_start_wrist_y: Optional[float] = None
+        self._rep_start_shoulder_x: Optional[float] = None
         self._min_wrist_y: Optional[float] = None
         self._current_wrist_lateral_deviation: float = 0.0
         self._max_wrist_lateral_dev_in_rep: float = 0.0
         self._rep_start_wrist_3d_x: Optional[float] = None
+        self._rep_start_shoulder_3d_x: Optional[float] = None
         self._current_wrist_lateral_dev_3d: float = 0.0
         self._max_wrist_lateral_dev_3d_in_rep: float = 0.0
 
@@ -160,10 +166,12 @@ class CurlStateMachine:
             self._max_upper_arm_dev_in_rep = 0.0
             self._rep_start_wrist_x = None
             self._rep_start_wrist_y = None
+            self._rep_start_shoulder_x = None
             self._min_wrist_y = None
             self._current_wrist_lateral_deviation = 0.0
             self._max_wrist_lateral_dev_in_rep = 0.0
             self._rep_start_wrist_3d_x = None
+            self._rep_start_shoulder_3d_x = None
             self._current_wrist_lateral_dev_3d = 0.0
             self._max_wrist_lateral_dev_3d_in_rep = 0.0
 
@@ -176,6 +184,8 @@ class CurlStateMachine:
         baseline_upper_arm_angle: Optional[float] = None,
         wrist_3d: Optional[Tuple[float, float, float]] = None,
         body_scale: Optional[float] = None,
+        shoulder_pos: Optional[Tuple[float, float]] = None,
+        shoulder_3d_x: Optional[float] = None,
     ) -> Tuple[CurlState, int, bool]:
         """Update the state machine with a new angle observation.
 
@@ -187,6 +197,8 @@ class CurlStateMachine:
             baseline_upper_arm_angle: Anchored reference upper arm angle captured at READY.
             wrist_3d: Optional metric 3D coordinates (x, y, z) of the wrist in camera/world frame.
             body_scale: Optional user proportions scale factor relative to nominal size.
+            shoulder_pos: Optional normalized (x, y) coordinates of the ipsilateral shoulder.
+            shoulder_3d_x: Optional metric 3D X coordinate of the ipsilateral shoulder in world frame.
 
         Returns:
             Tuple[CurlState, int, bool]:
@@ -195,6 +207,17 @@ class CurlStateMachine:
                 - rep_completed: True only on the exact frame a valid rep finishes.
         """
         t = self.thresholds
+
+        # 0. Cache extended resting position when arm is at rest
+        if self._state == CurlState.EXTENDED and (angle is None or angle >= t.curling_angle):
+            if wrist_pos is not None:
+                self._last_extended_wrist_pos = wrist_pos
+            if shoulder_pos is not None:
+                self._last_extended_shoulder_pos = shoulder_pos
+            if wrist_3d is not None:
+                self._last_extended_wrist_3d_x = wrist_3d[0]
+            if shoulder_3d_x is not None:
+                self._last_extended_shoulder_3d_x = shoulder_3d_x
 
         # 1. Update multi-signal tracking telemetry
         if upper_arm_angle is not None and baseline_upper_arm_angle is not None:
@@ -207,7 +230,14 @@ class CurlStateMachine:
         if wrist_pos is not None:
             wx, wy = wrist_pos
             if self._rep_start_wrist_x is not None:
-                self._current_wrist_lateral_deviation = abs(wx - self._rep_start_wrist_x)
+                if shoulder_pos is not None and self._rep_start_shoulder_x is not None:
+                    # Body-frame relative measurement: drift in (wrist_x - shoulder_x) relative to rep start
+                    rel_x = wx - shoulder_pos[0]
+                    start_rel_x = self._rep_start_wrist_x - self._rep_start_shoulder_x
+                    self._current_wrist_lateral_deviation = abs(rel_x - start_rel_x)
+                else:
+                    # Graceful fallback: pre-fix absolute image-space X delta
+                    self._current_wrist_lateral_deviation = abs(wx - self._rep_start_wrist_x)
             else:
                 self._current_wrist_lateral_deviation = 0.0
 
@@ -215,6 +245,7 @@ class CurlStateMachine:
                 if self._rep_start_wrist_y is None:
                     self._rep_start_wrist_x = wx
                     self._rep_start_wrist_y = wy
+                    self._rep_start_shoulder_x = shoulder_pos[0] if shoulder_pos else None
                     self._min_wrist_y = wy
                     self._current_wrist_lateral_deviation = 0.0
                     self._max_wrist_lateral_dev_in_rep = 0.0
@@ -231,13 +262,21 @@ class CurlStateMachine:
         if wrist_3d is not None:
             wx_3d = wrist_3d[0]
             if self._rep_start_wrist_3d_x is not None:
-                self._current_wrist_lateral_dev_3d = abs(wx_3d - self._rep_start_wrist_3d_x)
+                if shoulder_3d_x is not None and self._rep_start_shoulder_3d_x is not None:
+                    # Body-frame relative measurement in 3D: drift in (wrist_3d_x - shoulder_3d_x) relative to rep start
+                    rel_3d_x = wx_3d - shoulder_3d_x
+                    start_rel_3d_x = self._rep_start_wrist_3d_x - self._rep_start_shoulder_3d_x
+                    self._current_wrist_lateral_dev_3d = abs(rel_3d_x - start_rel_3d_x)
+                else:
+                    # Graceful fallback: pre-fix absolute camera-space X delta
+                    self._current_wrist_lateral_dev_3d = abs(wx_3d - self._rep_start_wrist_3d_x)
             else:
                 self._current_wrist_lateral_dev_3d = 0.0
 
             if self._state != CurlState.EXTENDED:
                 if self._rep_start_wrist_3d_x is None:
                     self._rep_start_wrist_3d_x = wx_3d
+                    self._rep_start_shoulder_3d_x = shoulder_3d_x
                     self._current_wrist_lateral_dev_3d = 0.0
                     self._max_wrist_lateral_dev_3d_in_rep = 0.0
                 else:
@@ -285,11 +324,43 @@ class CurlStateMachine:
                 self._rep_start_time = timestamp_sec
                 self._contraction_counter = 0
                 self._max_upper_arm_dev_in_rep = self._current_upper_arm_deviation
-                self._rep_start_wrist_x = wrist_pos[0] if wrist_pos else None
-                self._rep_start_wrist_y = wrist_pos[1] if wrist_pos else None
-                self._min_wrist_y = wrist_pos[1] if wrist_pos else None
+
+                # Anchor 2D positions from last confirmed extended posture, or current frame
+                if self._last_extended_wrist_pos is not None:
+                    self._rep_start_wrist_x = self._last_extended_wrist_pos[0]
+                    self._rep_start_wrist_y = self._last_extended_wrist_pos[1]
+                elif wrist_pos is not None:
+                    self._rep_start_wrist_x = wrist_pos[0]
+                    self._rep_start_wrist_y = wrist_pos[1]
+                else:
+                    self._rep_start_wrist_x = None
+                    self._rep_start_wrist_y = None
+
+                if self._last_extended_shoulder_pos is not None:
+                    self._rep_start_shoulder_x = self._last_extended_shoulder_pos[0]
+                elif shoulder_pos is not None:
+                    self._rep_start_shoulder_x = shoulder_pos[0]
+                else:
+                    self._rep_start_shoulder_x = None
+
+                self._min_wrist_y = self._rep_start_wrist_y
                 self._max_wrist_lateral_dev_in_rep = 0.0
-                self._rep_start_wrist_3d_x = wrist_3d[0] if wrist_3d else None
+
+                # Anchor 3D positions from last confirmed extended posture, or current frame
+                if self._last_extended_wrist_3d_x is not None:
+                    self._rep_start_wrist_3d_x = self._last_extended_wrist_3d_x
+                elif wrist_3d is not None:
+                    self._rep_start_wrist_3d_x = wrist_3d[0]
+                else:
+                    self._rep_start_wrist_3d_x = None
+
+                if self._last_extended_shoulder_3d_x is not None:
+                    self._rep_start_shoulder_3d_x = self._last_extended_shoulder_3d_x
+                elif shoulder_3d_x is not None:
+                    self._rep_start_shoulder_3d_x = shoulder_3d_x
+                else:
+                    self._rep_start_shoulder_3d_x = None
+
                 self._max_wrist_lateral_dev_3d_in_rep = 0.0
             else:
                 self._contraction_counter = 0
@@ -419,10 +490,12 @@ class CurlStateMachine:
                 self._max_upper_arm_dev_in_rep = 0.0
                 self._rep_start_wrist_x = None
                 self._rep_start_wrist_y = None
+                self._rep_start_shoulder_x = None
                 self._min_wrist_y = None
                 self._current_wrist_lateral_deviation = 0.0
                 self._max_wrist_lateral_dev_in_rep = 0.0
                 self._rep_start_wrist_3d_x = None
+                self._rep_start_shoulder_3d_x = None
                 self._current_wrist_lateral_dev_3d = 0.0
                 self._max_wrist_lateral_dev_3d_in_rep = 0.0
 
@@ -448,12 +521,18 @@ class CurlStateMachine:
         self._last_rep_result = None
         self._current_upper_arm_deviation = 0.0
         self._max_upper_arm_dev_in_rep = 0.0
+        self._last_extended_wrist_pos = None
+        self._last_extended_shoulder_pos = None
+        self._last_extended_wrist_3d_x = None
+        self._last_extended_shoulder_3d_x = None
         self._rep_start_wrist_x = None
         self._rep_start_wrist_y = None
+        self._rep_start_shoulder_x = None
         self._min_wrist_y = None
         self._current_wrist_lateral_deviation = 0.0
         self._max_wrist_lateral_dev_in_rep = 0.0
         self._rep_start_wrist_3d_x = None
+        self._rep_start_shoulder_3d_x = None
         self._current_wrist_lateral_dev_3d = 0.0
         self._max_wrist_lateral_dev_3d_in_rep = 0.0
 

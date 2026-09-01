@@ -155,6 +155,84 @@ class TestSessionManager(unittest.TestCase):
         self.mgr.set_counting_mode(RepCountingMode.MAX_EITHER)
         self.assertEqual(self.mgr.session.completed_reps, 3)
 
+    def test_soft_start_with_valid_posture_transitions_to_ready(self):
+        """soft_start() with valid posture goes directly to READY, resets counters and rep records."""
+        # 1. Complete an active set
+        self.mgr.start_active_set(timestamp_sec=1.0)
+        for a in [155.0, 115.0, 40.0, 80.0, 150.0]:
+            m = SquatObservationMetrics(left_elbow=a, right_elbow=a)
+            self.mgr.update(self.aligned_pose, m, timestamp_sec=1.5)
+        for a in [115.0, 40.0, 80.0, 150.0]:
+            m = SquatObservationMetrics(left_elbow=a, right_elbow=a)
+            self.mgr.update(self.aligned_pose, m, timestamp_sec=2.5)
+
+        self.assertEqual(self.mgr.state, SessionState.COMPLETE)
+        self.assertEqual(self.mgr.session.completed_reps, 2)
+        self.assertGreater(len(self.mgr.session.reps), 0)
+
+        # 2. Trigger soft_start with aligned pose
+        self.mgr.soft_start(self.aligned_pose, self.extended_metrics, timestamp_sec=3.0)
+
+        self.assertEqual(self.mgr.state, SessionState.READY)
+        self.assertEqual(self.mgr.session.completed_reps, 0)
+        self.assertEqual(self.mgr.session.left_reps, 0)
+        self.assertEqual(self.mgr.session.right_reps, 0)
+        self.assertEqual(len(self.mgr.session.reps), 0)
+        self.assertEqual(self.mgr.session.elapsed_time, 0.0)
+        self.assertIsNotNone(self.mgr.session.baseline)
+        # Ensure setup_checker readiness counter is cleanly reset (no drift across sets)
+        self.assertEqual(self.mgr.setup_checker.consecutive_ready_frames, 0)
+
+    def test_soft_start_with_invalid_posture_falls_back_to_setup(self):
+        """soft_start() with degraded / invalid posture falls back to SETUP."""
+        self.mgr.start_active_set(timestamp_sec=1.0)
+        self.mgr.session.state = SessionState.COMPLETE
+
+        # Trigger soft_start with None pose (missing landmarks / dropout)
+        self.mgr.soft_start(None, None, timestamp_sec=2.0)
+
+        self.assertEqual(self.mgr.state, SessionState.SETUP)
+        self.assertEqual(self.mgr.session.completed_reps, 0)
+        self.assertEqual(self.mgr.setup_checker.consecutive_ready_frames, 0)
+
+    def test_soft_start_preserves_side_baseline(self):
+        """soft_start() preserves existing side_baseline across multiple sets."""
+        from src.session.models import SideCalibrationBaseline
+        baseline = SideCalibrationBaseline(
+            sagittal_torso_angle=4.2,
+            profile_direction="left",
+            is_calibrated=True,
+            timestamp_sec=1.0,
+        )
+        self.mgr.side_baseline = baseline
+        self.mgr.session.side_baseline = baseline
+        self.mgr.session.state = SessionState.COMPLETE
+
+        # Trigger soft_start
+        self.mgr.soft_start(self.aligned_pose, self.extended_metrics, timestamp_sec=5.0)
+
+        self.assertEqual(self.mgr.state, SessionState.READY)
+        self.assertEqual(self.mgr.side_baseline, baseline)
+        self.assertEqual(self.mgr.session.side_baseline, baseline)
+
+    def test_auto_advance_from_side_calibration_to_setup(self):
+        """After side calibration completes, turning to face front auto-advances to SETUP without keypress."""
+        from tests.test_side_calibration import make_side_pose
+        manager = SessionManager(front_transition_hold_sec=0.2)
+        side_pose = make_side_pose(orientation="left", torso_tilt_dx=0.0)
+        front_pose = make_side_pose(orientation="front", sh_w=0.24, hip_w=0.18)
+
+        # 1. SIDE_CALIBRATION
+        for t in [0.0, 0.4, 0.8, 1.2, 1.6]:
+            manager.update(side_pose, None, timestamp_sec=t)
+        self.assertEqual(manager.state, SessionState.TRANSITION_TO_FRONT)
+
+        # 2. Turn to face camera (TRANSITION_TO_FRONT -> SETUP)
+        for t in [2.0, 2.3, 2.6]:
+            manager.update(front_pose, None, timestamp_sec=t)
+        self.assertEqual(manager.state, SessionState.SETUP)
+
 
 if __name__ == "__main__":
     unittest.main()
+

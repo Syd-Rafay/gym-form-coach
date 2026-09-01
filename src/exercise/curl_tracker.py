@@ -112,6 +112,10 @@ class BicepCurlTracker:
         left_wrist_3d: Optional[Tuple[float, float, float]] = None,
         right_wrist_3d: Optional[Tuple[float, float, float]] = None,
         body_scale: Optional[float] = None,
+        left_shoulder_pos: Optional[Tuple[float, float]] = None,
+        right_shoulder_pos: Optional[Tuple[float, float]] = None,
+        left_shoulder_3d_x: Optional[float] = None,
+        right_shoulder_3d_x: Optional[float] = None,
     ) -> CurlTrackingResult:
         """Process new frame elbow angles and limb signals through smoothing and state machines.
 
@@ -128,6 +132,10 @@ class BicepCurlTracker:
             left_wrist_3d: Optional metric (x, y, z) coordinates of left wrist in world space.
             right_wrist_3d: Optional metric (x, y, z) coordinates of right wrist in world space.
             body_scale: Optional user proportions scale factor relative to nominal size.
+            left_shoulder_pos: Optional normalized (x, y) coordinates of left shoulder.
+            right_shoulder_pos: Optional normalized (x, y) coordinates of right shoulder.
+            left_shoulder_3d_x: Optional metric 3D X coordinate of left shoulder in world space.
+            right_shoulder_3d_x: Optional metric 3D X coordinate of right shoulder in world space.
 
         Returns:
             CurlTrackingResult: Current tracking state, smoothed angles, telemetry, and rep counts.
@@ -145,6 +153,8 @@ class BicepCurlTracker:
             baseline_upper_arm_angle=baseline_left_upper_arm,
             wrist_3d=left_wrist_3d,
             body_scale=body_scale,
+            shoulder_pos=left_shoulder_pos,
+            shoulder_3d_x=left_shoulder_3d_x,
         )
         right_state, right_reps, right_rep_done = self._right_machine.update(
             right_smoothed,
@@ -154,6 +164,8 @@ class BicepCurlTracker:
             baseline_upper_arm_angle=baseline_right_upper_arm,
             wrist_3d=right_wrist_3d,
             body_scale=body_scale,
+            shoulder_pos=right_shoulder_pos,
+            shoulder_3d_x=right_shoulder_3d_x,
         )
 
         return CurlTrackingResult(

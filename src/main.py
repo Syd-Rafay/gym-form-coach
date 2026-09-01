@@ -332,7 +332,13 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 session_manager.set_target_reps(max(1, session_manager.session.target_reps - 1))
                 print(f"[CONFIG] Target reps decreased -> {session_manager.session.target_reps}")
             elif key == 32:  # SPACEBAR
-                if session.state in (SessionState.SETUP, SessionState.READY):
+                if session.state == SessionState.COMPLETE:
+                    session_manager.soft_start(pose_result, angle_metrics, timestamp_sec=elapsed_sec)
+                    if session_manager.session.state == SessionState.READY:
+                        print("[INFO] New set ready! Returning directly to READY stage.")
+                    else:
+                        print("[INFO] Posture not aligned; returning to SETUP stage for re-approval.")
+                elif session.state in (SessionState.SETUP, SessionState.READY):
                     session_manager.start_active_set(timestamp_sec=elapsed_sec)
                     print("[INFO] Active set started manually via SPACE key.")
             elif key == ord("s") or key == ord("S"):

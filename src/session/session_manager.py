@@ -325,6 +325,10 @@ class SessionManager:
                 r_wrist = metrics.right_wrist_pos if metrics else None
                 l_wrist_3d = metrics.left_wrist_3d if metrics else None
                 r_wrist_3d = metrics.right_wrist_3d if metrics else None
+                l_sh_pos = metrics.left_shoulder_pos if metrics else None
+                r_sh_pos = metrics.right_shoulder_pos if metrics else None
+                l_sh_3d_x = metrics.left_shoulder_3d_x if metrics else None
+                r_sh_3d_x = metrics.right_shoulder_3d_x if metrics else None
                 body_scale = (
                     metrics.body_scale
                     if (metrics and metrics.body_scale is not None)
@@ -350,6 +354,10 @@ class SessionManager:
                     left_wrist_3d=l_wrist_3d,
                     right_wrist_3d=r_wrist_3d,
                     body_scale=body_scale,
+                    left_shoulder_pos=l_sh_pos,
+                    right_shoulder_pos=r_sh_pos,
+                    left_shoulder_3d_x=l_sh_3d_x,
+                    right_shoulder_3d_x=r_sh_3d_x,
                 )
                 self._active_tracking_result = res
 
@@ -415,6 +423,43 @@ class SessionManager:
                 self.session.elapsed_time = self.session.end_time - self.session.start_time
 
         return self.session
+
+    def soft_start(
+        self,
+        pose: Optional[PoseResult],
+        metrics: Optional[SquatObservationMetrics],
+        timestamp_sec: float = 0.0,
+    ) -> None:
+        """Start a new set directly if current posture is valid, preserving side baseline.
+
+        Evaluates current posture. If aligned and not hard-invalid, captures fresh baseline
+        and transitions directly to READY. Otherwise, falls back to full front SETUP for re-approval.
+        In both branches, resets the setup checker's internal readiness counters so state does
+        not drift across repeated soft-started sets.
+
+        Args:
+            pose: Detected pose landmarks.
+            metrics: Calculated joint angle metrics.
+            timestamp_sec: Frame timestamp in seconds.
+        """
+        feedback = self.setup_checker.check(pose, metrics)
+        if feedback.is_aligned and not feedback.is_hard_invalid:
+            self.session.baseline = self.setup_checker.capture_baseline(pose, metrics)
+            self.tracker.reset()
+            self._active_tracking_result = None
+            self.session.left_reps = 0
+            self.session.right_reps = 0
+            self.session.reps.clear()
+            self.session.start_time = None
+            self.session.end_time = None
+            self.session.elapsed_time = 0.0
+            self._consecutive_invalid_frames = 0
+            self._consecutive_recovery_frames = 0
+            self._total_invalid_frames = 0
+            self.session.state = SessionState.READY
+            self.setup_checker.reset()
+        else:
+            self.reset()
 
     def reset(self) -> None:
         """Reset the session manager for a new set, skipping side calibration if already calibrated."""
