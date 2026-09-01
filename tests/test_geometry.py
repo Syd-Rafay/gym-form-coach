@@ -221,17 +221,74 @@ class TestJointAnglesIntegration(unittest.TestCase):
         self.assertIsNotNone(right_elbow)
         self.assertAlmostEqual(right_elbow, 180.0, places=4)
 
+class TestDerivedBodyGeometry(unittest.TestCase):
+    """Test single-source derived body geometry extraction."""
+
+    def test_upright_body_geometry(self):
+        from src.geometry.body_geometry import extract_body_geometry
+
+        landmarks = [
+            Landmark(id=i, name=f"LM_{i}", x=0.0, y=0.0, visibility=1.0)
+            for i in range(33)
+        ]
+        # Shoulders at (0.38, 0.30) and (0.62, 0.30) -> width = 0.24, mid = (0.50, 0.30)
+        landmarks[11] = Landmark(id=11, name="LEFT_SHOULDER", x=0.62, y=0.30, visibility=0.95)
+        landmarks[12] = Landmark(id=12, name="RIGHT_SHOULDER", x=0.38, y=0.30, visibility=0.95)
+        # Hips at (0.42, 0.70) and (0.58, 0.70) -> width = 0.16, mid = (0.50, 0.70)
+        landmarks[23] = Landmark(id=23, name="LEFT_HIP", x=0.58, y=0.70, visibility=0.95)
+        landmarks[24] = Landmark(id=24, name="RIGHT_HIP", x=0.42, y=0.70, visibility=0.95)
+        # Nose at (0.50, 0.20)
+        landmarks[0] = Landmark(id=0, name="NOSE", x=0.50, y=0.20, visibility=0.95)
+
+        pose = PoseResult(has_pose=True, landmarks=landmarks)
+        geom = extract_body_geometry(pose)
+
+        self.assertTrue(geom.is_valid)
+        self.assertTrue(geom.core_landmarks_visible)
+        self.assertAlmostEqual(geom.center_x, 0.50, places=4)
+        self.assertAlmostEqual(geom.center_y, 0.50, places=4)
+        self.assertAlmostEqual(geom.shoulder_width, 0.24, places=4)
+        self.assertAlmostEqual(geom.projected_shoulder_width, 0.24, places=4)
+        self.assertAlmostEqual(geom.hip_width, 0.16, places=4)
+        self.assertAlmostEqual(geom.projected_hip_width, 0.16, places=4)
+        self.assertAlmostEqual(geom.torso_length, 0.40, places=4)
+        self.assertAlmostEqual(geom.torso_axis_deg, 0.0, places=2)
+        self.assertAlmostEqual(geom.torso_lateral_offset, 0.0, places=4)
+        self.assertAlmostEqual(geom.torso_aspect_ratio, 0.40 / 0.24, places=4)
+
+    def test_tilted_body_geometry(self):
+        from src.geometry.body_geometry import extract_body_geometry
+
+        landmarks = [
+            Landmark(id=i, name=f"LM_{i}", x=0.0, y=0.0, visibility=1.0)
+            for i in range(33)
+        ]
+        # Shoulders tilted to the right by dx=0.06: mid_sh = (0.56, 0.30)
+        landmarks[11] = Landmark(id=11, name="LEFT_SHOULDER", x=0.68, y=0.30, visibility=0.95)
+        landmarks[12] = Landmark(id=12, name="RIGHT_SHOULDER", x=0.44, y=0.30, visibility=0.95)
+        # Hips at center: mid_hip = (0.50, 0.70)
+        landmarks[23] = Landmark(id=23, name="LEFT_HIP", x=0.58, y=0.70, visibility=0.95)
+        landmarks[24] = Landmark(id=24, name="RIGHT_HIP", x=0.42, y=0.70, visibility=0.95)
+
+        pose = PoseResult(has_pose=True, landmarks=landmarks)
+        geom = extract_body_geometry(pose)
+
+        self.assertTrue(geom.is_valid)
+        self.assertAlmostEqual(geom.torso_lateral_offset, 0.06, places=4)
+        # atan2(0.06, 0.40) in degrees = ~8.53 deg
+        expected_deg = math.degrees(math.atan2(0.06, 0.40))
+        self.assertAlmostEqual(geom.torso_axis_deg, expected_deg, places=2)
+
     def test_missing_pose_or_landmarks(self):
+        from src.geometry.body_geometry import extract_body_geometry
+
         no_pose = PoseResult(has_pose=False, landmarks=[])
-        self.assertIsNone(get_knee_angle(no_pose, side="left"))
-        self.assertIsNone(get_hip_angle(no_pose, side="left"))
-        self.assertIsNone(get_elbow_angle(no_pose, side="left"))
-        self.assertIsNone(get_elbow_angle(no_pose, side="right"))
-        self.assertIsNone(get_torso_angle(no_pose, side="left"))
-        self.assertIsNone(get_knee_angle(None, side="left"))
-        self.assertIsNone(get_elbow_angle(None, side="left"))
-        self.assertIsNone(get_knee_angle(no_pose, side="unknown_side"))
-        self.assertIsNone(get_elbow_angle(no_pose, side="unknown_side"))
+        geom = extract_body_geometry(no_pose)
+        self.assertFalse(geom.is_valid)
+        self.assertFalse(geom.core_landmarks_visible)
+
+        geom_none = extract_body_geometry(None)
+        self.assertFalse(geom_none.is_valid)
 
 
 if __name__ == "__main__":

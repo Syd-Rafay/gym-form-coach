@@ -248,6 +248,105 @@ class TestAdversarialMovementGate(unittest.TestCase):
         self.assertEqual(self.machine.last_rep_result.quality_status, "REJECTED")
         self.assertTrue(any("INSUFFICIENT_WRIST_VERTICAL_TRAVEL" in f for f in self.machine.last_rep_result.detected_faults))
 
+    def test_cross_body_reach_rejected(self):
+        """Diagonal reach across body with vertical rise is rejected due to lateral displacement."""
+        # 1. Start extension
+        self.machine.update(160.0, timestamp_sec=0.0, upper_arm_angle=5.0, wrist_pos=(0.62, 0.75), baseline_upper_arm_angle=5.0)
+
+        # 2. Reach diagonally across body: wrist_y: 0.75 -> 0.38 (valid vertical), wrist_x: 0.62 -> 0.38 (invalid lateral)
+        for angle, wx, wy in [(120.0, 0.56, 0.65), (90.0, 0.50, 0.55), (60.0, 0.44, 0.45), (42.0, 0.38, 0.38)]:
+            self.machine.update(angle, timestamp_sec=0.1, upper_arm_angle=6.0, wrist_pos=(wx, wy), baseline_upper_arm_angle=5.0)
+
+        # 3. Peak contraction hold
+        for _ in range(2):
+            self.machine.update(42.0, timestamp_sec=0.2, upper_arm_angle=6.0, wrist_pos=(0.38, 0.38), baseline_upper_arm_angle=5.0)
+
+        # 4. Return diagonal reach to resting extension
+        for angle, wx, wy in [(70.0, 0.44, 0.45), (100.0, 0.50, 0.55), (130.0, 0.56, 0.65), (160.0, 0.62, 0.75)]:
+            _, reps, done = self.machine.update(angle, timestamp_sec=0.3, upper_arm_angle=5.0, wrist_pos=(wx, wy), baseline_upper_arm_angle=5.0)
+
+        # Rep MUST be rejected
+        self.assertEqual(self.machine.rep_count, 0)
+        self.assertFalse(done)
+        self.assertIsNotNone(self.machine.last_rep_result)
+        self.assertEqual(self.machine.last_rep_result.quality_status, "REJECTED")
+        self.assertTrue(
+            any("EXCESSIVE_LATERAL_WRIST_DISPLACEMENT" in f for f in self.machine.last_rep_result.detected_faults)
+        )
+
+    def test_cross_body_reach_3d_rejected(self):
+        """Cross-body movement tracked with 3D world coordinates is rejected."""
+        # 1. Start extension with 3D wrist at resting X=+0.30m
+        self.machine.update(
+            160.0,
+            timestamp_sec=0.0,
+            upper_arm_angle=5.0,
+            wrist_pos=(0.62, 0.75),
+            wrist_3d=(0.30, -0.40, 0.05),
+            baseline_upper_arm_angle=5.0,
+        )
+
+        # 2. Reach diagonally across body: 3D wrist X moves to -0.15m (displacement = 0.45m > 0.18m)
+        for angle, wx3d, wy in [(120.0, 0.20, 0.65), (90.0, 0.05, 0.55), (60.0, -0.05, 0.45), (42.0, -0.15, 0.38)]:
+            self.machine.update(
+                angle,
+                timestamp_sec=0.1,
+                upper_arm_angle=6.0,
+                wrist_pos=(0.62, wy),
+                wrist_3d=(wx3d, 0.0, 0.15),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 3. Peak hold
+        for _ in range(2):
+            self.machine.update(
+                42.0,
+                timestamp_sec=0.2,
+                upper_arm_angle=6.0,
+                wrist_pos=(0.62, 0.38),
+                wrist_3d=(-0.15, 0.0, 0.15),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 4. Return to rest
+        for angle, wx3d, wy in [(70.0, -0.05, 0.45), (100.0, 0.05, 0.55), (130.0, 0.20, 0.65), (160.0, 0.30, 0.75)]:
+            _, reps, done = self.machine.update(
+                angle,
+                timestamp_sec=0.3,
+                upper_arm_angle=5.0,
+                wrist_pos=(0.62, wy),
+                wrist_3d=(wx3d, -0.40, 0.05),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        self.assertEqual(self.machine.rep_count, 0)
+        self.assertFalse(done)
+        self.assertEqual(self.machine.last_rep_result.quality_status, "REJECTED")
+        self.assertTrue(
+            any("EXCESSIVE_LATERAL_WRIST_DISPLACEMENT" in f and "3D" in f for f in self.machine.last_rep_result.detected_faults)
+        )
+
+    def test_natural_elbow_flare_not_rejected(self):
+        """Natural curl with slight outward elbow flare (lateral shift <= 0.05) is accepted."""
+        # 1. Start extension
+        self.machine.update(160.0, timestamp_sec=0.0, upper_arm_angle=5.0, wrist_pos=(0.62, 0.75), baseline_upper_arm_angle=5.0)
+
+        # 2. Curl with mild outward flare (wx: 0.62 -> 0.66, dx = 0.04 < 0.12)
+        for angle, wy, wx in [(120.0, 0.65, 0.63), (90.0, 0.55, 0.65), (60.0, 0.45, 0.66), (42.0, 0.35, 0.66)]:
+            self.machine.update(angle, timestamp_sec=0.1, upper_arm_angle=6.0, wrist_pos=(wx, wy), baseline_upper_arm_angle=5.0)
+
+        # 3. Peak hold
+        for _ in range(2):
+            self.machine.update(42.0, timestamp_sec=0.2, upper_arm_angle=6.0, wrist_pos=(0.66, 0.35), baseline_upper_arm_angle=5.0)
+
+        # 4. Uncurl down
+        for angle, wy, wx in [(70.0, 0.45, 0.65), (100.0, 0.55, 0.64), (130.0, 0.65, 0.63), (160.0, 0.75, 0.62)]:
+            _, reps, done = self.machine.update(angle, timestamp_sec=0.3, upper_arm_angle=5.0, wrist_pos=(wx, wy), baseline_upper_arm_angle=5.0)
+
+        self.assertEqual(self.machine.rep_count, 1)
+        self.assertTrue(done)
+        self.assertEqual(self.machine.last_rep_result.quality_status, "VALID")
+
     def test_dual_arm_independence(self):
         tracker = BicepCurlTracker(thresholds=self.thresholds)
 

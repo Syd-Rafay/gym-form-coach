@@ -352,6 +352,27 @@ class TestAdaptiveSetupV2(unittest.TestCase):
         self.assertTrue(active_fb.is_hard_invalid)
         self.assertIn("excessive lean", active_fb.message.lower())
 
+    def test_active_posture_custom_tolerances(self):
+        """Custom active posture thresholds in AlignmentTolerances are respected."""
+        custom_tol = AlignmentTolerances(
+            active_soft_advisory_torso_deg=10.0,
+            active_hard_invalid_torso_deg=20.0,
+        )
+        custom_checker = SetupChecker(tolerances=custom_tol)
+        pose = make_test_pose()
+
+        # Torso angle = 15.0 deg -> Soft advisory on custom (10.0 < 15.0 < 20.0), but would be ALIGNED on default
+        fb_mild = custom_checker.check_active(pose, SquatObservationMetrics(torso=15.0))
+        self.assertTrue(fb_mild.is_aligned)
+        self.assertFalse(fb_mild.is_hard_invalid)
+        self.assertIn("keep torso upright", fb_mild.message.lower())
+
+        # Torso angle = 22.0 deg -> Hard invalid on custom (> 20.0), but would be soft advisory on default
+        fb_severe = custom_checker.check_active(pose, SquatObservationMetrics(torso=22.0))
+        self.assertFalse(fb_severe.is_aligned)
+        self.assertTrue(fb_severe.is_hard_invalid)
+        self.assertIn("excessive lean", fb_severe.message.lower())
+
 
 class TestSessionAdaptiveV2Integration(unittest.TestCase):
     """Test full session manager lifecycle with Adaptive Setup v2."""

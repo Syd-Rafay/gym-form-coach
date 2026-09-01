@@ -227,6 +227,61 @@ def generate_lateral_arm_sweep_scenario(fps: float = 30.0) -> MotionScenario:
     )
 
 
+def generate_cross_body_reach_scenario(fps: float = 30.0) -> MotionScenario:
+    """Generate adversarial scenario: Diagonal cross-body reach with substantial vertical rise."""
+    frames: List[MotionFrame] = []
+    t = 0.0
+    dt = 1.0 / fps
+
+    # 1. Starting extension hold (5 frames)
+    for _ in range(5):
+        frames.append(MotionFrame(elbow_angle=160.0, upper_arm_angle=5.0, wrist_y=0.75, wrist_x=0.62, timestamp_sec=t))
+        t += dt
+
+    # 2. Diagonal cross-body reach:
+    # Elbow angle decreases to 42 deg (simulating flexion).
+    # Wrist_y travels upward to 0.38 (substantial vertical travel = 0.37, satisfying min 0.08 vertical gate).
+    # Upper arm stays vertical at 5 -> 7 deg (satisfying max 25 deg upper arm deviation gate).
+    # BUT wrist_x displaces across the body: 0.62 -> 0.38 (lateral travel = 0.24, failing lateral gate).
+    for step in range(12):
+        progress = step / 11.0
+        angle = 160.0 - progress * (160.0 - 42.0)
+        wy = 0.75 - progress * (0.75 - 0.38)
+        wx = 0.62 - progress * (0.62 - 0.38)
+        ua = 5.0 + progress * 2.0  # Upper arm stays steady (~7 deg)
+        frames.append(MotionFrame(elbow_angle=angle, upper_arm_angle=ua, wrist_y=wy, wrist_x=wx, timestamp_sec=t))
+        t += dt
+
+    # 3. Peak contraction hold at opposite chest/shoulder (3 frames)
+    for _ in range(3):
+        frames.append(MotionFrame(elbow_angle=42.0, upper_arm_angle=7.0, wrist_y=0.38, wrist_x=0.38, timestamp_sec=t))
+        t += dt
+
+    # 4. Return diagonal reach to resting extension (12 frames)
+    for step in range(12):
+        progress = step / 11.0
+        angle = 42.0 + progress * (160.0 - 42.0)
+        wy = 0.38 + progress * (0.75 - 0.38)
+        wx = 0.38 + progress * (0.62 - 0.38)
+        ua = 7.0 - progress * 2.0
+        frames.append(MotionFrame(elbow_angle=angle, upper_arm_angle=ua, wrist_y=wy, wrist_x=wx, timestamp_sec=t))
+        t += dt
+
+    # 5. Final extension hold (5 frames)
+    for _ in range(5):
+        frames.append(MotionFrame(elbow_angle=160.0, upper_arm_angle=5.0, wrist_y=0.75, wrist_x=0.62, timestamp_sec=t))
+        t += dt
+
+    return MotionScenario(
+        name="adversarial_cross_body_reach",
+        description="Diagonal reach across the body to chest height with substantial vertical rise",
+        is_valid_curl=False,
+        expected_reps=0,
+        frames=frames,
+        baseline_upper_arm_angle=5.0,
+    )
+
+
 def generate_natural_curl_with_noise(fps: float = 30.0) -> MotionScenario:
     """Generate scenario: Real curl with minor noise/wobble that should STILL be accepted."""
     import math
@@ -315,6 +370,7 @@ def run_benchmark_suite() -> Tuple[BenchmarkReport, BenchmarkReport]:
         generate_natural_curl_with_noise(),
         generate_shoulder_swing_scenario(),
         generate_lateral_arm_sweep_scenario(),
+        generate_cross_body_reach_scenario(),
     ]
 
     # Baseline: No movement gate (pure angle only)

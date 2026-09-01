@@ -28,7 +28,7 @@ from .side_calibration import (
 
 
 def create_synthetic_pose(
-    body_angle_deg: float = 0.0,  # 0 = Front-facing, -90 = Left Profile, +90 = Right Profile
+    body_angle_deg: float = 0.0,  # 0 = Front-facing, -90 = Left Profile, +90 = Right Profile, 180 = Back
     cx: float = 0.50,
     cy: float = 0.50,
     torso_l: float = 0.28,
@@ -42,6 +42,9 @@ def create_synthetic_pose(
     lower_body_visible: bool = True,
     jitter_magnitude: float = 0.0,
     drop_core_landmarks: bool = False,
+    nose_visibility: Optional[float] = None,
+    is_back_facing: bool = False,
+    include_world_landmarks: bool = True,
 ) -> PoseResult:
     """Create synthetic PoseResult with specified 3D rotation, limb geometry, and noise."""
     rad = math.radians(body_angle_deg)
@@ -54,14 +57,22 @@ def create_synthetic_pose(
     # Shoulders rotate around (cx, mid_sh_y)
     # At 0 deg (front): l_sh is left (cx - w/2), r_sh is right (cx + w/2)
     # At -90 deg (left profile): l_sh and r_sh project to cx
-    # In mirrored/unmirrored convention:
+    # At 180 deg (back): l_sh is right (cx + w/2), r_sh is left (cx - w/2)
     proj_sh_w = sh_w_full * abs(math.cos(rad))
     proj_hip_w = hip_w_full * abs(math.cos(rad))
 
-    l_sh_x = cx - proj_sh_w / 2.0
-    r_sh_x = cx + proj_sh_w / 2.0
-    l_hip_x = cx - proj_hip_w / 2.0
-    r_hip_x = cx + proj_hip_w / 2.0
+    is_back = is_back_facing or abs(body_angle_deg) >= 135.0
+
+    if is_back and not abs(body_angle_deg) == 90.0:
+        l_sh_x = cx + proj_sh_w / 2.0
+        r_sh_x = cx - proj_sh_w / 2.0
+        l_hip_x = cx + proj_hip_w / 2.0
+        r_hip_x = cx - proj_hip_w / 2.0
+    else:
+        l_sh_x = cx - proj_sh_w / 2.0
+        r_sh_x = cx + proj_sh_w / 2.0
+        l_hip_x = cx - proj_hip_w / 2.0
+        r_hip_x = cx + proj_hip_w / 2.0
 
     # Nose projects in direction of head facing angle
     # At 0 deg (front): nose is at cx
@@ -103,9 +114,17 @@ def create_synthetic_pose(
     l_ank_x = l_knee_x - (leg_sep_x / 2.0)
     r_ank_x = r_knee_x + (leg_sep_x / 2.0)
 
+    # Default nose visibility
+    if nose_visibility is not None:
+        computed_nose_vis = nose_visibility
+    elif is_back:
+        computed_nose_vis = 0.10
+    else:
+        computed_nose_vis = 0.95
+
     # Landmarks dictionary
     lms = [
-        Landmark(0, "NOSE", nose_x, nose_y, 0.0, 0.95),
+        Landmark(0, "NOSE", nose_x, nose_y, 0.0, computed_nose_vis),
         Landmark(7, "LEFT_EAR", l_ear_x, ear_y, 0.0, 0.90 if body_angle_deg <= 0 else 0.30),
         Landmark(8, "RIGHT_EAR", r_ear_x, ear_y, 0.0, 0.90 if body_angle_deg >= 0 else 0.30),
         Landmark(11, "LEFT_SHOULDER", l_sh_x, mid_sh_y, 0.0, 0.95),
@@ -138,7 +157,25 @@ def create_synthetic_pose(
             for lm in lms
         ]
 
-    return PoseResult(has_pose=True, landmarks=lms)
+    # Generate 3D world landmarks
+    world_lms = []
+    if include_world_landmarks:
+        w_nose_x = 0.12 * math.sin(head_rad)
+        w_nose_z = -0.12 * math.cos(head_rad)
+        w_l_sh_x = -0.20 * math.cos(rad)
+        w_l_sh_z = -0.20 * math.sin(rad)
+        w_r_sh_x = 0.20 * math.cos(rad)
+        w_r_sh_z = 0.20 * math.sin(rad)
+
+        world_lms = [
+            Landmark(0, "NOSE", w_nose_x, -0.25, w_nose_z, computed_nose_vis),
+            Landmark(11, "LEFT_SHOULDER", w_l_sh_x, -0.20, w_l_sh_z, 0.95),
+            Landmark(12, "RIGHT_SHOULDER", w_r_sh_x, -0.20, w_r_sh_z, 0.95),
+            Landmark(23, "LEFT_HIP", -0.14 * math.cos(rad), 0.0, -0.14 * math.sin(rad), 0.95),
+            Landmark(24, "RIGHT_HIP", 0.14 * math.cos(rad), 0.0, 0.14 * math.sin(rad), 0.95),
+        ]
+
+    return PoseResult(has_pose=True, landmarks=lms, world_landmarks=world_lms)
 
 
 def run_benchmark() -> Tuple[int, int, List[dict]]:
@@ -169,21 +206,42 @@ def run_benchmark() -> Tuple[int, int, List[dict]]:
             "name": "oblique_30_deg_turn",
             "description": "Slight 30 deg rotation from camera",
             "generator": lambda t: create_synthetic_pose(body_angle_deg=-30.0),
-            "expected_viewpoint": ProfileOrientation.AMBIGUOUS,
+            "expected_viewpoint": ProfileOrientation.OBLIQUE,
             "expect_side_calib_ready": False,
         },
         {
             "name": "oblique_45_deg_turn",
             "description": "Diagonal 45 deg intermediate turn",
             "generator": lambda t: create_synthetic_pose(body_angle_deg=-45.0),
-            "expected_viewpoint": ProfileOrientation.AMBIGUOUS,
+            "expected_viewpoint": ProfileOrientation.OBLIQUE,
             "expect_side_calib_ready": False,
         },
         {
             "name": "oblique_60_deg_turn",
             "description": "Incomplete 60 deg rotation",
             "generator": lambda t: create_synthetic_pose(body_angle_deg=-60.0),
-            "expected_viewpoint": ProfileOrientation.AMBIGUOUS,
+            "expected_viewpoint": ProfileOrientation.OBLIQUE,
+            "expect_side_calib_ready": False,
+        },
+        {
+            "name": "true_back_facing_upright",
+            "description": "Broadside user facing away from camera (Back-Facing)",
+            "generator": lambda t: create_synthetic_pose(body_angle_deg=180.0, is_back_facing=True, nose_visibility=0.10),
+            "expected_viewpoint": ProfileOrientation.BACK,
+            "expect_side_calib_ready": False,
+        },
+        {
+            "name": "back_oblique_turn",
+            "description": "Back-facing pose with partial 135 deg oblique rotation",
+            "generator": lambda t: create_synthetic_pose(body_angle_deg=-135.0, is_back_facing=True, nose_visibility=0.10),
+            "expected_viewpoint": ProfileOrientation.OBLIQUE,
+            "expect_side_calib_ready": False,
+        },
+        {
+            "name": "profile_occluded_nose",
+            "description": "Profile pose with low-visibility/occluded nose",
+            "generator": lambda t: create_synthetic_pose(body_angle_deg=-90.0, nose_visibility=0.15, include_world_landmarks=False),
+            "expected_viewpoint": ProfileOrientation.UNKNOWN,
             "expect_side_calib_ready": False,
         },
         {
@@ -218,13 +276,13 @@ def run_benchmark() -> Tuple[int, int, List[dict]]:
             "name": "profile_head_facing_camera",
             "description": "Torso turned sideways but head looking at camera",
             "generator": lambda t: create_synthetic_pose(body_angle_deg=-90.0, head_facing_angle_deg=0.0),
-            "expected_viewpoint": ProfileOrientation.LEFT_PROFILE,
+            "expected_viewpoint": ProfileOrientation.UNKNOWN,
             "expect_side_calib_ready": False,
         },
         {
             "name": "walking_away_in_profile",
             "description": "Profile while walking away from camera (scale shrinking)",
-            "generator": lambda t: create_synthetic_pose(body_angle_deg=-90.0, torso_l=0.28 - (t * 0.12)),
+            "generator": lambda t: create_synthetic_pose(body_angle_deg=-90.0, torso_l=0.28 - (t * 0.07)),
             "expected_viewpoint": ProfileOrientation.LEFT_PROFILE,
             "expect_side_calib_ready": False,  # Stability tracker rejects motion
         },

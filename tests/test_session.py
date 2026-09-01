@@ -87,41 +87,43 @@ class TestSessionManager(unittest.TestCase):
         self.assertEqual(self.mgr.state, SessionState.ACTIVE)
 
     def test_active_reps_and_target_completion(self):
-        """Complete 2 full reps and verify transition to COMPLETE."""
+        """Complete 2 full reps bilateral and verify transition to COMPLETE."""
         # 1. Directly start active set
         self.mgr.start_active_set(timestamp_sec=1.0)
         self.assertEqual(self.mgr.state, SessionState.ACTIVE)
 
-        # 2. Execute Rep 1 (Left Arm: 155 -> 115 -> 40 -> 80 -> 150)
+        # 2. Execute Rep 1 (Both Arms: 155 -> 115 -> 40 -> 80 -> 150)
         rep1_angles = [155.0, 115.0, 40.0, 80.0, 150.0]
         for idx, a in enumerate(rep1_angles):
-            m = SquatObservationMetrics(left_elbow=a, right_elbow=155.0)
+            m = SquatObservationMetrics(left_elbow=a, right_elbow=a)
             self.mgr.update(self.aligned_pose, m, timestamp_sec=1.0 + (idx * 0.1))
 
         self.assertEqual(self.mgr.session.left_reps, 1)
+        self.assertEqual(self.mgr.session.right_reps, 1)
         self.assertEqual(self.mgr.session.completed_reps, 1)
         self.assertEqual(self.mgr.session.remaining_reps, 1)
         self.assertEqual(self.mgr.state, SessionState.ACTIVE)
 
-        # 3. Execute Rep 2 (Left Arm: 115 -> 40 -> 80 -> 150)
+        # 3. Execute Rep 2 (Both Arms: 115 -> 40 -> 80 -> 150)
         rep2_angles = [115.0, 40.0, 80.0, 150.0]
         for idx, a in enumerate(rep2_angles):
-            m = SquatObservationMetrics(left_elbow=a, right_elbow=155.0)
+            m = SquatObservationMetrics(left_elbow=a, right_elbow=a)
             self.mgr.update(self.aligned_pose, m, timestamp_sec=2.0 + (idx * 0.1))
 
         # Reached target (2 reps) -> COMPLETE!
         self.assertEqual(self.mgr.session.left_reps, 2)
+        self.assertEqual(self.mgr.session.right_reps, 2)
         self.assertEqual(self.mgr.session.completed_reps, 2)
         self.assertEqual(self.mgr.session.remaining_reps, 0)
         self.assertTrue(self.mgr.session.is_completed)
         self.assertEqual(self.mgr.state, SessionState.COMPLETE)
-        self.assertEqual(len(self.mgr.session.reps), 2)
+        self.assertEqual(len(self.mgr.session.reps), 4)  # 2 left + 2 right
 
     def test_session_reset(self):
         self.mgr.start_active_set(timestamp_sec=1.0)
-        # Execute 1 rep
+        # Execute 1 rep bilateral
         for idx, a in enumerate([155.0, 115.0, 40.0, 80.0, 150.0]):
-            m = SquatObservationMetrics(left_elbow=a, right_elbow=155.0)
+            m = SquatObservationMetrics(left_elbow=a, right_elbow=a)
             self.mgr.update(self.aligned_pose, m, timestamp_sec=1.5 + idx * 0.1)
         self.assertEqual(self.mgr.session.completed_reps, 1)
 
@@ -140,6 +142,18 @@ class TestSessionManager(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             self.mgr.set_target_reps(0)
+
+    def test_default_counting_mode_is_simultaneous_pairs(self):
+        """Verify SessionManager defaults to SIMULTANEOUS_PAIRS."""
+        from src.session.models import RepCountingMode
+        self.assertEqual(self.mgr.session.counting_mode, RepCountingMode.SIMULTANEOUS_PAIRS)
+        self.mgr.session.left_reps = 3
+        self.mgr.session.right_reps = 1
+        self.assertEqual(self.mgr.session.completed_reps, 1)
+
+        # Override to MAX_EITHER
+        self.mgr.set_counting_mode(RepCountingMode.MAX_EITHER)
+        self.assertEqual(self.mgr.session.completed_reps, 3)
 
 
 if __name__ == "__main__":

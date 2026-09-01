@@ -26,6 +26,8 @@ class CurlTrackingResult:
     latest_right_rep: Optional[RepResult] = None
     left_upper_arm_deviation: float = 0.0
     right_upper_arm_deviation: float = 0.0
+    left_wrist_lateral_deviation: float = 0.0
+    right_wrist_lateral_deviation: float = 0.0
     left_quality_status: str = "VALID"
     right_quality_status: str = "VALID"
 
@@ -107,6 +109,9 @@ class BicepCurlTracker:
         right_wrist_pos: Optional[Tuple[float, float]] = None,
         baseline_left_upper_arm: Optional[float] = None,
         baseline_right_upper_arm: Optional[float] = None,
+        left_wrist_3d: Optional[Tuple[float, float, float]] = None,
+        right_wrist_3d: Optional[Tuple[float, float, float]] = None,
+        body_scale: Optional[float] = None,
     ) -> CurlTrackingResult:
         """Process new frame elbow angles and limb signals through smoothing and state machines.
 
@@ -120,6 +125,9 @@ class BicepCurlTracker:
             right_wrist_pos: Normalized (x, y) coordinates of right wrist.
             baseline_left_upper_arm: Anchored baseline left upper arm angle.
             baseline_right_upper_arm: Anchored baseline right upper arm angle.
+            left_wrist_3d: Optional metric (x, y, z) coordinates of left wrist in world space.
+            right_wrist_3d: Optional metric (x, y, z) coordinates of right wrist in world space.
+            body_scale: Optional user proportions scale factor relative to nominal size.
 
         Returns:
             CurlTrackingResult: Current tracking state, smoothed angles, telemetry, and rep counts.
@@ -135,6 +143,8 @@ class BicepCurlTracker:
             upper_arm_angle=left_upper_arm_angle,
             wrist_pos=left_wrist_pos,
             baseline_upper_arm_angle=baseline_left_upper_arm,
+            wrist_3d=left_wrist_3d,
+            body_scale=body_scale,
         )
         right_state, right_reps, right_rep_done = self._right_machine.update(
             right_smoothed,
@@ -142,6 +152,8 @@ class BicepCurlTracker:
             upper_arm_angle=right_upper_arm_angle,
             wrist_pos=right_wrist_pos,
             baseline_upper_arm_angle=baseline_right_upper_arm,
+            wrist_3d=right_wrist_3d,
+            body_scale=body_scale,
         )
 
         return CurlTrackingResult(
@@ -159,6 +171,8 @@ class BicepCurlTracker:
             latest_right_rep=self._right_machine.last_rep_result if right_rep_done else None,
             left_upper_arm_deviation=self._left_machine.current_upper_arm_deviation,
             right_upper_arm_deviation=self._right_machine.current_upper_arm_deviation,
+            left_wrist_lateral_deviation=self._left_machine.current_wrist_lateral_deviation,
+            right_wrist_lateral_deviation=self._right_machine.current_wrist_lateral_deviation,
             left_quality_status=(
                 self._left_machine.last_rep_result.quality_status
                 if self._left_machine.last_rep_result

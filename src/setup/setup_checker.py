@@ -369,8 +369,9 @@ class SetupChecker:
             )
 
         # Soft advisory checks
+        tol = self.scorer.tolerances
         torso_angle = metrics.torso if (metrics and metrics.torso is not None) else 0.0
-        if torso_angle > 32.0:
+        if torso_angle > tol.active_hard_invalid_torso_deg:
             return SetupFeedback(
                 condition=SetupCondition.TORSO_NOT_UPRIGHT,
                 priority=4,
@@ -381,7 +382,7 @@ class SetupChecker:
                 left_target_pos=left_target,
                 right_target_pos=right_target,
             )
-        elif torso_angle > 18.0:
+        elif torso_angle > tol.active_soft_advisory_torso_deg:
             return SetupFeedback(
                 condition=SetupCondition.TORSO_NOT_UPRIGHT,
                 priority=4,

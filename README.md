@@ -237,10 +237,10 @@ The bicep curl module supports three distinct grip variations:
 ### Repetition Counting Modes
 
 Configurable counting aggregation via `RepCountingMode`:
-- `MAX_EITHER` (Default): Set progress tracks the arm with the higher completed count.
+- `SIMULTANEOUS_PAIRS` (Default): Requires completed reps on both arms concurrently ($\min(L, R)$).
+- `MAX_EITHER`: Set progress tracks the arm with the higher completed count ($\max(L, R)$).
 - `SUM_TOTAL`: Completed count is the sum of both arms ($L + R$).
 - `LEFT_ONLY` / `RIGHT_ONLY`: Tracks only the designated arm.
-- `SIMULTANEOUS_PAIRS`: Requires completed reps on both arms ($\min(L, R)$).
 
 ---
 

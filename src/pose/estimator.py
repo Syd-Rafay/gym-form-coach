@@ -75,7 +75,22 @@ class PoseEstimator:
                 )
             )
 
-        return PoseResult(has_pose=True, landmarks=landmarks)
+        world_landmarks = []
+        if getattr(results, "pose_world_landmarks", None) and results.pose_world_landmarks.landmark:
+            for idx, mp_wlm in enumerate(results.pose_world_landmarks.landmark):
+                name = POSE_LANDMARK_NAMES.get(idx, f"LANDMARK_{idx}")
+                world_landmarks.append(
+                    Landmark(
+                        id=idx,
+                        name=name,
+                        x=float(mp_wlm.x),
+                        y=float(mp_wlm.y),
+                        z=float(mp_wlm.z),
+                        visibility=float(mp_wlm.visibility) if hasattr(mp_wlm, "visibility") else 1.0,
+                    )
+                )
+
+        return PoseResult(has_pose=True, landmarks=landmarks, world_landmarks=world_landmarks)
 
     def close(self) -> None:
         """Release MediaPipe Pose resources."""

@@ -40,6 +40,8 @@ class SessionManager:
         side_baseline: Optional[SideCalibrationBaseline] = None,
         require_side_calibration: bool = True,
         front_transition_hold_sec: float = 0.4,
+        max_front_transition_grace_frames: int = 2,
+        max_front_transition_grace_sec: float = 0.3,
     ) -> None:
         """Initialize the session manager.
 
@@ -54,6 +56,8 @@ class SessionManager:
             side_baseline: Optional pre-existing SideCalibrationBaseline.
             require_side_calibration: Whether to require side calibration on cold start.
             front_transition_hold_sec: Minimum front-facing hold duration (sec) before entering SETUP.
+            max_front_transition_grace_frames: Maximum consecutive non-front frames tolerated before hold reset.
+            max_front_transition_grace_sec: Maximum continuous grace time in seconds before hold reset.
         """
         self.config: ExerciseConfig = config or ExerciseConfig()
         self.setup_checker: SetupChecker = setup_checker or SetupChecker(
@@ -69,12 +73,16 @@ class SessionManager:
         self.max_invalid_frames: int = max_invalid_frames
         self.require_side_calibration: bool = require_side_calibration
         self.front_transition_hold_sec: float = front_transition_hold_sec
+        self.max_front_transition_grace_frames: int = max_front_transition_grace_frames
+        self.max_front_transition_grace_sec: float = max_front_transition_grace_sec
 
         self._consecutive_invalid_frames: int = 0
         self._consecutive_recovery_frames: int = 0
         self._total_invalid_frames: int = 0
         self._front_transition_frames: int = 0
         self._front_transition_start_sec: Optional[float] = None
+        self._front_transition_grace_frames: int = 0
+        self._front_transition_grace_start_sec: Optional[float] = None
 
         self.side_baseline: Optional[SideCalibrationBaseline] = side_baseline
 
@@ -89,7 +97,7 @@ class SessionManager:
             exercise=self.config,
             state=initial_state,
             target_reps=self.config.target_reps,
-            counting_mode=RepCountingMode.MAX_EITHER,
+            counting_mode=RepCountingMode.SIMULTANEOUS_PAIRS,
             grip_verification=GripVerificationResult(
                 requested_variation=self.config.selected_variation,
                 status=GripVerificationStatus.DEFERRED,
@@ -200,12 +208,19 @@ class SessionManager:
                 self.side_checker.detector.reset()
                 self._front_transition_frames = 0
                 self._front_transition_start_sec = None
+                self._front_transition_grace_frames = 0
+                self._front_transition_grace_start_sec = None
 
         # 2. TRANSITION_TO_FRONT Stage (Prompt user to face camera before front setup)
         elif self.session.state == SessionState.TRANSITION_TO_FRONT:
             orient = self.side_checker.detector.update(pose)
-            if orient == ProfileOrientation.FRONT_FACING:
+            is_front = orient in (ProfileOrientation.FRONT, ProfileOrientation.FRONT_FACING)
+
+            if is_front:
                 self._front_transition_frames += 1
+                self._front_transition_grace_frames = 0
+                self._front_transition_grace_start_sec = None
+
                 if self._front_transition_start_sec is None:
                     self._front_transition_start_sec = timestamp_sec
 
@@ -216,9 +231,33 @@ class SessionManager:
                 ):
                     self.session.state = SessionState.SETUP
                     self.setup_checker.reset()
+                    self._front_transition_frames = 0
+                    self._front_transition_start_sec = None
+                    self._front_transition_grace_frames = 0
+                    self._front_transition_grace_start_sec = None
             else:
-                self._front_transition_frames = 0
-                self._front_transition_start_sec = None
+                # If a front-facing hold is in progress, enter grace period
+                if self._front_transition_start_sec is not None:
+                    self._front_transition_grace_frames += 1
+                    if self._front_transition_grace_start_sec is None:
+                        self._front_transition_grace_start_sec = timestamp_sec
+
+                    grace_elapsed = max(0.0, timestamp_sec - self._front_transition_grace_start_sec)
+
+                    # Only sustained non-front beyond grace allowance resets accumulated hold
+                    if (
+                        self._front_transition_grace_frames > self.max_front_transition_grace_frames
+                        or grace_elapsed > self.max_front_transition_grace_sec
+                    ):
+                        self._front_transition_frames = 0
+                        self._front_transition_start_sec = None
+                        self._front_transition_grace_frames = 0
+                        self._front_transition_grace_start_sec = None
+                else:
+                    self._front_transition_frames = 0
+                    self._front_transition_start_sec = None
+                    self._front_transition_grace_frames = 0
+                    self._front_transition_grace_start_sec = None
 
         # 3. SETUP Stage (Front-facing sequential checkpoints)
         elif self.session.state == SessionState.SETUP:
@@ -284,6 +323,17 @@ class SessionManager:
                 r_upper = metrics.right_upper_arm if metrics else None
                 l_wrist = metrics.left_wrist_pos if metrics else None
                 r_wrist = metrics.right_wrist_pos if metrics else None
+                l_wrist_3d = metrics.left_wrist_3d if metrics else None
+                r_wrist_3d = metrics.right_wrist_3d if metrics else None
+                body_scale = (
+                    metrics.body_scale
+                    if (metrics and metrics.body_scale is not None)
+                    else (
+                        self.session.baseline.proportions.scale
+                        if (self.session.baseline and self.session.baseline.proportions)
+                        else None
+                    )
+                )
                 base_l_upper = self.session.baseline.left_upper_arm_angle if self.session.baseline else None
                 base_r_upper = self.session.baseline.right_upper_arm_angle if self.session.baseline else None
 
@@ -297,6 +347,9 @@ class SessionManager:
                     right_wrist_pos=r_wrist,
                     baseline_left_upper_arm=base_l_upper,
                     baseline_right_upper_arm=base_r_upper,
+                    left_wrist_3d=l_wrist_3d,
+                    right_wrist_3d=r_wrist_3d,
+                    body_scale=body_scale,
                 )
                 self._active_tracking_result = res
 
@@ -373,6 +426,8 @@ class SessionManager:
         self._total_invalid_frames = 0
         self._front_transition_frames = 0
         self._front_transition_start_sec = None
+        self._front_transition_grace_frames = 0
+        self._front_transition_grace_start_sec = None
 
         # If side calibration has already been completed in this session run, skip directly to SETUP
         initial_state = (
@@ -385,7 +440,7 @@ class SessionManager:
             exercise=self.config,
             state=initial_state,
             target_reps=self.config.target_reps,
-            counting_mode=self.session.counting_mode if hasattr(self, "session") else RepCountingMode.MAX_EITHER,
+            counting_mode=self.session.counting_mode if hasattr(self, "session") else RepCountingMode.SIMULTANEOUS_PAIRS,
             grip_verification=GripVerificationResult(
                 requested_variation=self.config.selected_variation,
                 status=GripVerificationStatus.DEFERRED,

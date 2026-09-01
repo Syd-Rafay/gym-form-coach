@@ -81,6 +81,12 @@ class PoseResult:
 
     has_pose: bool
     landmarks: List[Landmark] = field(default_factory=list)
+    world_landmarks: List[Landmark] = field(default_factory=list)
+
+    @property
+    def has_world_landmarks(self) -> bool:
+        """Check if 3D world landmarks are present."""
+        return bool(self.world_landmarks)
 
     def get_landmark_by_id(self, landmark_id: int) -> Optional[Landmark]:
         """Retrieve landmark by its numerical ID (0-32)."""
@@ -97,6 +103,25 @@ class PoseResult:
         """Retrieve landmark by its descriptive name (case-insensitive, e.g. 'LEFT_SHOULDER' or 'left_shoulder')."""
         target_name = name.upper()
         for lm in self.landmarks:
+            if lm.name.upper() == target_name:
+                return lm
+        return None
+
+    def get_world_landmark_by_id(self, landmark_id: int) -> Optional[Landmark]:
+        """Retrieve 3D world landmark by its numerical ID (0-32)."""
+        for lm in self.world_landmarks:
+            if lm.id == landmark_id:
+                return lm
+        return None
+
+    def get_world_landmark(self, landmark_id: int) -> Optional[Landmark]:
+        """Alias for get_world_landmark_by_id."""
+        return self.get_world_landmark_by_id(landmark_id)
+
+    def get_world_landmark_by_name(self, name: str) -> Optional[Landmark]:
+        """Retrieve 3D world landmark by its descriptive name (case-insensitive, e.g. 'LEFT_SHOULDER' or 'left_shoulder')."""
+        target_name = name.upper()
+        for lm in self.world_landmarks:
             if lm.name.upper() == target_name:
                 return lm
         return None

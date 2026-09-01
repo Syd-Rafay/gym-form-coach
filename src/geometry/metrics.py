@@ -31,6 +31,9 @@ class SquatObservationMetrics:
     right_upper_arm: Optional[float] = None
     left_wrist_pos: Optional[Tuple[float, float]] = None
     right_wrist_pos: Optional[Tuple[float, float]] = None
+    left_wrist_3d: Optional[Tuple[float, float, float]] = None
+    right_wrist_3d: Optional[Tuple[float, float, float]] = None
+    body_scale: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert metrics to a dictionary representation."""
@@ -48,6 +51,9 @@ class SquatObservationMetrics:
             "right_upper_arm": self.right_upper_arm,
             "left_wrist_pos": self.left_wrist_pos,
             "right_wrist_pos": self.right_wrist_pos,
+            "left_wrist_3d": self.left_wrist_3d,
+            "right_wrist_3d": self.right_wrist_3d,
+            "body_scale": self.body_scale,
         }
 
 
@@ -80,6 +86,24 @@ def extract_squat_angles(
     left_wrist_pos = extract_wrist_position(pose, side="left", min_visibility=min_visibility)
     right_wrist_pos = extract_wrist_position(pose, side="right", min_visibility=min_visibility)
 
+    left_wrist_3d = None
+    right_wrist_3d = None
+    if pose.has_world_landmarks:
+        lw_3d = pose.get_world_landmark_by_name("LEFT_WRIST")
+        rw_3d = pose.get_world_landmark_by_name("RIGHT_WRIST")
+        if lw_3d and lw_3d.visibility >= min_visibility:
+            left_wrist_3d = (lw_3d.x, lw_3d.y, lw_3d.z)
+        if rw_3d and rw_3d.visibility >= min_visibility:
+            right_wrist_3d = (rw_3d.x, rw_3d.y, rw_3d.z)
+
+    body_scale = None
+    try:
+        from .body_geometry import extract_body_geometry
+        geom = extract_body_geometry(pose, min_visibility=min_visibility)
+        body_scale = geom.scale
+    except Exception:
+        body_scale = None
+
     # Determine primary torso angle: average if both visible, or fallback to the visible side
     if left_torso is not None and right_torso is not None:
         primary_torso = (left_torso + right_torso) / 2.0
@@ -102,5 +126,8 @@ def extract_squat_angles(
         right_upper_arm=right_upper_arm,
         left_wrist_pos=left_wrist_pos,
         right_wrist_pos=right_wrist_pos,
+        left_wrist_3d=left_wrist_3d,
+        right_wrist_3d=right_wrist_3d,
+        body_scale=body_scale,
     )
 

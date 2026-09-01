@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import math
 from typing import Deque, List, Optional, Tuple
 
+from ..geometry.body_geometry import extract_body_geometry
 from ..pose.landmarks import PoseResult
 
 
@@ -136,90 +137,19 @@ class BodyProportionsEstimator:
         if pose is None or not pose.has_pose or not pose.landmarks:
             return self._current_proportions
 
-        # Required landmarks for scale estimation
-        l_sh = pose.get_landmark(11) or pose.get_landmark_by_name("LEFT_SHOULDER")
-        r_sh = pose.get_landmark(12) or pose.get_landmark_by_name("RIGHT_SHOULDER")
-        l_el = pose.get_landmark(13) or pose.get_landmark_by_name("LEFT_ELBOW")
-        r_el = pose.get_landmark(14) or pose.get_landmark_by_name("RIGHT_ELBOW")
-        l_wr = pose.get_landmark(15) or pose.get_landmark_by_name("LEFT_WRIST")
-        r_wr = pose.get_landmark(16) or pose.get_landmark_by_name("RIGHT_WRIST")
-        l_hip = pose.get_landmark(23) or pose.get_landmark_by_name("LEFT_HIP")
-        r_hip = pose.get_landmark(24) or pose.get_landmark_by_name("RIGHT_HIP")
-        nose = pose.get_landmark(0) or pose.get_landmark_by_name("NOSE")
-
-        # Check shoulder presence and visibility
-        if (
-            l_sh is None or r_sh is None
-            or l_sh.visibility < self.min_visibility
-            or r_sh.visibility < self.min_visibility
-        ):
+        geom = extract_body_geometry(pose, min_visibility=self.min_visibility)
+        if not geom.is_valid or geom.shoulder_width < 0.08 or geom.shoulder_width > 0.65:
             return self._current_proportions
-
-        def dist(pt1, pt2) -> float:
-            return math.hypot(pt1.x - pt2.x, pt1.y - pt2.y)
-
-        # 1. Shoulder Width
-        sh_w = dist(l_sh, r_sh)
-        if sh_w < 0.08 or sh_w > 0.65:
-            return self._current_proportions
-
-        # 2. Torso Length & Body Center
-        mid_sh_x = (l_sh.x + r_sh.x) / 2.0
-        mid_sh_y = (l_sh.y + r_sh.y) / 2.0
-
-        if (
-            l_hip is not None and r_hip is not None
-            and l_hip.visibility >= self.min_visibility
-            and r_hip.visibility >= self.min_visibility
-        ):
-            mid_hip_x = (l_hip.x + r_hip.x) / 2.0
-            mid_hip_y = (l_hip.y + r_hip.y) / 2.0
-            torso_l = math.hypot(mid_sh_x - mid_hip_x, mid_sh_y - mid_hip_y)
-            center_x = (mid_sh_x + mid_hip_x) / 2.0
-            center_y = (mid_sh_y + mid_hip_y) / 2.0
-            hip_w = dist(l_hip, r_hip)
-        else:
-            torso_l = sh_w * 1.6
-            hip_w = sh_w * 0.7
-            center_x = mid_sh_x
-            center_y = mid_sh_y + (sh_w * 0.8)
-
-        # 3. Upper Arm Length (use valid anatomical range [0.12, 0.45])
-        ua_samples: List[float] = []
-        if l_el is not None and l_el.visibility >= self.min_visibility:
-            d = dist(l_sh, l_el)
-            if 0.12 <= d <= 0.45:
-                ua_samples.append(d)
-        if r_el is not None and r_el.visibility >= self.min_visibility:
-            d = dist(r_sh, r_el)
-            if 0.12 <= d <= 0.45:
-                ua_samples.append(d)
-        ua_len = (min(ua_samples)) if ua_samples else (sh_w * 1.1)
-
-        # 4. Forearm Length (use valid anatomical range [0.10, 0.40])
-        fa_samples: List[float] = []
-        if l_el is not None and l_wr is not None and l_el.visibility >= self.min_visibility and l_wr.visibility >= self.min_visibility:
-            d = dist(l_el, l_wr)
-            if 0.10 <= d <= 0.40:
-                fa_samples.append(d)
-        if r_el is not None and r_wr is not None and r_el.visibility >= self.min_visibility and r_wr.visibility >= self.min_visibility:
-            d = dist(r_el, r_wr)
-            if 0.10 <= d <= 0.40:
-                fa_samples.append(d)
-        fa_len = (min(fa_samples)) if fa_samples else (sh_w * 0.95)
-
-        # 5. Head Height
-        head_h = dist(nose, l_sh) if (nose and nose.visibility >= self.min_visibility) else (sh_w * 0.5)
 
         # Append to temporal sliding deques
-        self._sh_widths.append(sh_w)
-        self._torso_lengths.append(torso_l)
-        self._upper_arm_lengths.append(ua_len)
-        self._forearm_lengths.append(fa_len)
-        self._hip_widths.append(hip_w)
-        self._head_heights.append(head_h)
-        self._center_xs.append(center_x)
-        self._center_ys.append(center_y)
+        self._sh_widths.append(geom.shoulder_width)
+        self._torso_lengths.append(geom.torso_length)
+        self._upper_arm_lengths.append(geom.upper_arm_length)
+        self._forearm_lengths.append(geom.forearm_length)
+        self._hip_widths.append(geom.hip_width)
+        self._head_heights.append(geom.head_height)
+        self._center_xs.append(geom.center_x)
+        self._center_ys.append(geom.center_y)
 
         def med(d: Deque[float]) -> float:
             s = sorted(d)

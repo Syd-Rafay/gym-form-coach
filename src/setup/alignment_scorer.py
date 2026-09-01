@@ -12,6 +12,7 @@ from enum import Enum
 import math
 from typing import Dict, List, Optional, Tuple
 
+from ..geometry.body_geometry import DerivedBodyGeometry, extract_body_geometry
 from ..geometry.metrics import SquatObservationMetrics
 from ..pose.landmarks import PoseResult
 from .reference_body import AdaptiveReferencePose
@@ -161,6 +162,10 @@ class AlignmentTolerances:
     min_frame_bound_y: float = 0.05
     max_frame_bound_y: float = 0.95
 
+    # 8. Active mode live monitoring thresholds (torso tilt from vertical)
+    active_soft_advisory_torso_deg: float = 18.0
+    active_hard_invalid_torso_deg: float = 32.0
+
     # Target readiness threshold for overall composite score
     target_readiness_score: float = 0.85
 
@@ -258,6 +263,8 @@ class AlignmentScorer:
         l_hip = pose.get_landmark(23) or pose.get_landmark_by_name("LEFT_HIP")
         r_hip = pose.get_landmark(24) or pose.get_landmark_by_name("RIGHT_HIP")
 
+        geom = extract_body_geometry(pose, min_visibility=self.min_visibility)
+
         def calc_dist(pt1: Tuple[float, float], pt2: Tuple[float, float]) -> float:
             return math.hypot(pt1[0] - pt2[0], pt1[1] - pt2[1])
 
@@ -352,12 +359,10 @@ class AlignmentScorer:
         # -------------------------------------------------------------------------
         orient_score = 0.0
         orient_state = AlignmentState.RED
-        if l_sh and r_sh and l_hip and r_hip:
-            sh_w = abs(l_sh.x - r_sh.x)
-            hip_w = abs(l_hip.x - r_hip.x)
-            mid_sh_x = (l_sh.x + r_sh.x) / 2.0
-            mid_hip_x = (l_hip.x + r_hip.x) / 2.0
-            lateral_offset = abs(mid_sh_x - mid_hip_x)
+        if geom.is_valid and geom.core_landmarks_visible:
+            sh_w = geom.projected_shoulder_width
+            hip_w = geom.projected_hip_width
+            lateral_offset = geom.torso_lateral_offset
 
             ref_sh_w = reference.proportions.shoulder_width if reference.proportions else tol.min_absolute_shoulder_width
             width_ratio = min(1.0, sh_w / max(0.10, ref_sh_w))
@@ -408,35 +413,20 @@ class AlignmentScorer:
         # 4. Region & Checkpoint 4: TORSO_POSTURE & STANDING AXIS
         # -------------------------------------------------------------------------
         # Primary signals:
-        #  - Torso axis inclination (mid-hip -> mid-shoulder vector vs vertical)
-        #  - Lateral center alignment (|mid_sh_x - mid_hip_x|)
+        #  - Torso axis inclination (geom.torso_axis_deg)
+        #  - Lateral center alignment (geom.torso_lateral_offset)
         #  - Observed side torso tilt (metrics.torso)
         # Secondary supporting signal:
-        #  - 2D torso-length / shoulder-width aspect ratio (supporting forward lean check)
+        #  - 2D torso-length / shoulder-width aspect ratio (geom.torso_aspect_ratio)
         torso_angle = metrics.torso if (metrics and metrics.torso is not None) else 0.0
-        torso_axis_deg = torso_angle
-        torso_lat_offset = 0.0
-        torso_aspect_ratio = 1.60
-
-        if l_sh and r_sh and l_hip and r_hip:
-            mid_sh_x = (l_sh.x + r_sh.x) / 2.0
-            mid_sh_y = (l_sh.y + r_sh.y) / 2.0
-            mid_hip_x = (l_hip.x + r_hip.x) / 2.0
-            mid_hip_y = (l_hip.y + r_hip.y) / 2.0
-
-            dx_t = abs(mid_sh_x - mid_hip_x)
-            dy_t = mid_hip_y - mid_sh_y
-            torso_lat_offset = dx_t
-
-            if dy_t > 0.001:
-                torso_axis_deg = math.degrees(math.atan2(dx_t, dy_t))
-            else:
-                torso_axis_deg = 45.0  # Inverted or extreme lean
-
-            curr_sh_w = abs(l_sh.x - r_sh.x)
-            curr_torso_l = math.hypot(dx_t, dy_t)
-            if curr_sh_w > 0.05:
-                torso_aspect_ratio = curr_torso_l / curr_sh_w
+        if geom.is_valid and geom.core_landmarks_visible:
+            torso_axis_deg = geom.torso_axis_deg
+            torso_lat_offset = geom.torso_lateral_offset
+            torso_aspect_ratio = geom.torso_aspect_ratio
+        else:
+            torso_axis_deg = torso_angle
+            torso_lat_offset = 0.0
+            torso_aspect_ratio = 1.60
 
         primary_torso_tilt = max(torso_angle, torso_axis_deg)
         torso_score = max(0.0, min(1.0, 1.0 - (primary_torso_tilt / (2.0 * tol.yellow_max_torso_tilt_deg))))

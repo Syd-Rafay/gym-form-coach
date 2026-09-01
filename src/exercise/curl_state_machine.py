@@ -39,6 +39,8 @@ class CurlThresholds:
     # Multi-signal movement validity gate thresholds
     max_upper_arm_deviation_deg: float = 25.0  # Max deviation allowed from baseline upper-arm orientation
     min_wrist_vertical_travel: float = 0.08    # Min normalized vertical upward displacement of wrist
+    max_wrist_lateral_deviation: float = 0.12  # Max normalized lateral displacement of wrist (2D)
+    max_wrist_lateral_deviation_3d: float = 0.18  # Max 3D world-space lateral displacement in meters (3D)
     enable_movement_gate: bool = True          # Enable multi-signal validity gate
 
     def __post_init__(self) -> None:
@@ -89,8 +91,14 @@ class CurlStateMachine:
         # Multi-signal tracking state
         self._current_upper_arm_deviation: float = 0.0
         self._max_upper_arm_dev_in_rep: float = 0.0
+        self._rep_start_wrist_x: Optional[float] = None
         self._rep_start_wrist_y: Optional[float] = None
         self._min_wrist_y: Optional[float] = None
+        self._current_wrist_lateral_deviation: float = 0.0
+        self._max_wrist_lateral_dev_in_rep: float = 0.0
+        self._rep_start_wrist_3d_x: Optional[float] = None
+        self._current_wrist_lateral_dev_3d: float = 0.0
+        self._max_wrist_lateral_dev_3d_in_rep: float = 0.0
 
     @property
     def state(self) -> CurlState:
@@ -132,6 +140,16 @@ class CurlStateMachine:
         """Return the maximum upper-arm angular deviation recorded in the current rep."""
         return self._max_upper_arm_dev_in_rep
 
+    @property
+    def current_wrist_lateral_deviation(self) -> float:
+        """Return the latest frame 2D lateral wrist displacement from rep start."""
+        return self._current_wrist_lateral_deviation
+
+    @property
+    def max_wrist_lateral_deviation_in_rep(self) -> float:
+        """Return the maximum 2D lateral wrist displacement in the current rep."""
+        return self._max_wrist_lateral_dev_in_rep
+
     def discard_in_progress_rep(self) -> None:
         """Discard any uncompleted repetition cycle (e.g. upon session pause or dropout)."""
         if self._state != CurlState.EXTENDED:
@@ -140,8 +158,14 @@ class CurlStateMachine:
             self._contraction_counter = 0
             self._min_angle_in_rep = 180.0
             self._max_upper_arm_dev_in_rep = 0.0
+            self._rep_start_wrist_x = None
             self._rep_start_wrist_y = None
             self._min_wrist_y = None
+            self._current_wrist_lateral_deviation = 0.0
+            self._max_wrist_lateral_dev_in_rep = 0.0
+            self._rep_start_wrist_3d_x = None
+            self._current_wrist_lateral_dev_3d = 0.0
+            self._max_wrist_lateral_dev_3d_in_rep = 0.0
 
     def update(
         self,
@@ -150,6 +174,8 @@ class CurlStateMachine:
         upper_arm_angle: Optional[float] = None,
         wrist_pos: Optional[Tuple[float, float]] = None,
         baseline_upper_arm_angle: Optional[float] = None,
+        wrist_3d: Optional[Tuple[float, float, float]] = None,
+        body_scale: Optional[float] = None,
     ) -> Tuple[CurlState, int, bool]:
         """Update the state machine with a new angle observation.
 
@@ -159,6 +185,8 @@ class CurlStateMachine:
             upper_arm_angle: Orientation angle of upper arm relative to vertical.
             wrist_pos: Normalized (x, y) coordinates of the wrist.
             baseline_upper_arm_angle: Anchored reference upper arm angle captured at READY.
+            wrist_3d: Optional metric 3D coordinates (x, y, z) of the wrist in camera/world frame.
+            body_scale: Optional user proportions scale factor relative to nominal size.
 
         Returns:
             Tuple[CurlState, int, bool]:
@@ -176,15 +204,47 @@ class CurlStateMachine:
                     self._max_upper_arm_dev_in_rep, self._current_upper_arm_deviation
                 )
 
-        if wrist_pos is not None and self._state != CurlState.EXTENDED:
-            if self._rep_start_wrist_y is None:
-                self._rep_start_wrist_y = wrist_pos[1]
-                self._min_wrist_y = wrist_pos[1]
+        if wrist_pos is not None:
+            wx, wy = wrist_pos
+            if self._rep_start_wrist_x is not None:
+                self._current_wrist_lateral_deviation = abs(wx - self._rep_start_wrist_x)
             else:
-                self._min_wrist_y = min(
-                    self._min_wrist_y if self._min_wrist_y is not None else wrist_pos[1],
-                    wrist_pos[1],
-                )
+                self._current_wrist_lateral_deviation = 0.0
+
+            if self._state != CurlState.EXTENDED:
+                if self._rep_start_wrist_y is None:
+                    self._rep_start_wrist_x = wx
+                    self._rep_start_wrist_y = wy
+                    self._min_wrist_y = wy
+                    self._current_wrist_lateral_deviation = 0.0
+                    self._max_wrist_lateral_dev_in_rep = 0.0
+                else:
+                    self._min_wrist_y = min(
+                        self._min_wrist_y if self._min_wrist_y is not None else wy,
+                        wy,
+                    )
+                    self._max_wrist_lateral_dev_in_rep = max(
+                        self._max_wrist_lateral_dev_in_rep,
+                        self._current_wrist_lateral_deviation,
+                    )
+
+        if wrist_3d is not None:
+            wx_3d = wrist_3d[0]
+            if self._rep_start_wrist_3d_x is not None:
+                self._current_wrist_lateral_dev_3d = abs(wx_3d - self._rep_start_wrist_3d_x)
+            else:
+                self._current_wrist_lateral_dev_3d = 0.0
+
+            if self._state != CurlState.EXTENDED:
+                if self._rep_start_wrist_3d_x is None:
+                    self._rep_start_wrist_3d_x = wx_3d
+                    self._current_wrist_lateral_dev_3d = 0.0
+                    self._max_wrist_lateral_dev_3d_in_rep = 0.0
+                else:
+                    self._max_wrist_lateral_dev_3d_in_rep = max(
+                        self._max_wrist_lateral_dev_3d_in_rep,
+                        self._current_wrist_lateral_dev_3d,
+                    )
 
         # 2. Handle missing landmark tracking
         if angle is None:
@@ -225,8 +285,12 @@ class CurlStateMachine:
                 self._rep_start_time = timestamp_sec
                 self._contraction_counter = 0
                 self._max_upper_arm_dev_in_rep = self._current_upper_arm_deviation
+                self._rep_start_wrist_x = wrist_pos[0] if wrist_pos else None
                 self._rep_start_wrist_y = wrist_pos[1] if wrist_pos else None
                 self._min_wrist_y = wrist_pos[1] if wrist_pos else None
+                self._max_wrist_lateral_dev_in_rep = 0.0
+                self._rep_start_wrist_3d_x = wrist_3d[0] if wrist_3d else None
+                self._max_wrist_lateral_dev_3d_in_rep = 0.0
             else:
                 self._contraction_counter = 0
 
@@ -276,6 +340,29 @@ class CurlStateMachine:
                                 valid_movement = False
                                 faults.append(
                                     f"INSUFFICIENT_WRIST_VERTICAL_TRAVEL ({travel:.2f} < {t.min_wrist_vertical_travel:.2f})"
+                                )
+
+                        # 3. Check wrist lateral/off-axis displacement (cross-body / horizontal flail constraint)
+                        scale_factor = body_scale if (body_scale is not None and body_scale > 0.0) else 1.0
+
+                        # Prefer 3D world-landmark evaluation if available
+                        if (
+                            self._rep_start_wrist_3d_x is not None
+                            and self._max_wrist_lateral_dev_3d_in_rep > 0.0
+                        ):
+                            max_allowed_lat_3d = t.max_wrist_lateral_deviation_3d * scale_factor
+                            if self._max_wrist_lateral_dev_3d_in_rep > max_allowed_lat_3d:
+                                valid_movement = False
+                                faults.append(
+                                    f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT (3D: {self._max_wrist_lateral_dev_3d_in_rep:.2f}m > {max_allowed_lat_3d:.2f}m)"
+                                )
+                        elif self._rep_start_wrist_x is not None:
+                            # 2D fallback: scale normalized image threshold
+                            max_allowed_lat_2d = t.max_wrist_lateral_deviation * scale_factor
+                            if self._max_wrist_lateral_dev_in_rep > max_allowed_lat_2d:
+                                valid_movement = False
+                                faults.append(
+                                    f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT ({self._max_wrist_lateral_dev_in_rep:.2f} > {max_allowed_lat_2d:.2f})"
                                 )
 
                     self._state = CurlState.EXTENDED
@@ -330,8 +417,14 @@ class CurlStateMachine:
                 self._contraction_counter = 0
                 self._min_angle_in_rep = 180.0
                 self._max_upper_arm_dev_in_rep = 0.0
+                self._rep_start_wrist_x = None
                 self._rep_start_wrist_y = None
                 self._min_wrist_y = None
+                self._current_wrist_lateral_deviation = 0.0
+                self._max_wrist_lateral_dev_in_rep = 0.0
+                self._rep_start_wrist_3d_x = None
+                self._current_wrist_lateral_dev_3d = 0.0
+                self._max_wrist_lateral_dev_3d_in_rep = 0.0
 
             elif angle <= t.contraction_angle:
                 # Re-curling before reaching bottom extension
@@ -355,6 +448,12 @@ class CurlStateMachine:
         self._last_rep_result = None
         self._current_upper_arm_deviation = 0.0
         self._max_upper_arm_dev_in_rep = 0.0
+        self._rep_start_wrist_x = None
         self._rep_start_wrist_y = None
         self._min_wrist_y = None
+        self._current_wrist_lateral_deviation = 0.0
+        self._max_wrist_lateral_dev_in_rep = 0.0
+        self._rep_start_wrist_3d_x = None
+        self._current_wrist_lateral_dev_3d = 0.0
+        self._max_wrist_lateral_dev_3d_in_rep = 0.0
 

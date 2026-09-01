@@ -76,6 +76,7 @@ def make_side_pose(
     leg_sep_x: float = 0.0,
     head_facing_x: Optional[float] = None,
     lower_body_visible: bool = True,
+    nose_visibility: float = 0.95,
 ) -> PoseResult:
     """Construct synthetic pose landmarks for side profile testing."""
     # Shoulder and hip y-positions
@@ -136,7 +137,7 @@ def make_side_pose(
 
     # Assign key landmarks
     landmarks = [
-        Landmark(id=0, name="nose", x=nose_x, y=nose_y, z=-0.05, visibility=0.95),
+        Landmark(id=0, name="NOSE", x=nose_x, y=nose_y, z=-0.05, visibility=nose_visibility),
         Landmark(id=7, name="left_ear", x=ear_x if orientation == "left" else (mid_sh_x - 0.04), y=ear_y, z=0.0, visibility=ear_visibility),
         Landmark(id=8, name="right_ear", x=ear_x if orientation == "right" else (mid_sh_x + 0.04), y=ear_y, z=0.0, visibility=ear_visibility),
         Landmark(id=11, name="left_shoulder", x=l_sh_x, y=sh_y, z=0.0, visibility=0.95),
@@ -206,10 +207,10 @@ class TestMultiViewPostureCalibrationV3(unittest.TestCase):
         self.assertEqual(fb.orientation, ProfileOrientation.RIGHT_PROFILE)
 
     def test_04_ambiguous_intermediate_rotation(self):
-        """Ambiguous intermediate diagonal angle is classified as UNKNOWN."""
+        """Ambiguous intermediate diagonal angle is classified as OBLIQUE."""
         diag_pose = make_side_pose(orientation="front", sh_w=0.14, hip_w=0.09)
         orient = self.detector.update(diag_pose)
-        self.assertEqual(orient, ProfileOrientation.UNKNOWN)
+        self.assertEqual(orient, ProfileOrientation.OBLIQUE)
 
     def test_05_temporal_smoothing_resists_single_frame_glitch(self):
         """A single glitchy frame does not abruptly flip the smoothed orientation."""
@@ -455,6 +456,75 @@ class TestMultiViewPostureCalibrationV3(unittest.TestCase):
         # Still in TRANSITION_TO_FRONT (< 0.4s and only 1 frame)
         self.assertEqual(manager.state, SessionState.TRANSITION_TO_FRONT)
 
+    def test_23b_transition_brief_noise_preserves_hold_progress(self):
+        """Brief noise (e.g. 1 frame) during TRANSITION_TO_FRONT preserves accumulated hold progress."""
+        manager = SessionManager(
+            side_checker=self.side_checker,
+            front_transition_hold_sec=0.4,
+            max_front_transition_grace_frames=2,
+            max_front_transition_grace_sec=0.3,
+        )
+        upright_pose = make_side_pose(orientation="left")
+        front_pose = make_side_pose(orientation="front", sh_w=0.24, hip_w=0.18)
+
+        # 1. Complete side calibration
+        for t in [0.0, 0.4, 0.8, 1.2, 1.6]:
+            manager.update(upright_pose, None, timestamp_sec=t)
+        self.assertEqual(manager.state, SessionState.TRANSITION_TO_FRONT)
+
+        # 2. Begin front hold at t=2.0s and t=2.1s (elapsed: 0.1s, frames: 2)
+        manager.update(front_pose, None, timestamp_sec=2.0)
+        manager.update(front_pose, None, timestamp_sec=2.1)
+        self.assertEqual(manager.state, SessionState.TRANSITION_TO_FRONT)
+        self.assertEqual(manager._front_transition_frames, 2)
+        self.assertEqual(manager._front_transition_start_sec, 2.0)
+
+        # 3. Simulate brief glitch/non-front frame
+        # Directly test grace behavior by triggering a non-front classification
+        manager.side_checker.detector._history.clear()
+        manager.update(upright_pose, None, timestamp_sec=2.2)
+        self.assertEqual(manager.state, SessionState.TRANSITION_TO_FRONT)
+        # Progress preserved!
+        self.assertEqual(manager._front_transition_frames, 2)
+        self.assertEqual(manager._front_transition_start_sec, 2.0)
+        self.assertEqual(manager._front_transition_grace_frames, 1)
+
+        # 4. Front resumes at t=2.45s and t=2.5s (elapsed: 0.5s >= 0.4s and frames >= 2)
+        manager.update(front_pose, None, timestamp_sec=2.45)
+        manager.update(front_pose, None, timestamp_sec=2.5)
+        self.assertEqual(manager.state, SessionState.SETUP)
+
+    def test_23c_transition_sustained_noise_resets_hold_progress(self):
+        """Sustained non-front frames beyond grace allowance reset the transition hold."""
+        manager = SessionManager(
+            side_checker=self.side_checker,
+            front_transition_hold_sec=0.4,
+            max_front_transition_grace_frames=2,
+            max_front_transition_grace_sec=0.3,
+        )
+        upright_pose = make_side_pose(orientation="left")
+        front_pose = make_side_pose(orientation="front", sh_w=0.24, hip_w=0.18)
+
+        # 1. Complete side calibration
+        for t in [0.0, 0.4, 0.8, 1.2, 1.6]:
+            manager.update(upright_pose, None, timestamp_sec=t)
+        self.assertEqual(manager.state, SessionState.TRANSITION_TO_FRONT)
+
+        # 2. Begin front hold at t=2.0s
+        manager.update(front_pose, None, timestamp_sec=2.0)
+        self.assertEqual(manager._front_transition_start_sec, 2.0)
+
+        # 3. Sustained non-front for 3 consecutive frames (exceeds max_front_transition_grace_frames=2)
+        manager.side_checker.detector._history.clear()
+        manager.update(upright_pose, None, timestamp_sec=2.1)
+        manager.update(upright_pose, None, timestamp_sec=2.2)
+        manager.update(upright_pose, None, timestamp_sec=2.3)
+
+        # Hold is reset!
+        self.assertEqual(manager.state, SessionState.TRANSITION_TO_FRONT)
+        self.assertEqual(manager._front_transition_frames, 0)
+        self.assertIsNone(manager._front_transition_start_sec)
+
     # -------------------------------------------------------------------------
     # 5. Persistence & Recalibration
     # -------------------------------------------------------------------------
@@ -675,6 +745,45 @@ class TestMultiViewPostureCalibrationV3(unittest.TestCase):
         self.assertEqual(fb.state, AlignmentState.GREEN)
         self.assertTrue(self.side_checker.is_confirmed_ready)
         self.assertAlmostEqual(fb.hold_progress, 1.0)
+
+    def test_41_back_facing_pose_classified_as_back(self):
+        """Broadside pose with occluded/missing nose is identified as BACK and rejected from profile."""
+        back_pose = make_side_pose(orientation="front", sh_w=0.24, hip_w=0.18, nose_visibility=0.10)
+
+        self.detector.reset()
+        orient = self.detector.update(back_pose)
+        self.assertEqual(orient, ProfileOrientation.BACK)
+
+        fb = self.side_checker.check(back_pose, timestamp_sec=0.1)
+        self.assertFalse(fb.is_profile)
+        self.assertEqual(fb.state, AlignmentState.RED)
+        self.assertIn("facing away", fb.advisory.lower())
+        self.assertFalse(self.side_checker.is_confirmed_ready)
+
+    def test_42_oblique_turn_classified_as_oblique(self):
+        """Intermediate oblique turn (e.g. 45 deg) is classified as OBLIQUE and rejected from profile."""
+        oblique_pose = make_side_pose(orientation="front", sh_w=0.11, hip_w=0.08)
+        self.detector.reset()
+        orient = self.detector.update(oblique_pose)
+        self.assertEqual(orient, ProfileOrientation.OBLIQUE)
+
+        fb = self.side_checker.check(oblique_pose, timestamp_sec=0.1)
+        self.assertFalse(fb.is_profile)
+        self.assertEqual(fb.state, AlignmentState.RED)
+        self.assertFalse(self.side_checker.is_confirmed_ready)
+
+    def test_43_profile_with_occluded_nose_classified_as_unknown(self):
+        """Side profile with low-visibility/occluded nose falls back to UNKNOWN and rejects calibration."""
+        occ_nose_pose = make_side_pose(orientation="left", sh_w=0.04, hip_w=0.03, nose_visibility=0.15)
+
+        self.detector.reset()
+        orient = self.detector.update(occ_nose_pose)
+        self.assertEqual(orient, ProfileOrientation.UNKNOWN)
+
+        fb = self.side_checker.check(occ_nose_pose, timestamp_sec=0.1)
+        self.assertFalse(fb.is_profile)
+        self.assertEqual(fb.state, AlignmentState.RED)
+        self.assertFalse(self.side_checker.is_confirmed_ready)
 
 
 if __name__ == "__main__":

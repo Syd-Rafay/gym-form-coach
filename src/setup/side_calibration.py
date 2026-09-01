@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Deque, List, Optional, Tuple
 
+from ..geometry.body_geometry import DerivedBodyGeometry, extract_body_geometry
 from ..geometry.metrics import SquatObservationMetrics
 from ..pose.landmarks import Landmark, PoseResult
 from .alignment_scorer import AlignmentState
@@ -36,12 +37,15 @@ from .alignment_scorer import AlignmentState
 class ProfileOrientation(str, Enum):
     """Detected user body viewpoint orientation relative to camera."""
 
-    AMBIGUOUS = "UNKNOWN"
-    UNKNOWN = "UNKNOWN"
-    LEFT_PROFILE = "LEFT_PROFILE"
-    RIGHT_PROFILE = "RIGHT_PROFILE"
     FRONT = "FRONT_FACING"
     FRONT_FACING = "FRONT_FACING"
+    LEFT_PROFILE = "LEFT_PROFILE"
+    RIGHT_PROFILE = "RIGHT_PROFILE"
+    BACK = "BACK_FACING"
+    BACK_FACING = "BACK_FACING"
+    OBLIQUE = "OBLIQUE"
+    AMBIGUOUS = "UNKNOWN"
+    UNKNOWN = "UNKNOWN"
 
 
 @dataclass
@@ -131,22 +135,14 @@ class ProfileStabilityTracker:
             self._history.clear()
             return StabilityMetrics(is_stationary=False, reason="No pose detected")
 
-        l_sh = pose.get_landmark(11) or pose.get_landmark_by_name("LEFT_SHOULDER")
-        r_sh = pose.get_landmark(12) or pose.get_landmark_by_name("RIGHT_SHOULDER")
-        l_hip = pose.get_landmark(23) or pose.get_landmark_by_name("LEFT_HIP")
-        r_hip = pose.get_landmark(24) or pose.get_landmark_by_name("RIGHT_HIP")
-
-        if not (l_sh and r_sh and l_hip and r_hip):
+        geom = extract_body_geometry(pose, min_visibility=0.4)
+        if not (geom.is_valid and geom.core_landmarks_visible):
             self._history.clear()
             return StabilityMetrics(is_stationary=False, reason="Core landmarks missing")
 
-        mid_sh_x = (l_sh.x + r_sh.x) / 2.0
-        mid_sh_y = (l_sh.y + r_sh.y) / 2.0
-        mid_hip_x = (l_hip.x + r_hip.x) / 2.0
-        mid_hip_y = (l_hip.y + r_hip.y) / 2.0
-        cx = (mid_sh_x + mid_hip_x) / 2.0
-        cy = (mid_sh_y + mid_hip_y) / 2.0
-        torso_l = max(0.10, math.hypot(mid_sh_x - mid_hip_x, mid_sh_y - mid_hip_y))
+        cx = geom.center_x
+        cy = geom.center_y
+        torso_l = max(0.10, geom.torso_length)
 
         # Capture key landmark coordinates for kinetic motion tracking
         lm_coords = {}
@@ -223,8 +219,8 @@ class RobustViewpointClassifier:
         max_profile_hip_w: float = 0.22,
         min_front_sh_w: float = 0.52,
         min_front_hip_w: float = 0.35,
-        min_nose_offset: float = 0.05,
-        max_front_nose_offset: float = 0.04,
+        min_nose_offset: float = 0.045,
+        max_front_nose_offset: float = 0.045,
     ) -> None:
         """Initialize viewpoint classifier.
 
@@ -252,7 +248,7 @@ class RobustViewpointClassifier:
         self._history.clear()
 
     def classify_frame(self, pose: Optional[PoseResult]) -> ProfileOrientation:
-        """Evaluate single-frame instantaneous viewpoint vote based on independent anatomical signals."""
+        """Evaluate single-frame instantaneous viewpoint vote based on multi-signal geometric gating."""
         if pose is None or not pose.has_pose:
             return ProfileOrientation.UNKNOWN
 
@@ -262,54 +258,102 @@ class RobustViewpointClassifier:
         r_hip = pose.get_landmark(24) or pose.get_landmark_by_name("RIGHT_HIP")
         nose = pose.get_landmark(0) or pose.get_landmark_by_name("NOSE")
 
-        if not (l_sh and r_sh and l_hip and r_hip and nose):
+        if not (l_sh and r_sh and l_hip and r_hip):
             return ProfileOrientation.UNKNOWN
 
-        mid_sh_x = (l_sh.x + r_sh.x) / 2.0
-        mid_sh_y = (l_sh.y + r_sh.y) / 2.0
-        mid_hip_x = (l_hip.x + r_hip.x) / 2.0
-        mid_hip_y = (l_hip.y + r_hip.y) / 2.0
-        torso_l = max(0.10, math.hypot(mid_sh_x - mid_hip_x, mid_sh_y - mid_hip_y))
+        geom = extract_body_geometry(pose, min_visibility=0.35)
+        if not (geom.is_valid and geom.core_landmarks_visible):
+            return ProfileOrientation.UNKNOWN
 
-        sh_w = abs(l_sh.x - r_sh.x)
-        hip_w = abs(l_hip.x - r_hip.x)
-        norm_sh_w = sh_w / torso_l
-        norm_hip_w = hip_w / torso_l
+        torso_l = max(0.10, geom.torso_length)
+        norm_sh_w = geom.projected_shoulder_width / torso_l
+        norm_hip_w = geom.projected_hip_width / torso_l
+        mid_sh_x = geom.mid_shoulder[0]
 
-        # Anatomically independent signal: Nose sagittal projection relative to shoulder midline
-        nose_offset = (nose.x - mid_sh_x) / torso_l
+        nose_vis = getattr(nose, "visibility", 0.0) if nose is not None else 0.0
 
-        # 1. Front-Facing Evaluation
-        # A front-facing user has wide shoulders and hips, and a centered nose on the midline.
-        # Bringing arms/palms together does NOT change shoulder or hip width significantly.
-        is_front_torso = norm_sh_w >= self.min_front_sh_w and norm_hip_w >= self.min_front_hip_w
-        is_front_nose = abs(nose_offset) <= self.max_front_nose_offset
+        # Normalized nose offset from shoulder midline (only valid if nose is clearly visible)
+        nose_offset = ((nose.x - mid_sh_x) / torso_l) if (nose is not None and nose_vis >= 0.40) else None
 
-        if is_front_torso and is_front_nose:
-            return ProfileOrientation.FRONT_FACING
+        # 3D World Landmarks metrics (if present)
+        w_nose = pose.get_world_landmark(0) if pose.has_world_landmarks else None
+        w_l_sh = pose.get_world_landmark(11) if pose.has_world_landmarks else None
+        w_r_sh = pose.get_world_landmark(12) if pose.has_world_landmarks else None
 
-        # 2. Side Profile Evaluation
-        # Profile requires scale-normalized shoulder AND hip width compression
+        w_nose_vis = getattr(w_nose, "visibility", 0.0) if w_nose is not None else 0.0
+        has_3d = pose.has_world_landmarks and (w_l_sh is not None and w_r_sh is not None)
+
+        w_mid_sh_z = (w_l_sh.z + w_r_sh.z) / 2.0 if has_3d else 0.0
+        w_nose_z_rel = (w_nose.z - w_mid_sh_z) if (has_3d and w_nose is not None and w_nose_vis >= 0.40) else None
+        w_nose_x_disp = (w_nose.x - (w_l_sh.x + w_r_sh.x) / 2.0) if (has_3d and w_nose is not None and w_nose_vis >= 0.40) else None
+
+        # -------------------------------------------------------------------------
+        # 1. Broadside Torso Evaluation (FRONT vs BACK)
+        # -------------------------------------------------------------------------
+        is_broadside = norm_sh_w >= (self.min_front_sh_w - 0.04) and norm_hip_w >= (self.min_front_hip_w - 0.05)
+        if is_broadside:
+            # Check for BACK signals:
+            # A back-facing person has occluded/missing nose, or 3D nose behind torso
+            is_back_head = (nose is None or nose_vis < 0.40) or (w_nose_z_rel is not None and w_nose_z_rel > 0.06)
+            if is_back_head:
+                return ProfileOrientation.BACK
+
+            # Check for FRONT signals:
+            # A front-facing person has clearly visible nose centered on the shoulder midline
+            is_front_head = (
+                nose is not None
+                and nose_vis >= 0.50
+                and nose_offset is not None
+                and abs(nose_offset) <= self.max_front_nose_offset
+                and (w_nose_z_rel is None or w_nose_z_rel <= 0.06)
+            )
+            if is_front_head and norm_sh_w >= self.min_front_sh_w and norm_hip_w >= self.min_front_hip_w:
+                return ProfileOrientation.FRONT_FACING
+
+            # Broadside with displaced nose -> intermediate / oblique
+            return ProfileOrientation.OBLIQUE
+
+        # -------------------------------------------------------------------------
+        # 2. Side Profile Evaluation (LEFT_PROFILE vs RIGHT_PROFILE)
+        # -------------------------------------------------------------------------
         is_profile_torso = norm_sh_w <= self.max_profile_sh_w and norm_hip_w <= self.max_profile_hip_w
 
         if is_profile_torso:
-            # Determine profile direction from shoulder/hip spatial arrangement or nose projection
-            if (r_sh.x - l_sh.x) > 0.008:
-                return ProfileOrientation.LEFT_PROFILE
-            elif (l_sh.x - r_sh.x) > 0.008:
-                return ProfileOrientation.RIGHT_PROFILE
-            elif nose_offset <= -self.min_nose_offset:
-                return ProfileOrientation.LEFT_PROFILE
-            elif nose_offset >= self.min_nose_offset:
-                return ProfileOrientation.RIGHT_PROFILE
-            else:
-                return ProfileOrientation.LEFT_PROFILE if l_sh.x <= r_sh.x else ProfileOrientation.RIGHT_PROFILE
+            # 1. Strong agreement from visible nose facing sideways
+            if nose is not None and nose_vis >= 0.50 and nose_offset is not None:
+                if nose_offset <= -self.min_nose_offset and (l_sh.x - r_sh.x) <= 0.020:
+                    if w_nose_x_disp is None or w_nose_x_disp <= 0.02:
+                        return ProfileOrientation.LEFT_PROFILE
+                elif nose_offset >= self.min_nose_offset and (r_sh.x - l_sh.x) <= 0.020:
+                    if w_nose_x_disp is None or w_nose_x_disp >= -0.02:
+                        return ProfileOrientation.RIGHT_PROFILE
 
-        # 3. Intermediate, diagonal, or conflicting signals (30°, 45°, 60° turns, arms together without profile)
+            # 2. Strong agreement from 3D world landmarks (if present)
+            if has_3d and w_nose is not None and w_nose_vis >= 0.50 and w_nose_x_disp is not None:
+                if w_nose_x_disp <= -0.04 and (l_sh.x - r_sh.x) <= 0.020:
+                    return ProfileOrientation.LEFT_PROFILE
+                elif w_nose_x_disp >= 0.04 and (r_sh.x - l_sh.x) <= 0.020:
+                    return ProfileOrientation.RIGHT_PROFILE
+
+            # 3. Torso in clear profile with visible facial landmark (allows SidePostureChecker to give head feedback)
+            if (r_sh.x - l_sh.x) > 0.015 and nose is not None and nose_vis >= 0.40:
+                return ProfileOrientation.LEFT_PROFILE
+            elif (l_sh.x - r_sh.x) > 0.015 and nose is not None and nose_vis >= 0.40:
+                return ProfileOrientation.RIGHT_PROFILE
+
+            # If nose is occluded/missing (vis < 0.40) or shoulder ordering is ambiguous, return UNKNOWN
+            return ProfileOrientation.UNKNOWN
+
+        # -------------------------------------------------------------------------
+        # 3. Intermediate / Oblique Angles (30°, 45°, 60° turns)
+        # -------------------------------------------------------------------------
+        if self.max_profile_sh_w < norm_sh_w < self.min_front_sh_w:
+            return ProfileOrientation.OBLIQUE
+
         return ProfileOrientation.UNKNOWN
 
     def update(self, pose: Optional[PoseResult]) -> ProfileOrientation:
-        """Process current frame with temporal majority smoothing."""
+        """Process current frame with temporal majority smoothing over 6 states."""
         raw_vote = self.classify_frame(pose)
         self._history.append(raw_vote)
 
@@ -317,14 +361,23 @@ class RobustViewpointClassifier:
             ProfileOrientation.LEFT_PROFILE: 0,
             ProfileOrientation.RIGHT_PROFILE: 0,
             ProfileOrientation.FRONT_FACING: 0,
+            ProfileOrientation.BACK: 0,
+            ProfileOrientation.OBLIQUE: 0,
             ProfileOrientation.UNKNOWN: 0,
         }
         for item in self._history:
-            counts[item] += 1
+            canon = item
+            if item == ProfileOrientation.FRONT:
+                canon = ProfileOrientation.FRONT_FACING
+            elif item == ProfileOrientation.AMBIGUOUS:
+                canon = ProfileOrientation.UNKNOWN
+            elif item == ProfileOrientation.BACK_FACING:
+                canon = ProfileOrientation.BACK
+            counts[canon] += 1
 
         sorted_counts = sorted(counts.items(), key=lambda x: x[1], reverse=True)
         top_orient, top_count = sorted_counts[0]
-        if top_count >= 2:
+        if top_count >= max(2, len(self._history) // 2):
             return top_orient
         return raw_vote
 
@@ -360,26 +413,13 @@ def generate_side_reference_pose(
     leg_l = 0.35
 
     if pose and pose.has_pose:
-        l_sh = pose.get_landmark(11) or pose.get_landmark_by_name("LEFT_SHOULDER")
-        r_sh = pose.get_landmark(12) or pose.get_landmark_by_name("RIGHT_SHOULDER")
-        l_hip = pose.get_landmark(23) or pose.get_landmark_by_name("LEFT_HIP")
-        r_hip = pose.get_landmark(24) or pose.get_landmark_by_name("RIGHT_HIP")
-        l_ank = pose.get_landmark(27) or pose.get_landmark_by_name("LEFT_ANKLE")
-        r_ank = pose.get_landmark(28) or pose.get_landmark_by_name("RIGHT_ANKLE")
-
-        if l_sh and r_sh and l_hip and r_hip:
-            mid_sh_x = (l_sh.x + r_sh.x) / 2.0
-            mid_sh_y = (l_sh.y + r_sh.y) / 2.0
-            mid_hip_x = (l_hip.x + r_hip.x) / 2.0
-            mid_hip_y = (l_hip.y + r_hip.y) / 2.0
-
-            cx = (mid_sh_x + mid_hip_x) / 2.0
-            cy = (mid_sh_y + mid_hip_y) / 2.0
-            torso_l = max(0.18, min(0.45, abs(mid_hip_y - mid_sh_y)))
-
-            if l_ank and r_ank:
-                mid_ank_y = (l_ank.y + r_ank.y) / 2.0
-                leg_l = max(0.20, min(0.55, abs(mid_ank_y - mid_hip_y)))
+        geom = extract_body_geometry(pose, min_visibility=0.4)
+        if geom.is_valid and geom.core_landmarks_visible:
+            cx = geom.center_x
+            cy = geom.center_y
+            torso_l = max(0.18, min(0.45, geom.torso_length))
+            if geom.mid_ankle is not None:
+                leg_l = max(0.20, min(0.55, geom.leg_length))
 
     # Invariant ideal side stance: perfectly vertical spine line (0 tilt)
     head_y = cy - torso_l * 0.85
@@ -565,14 +605,26 @@ class SidePostureChecker:
         # 3. Gate: Viewpoint Orientation (Must be genuine profile)
         if not is_profile:
             self._reset_hold()
-            adv = "Turn 90 degrees to face left or right" if not is_front else "Face left or right to begin side calibration"
+            if is_front:
+                msg = "Turn sideways to the camera"
+                adv = "Face left or right to begin side calibration"
+            elif orientation in (ProfileOrientation.BACK, ProfileOrientation.BACK_FACING):
+                msg = "Turn sideways — face left or right"
+                adv = "You are currently facing away from the camera"
+            elif orientation == ProfileOrientation.OBLIQUE:
+                msg = "Turn fully sideways to the camera"
+                adv = "Turn 90 degrees to face left or right"
+            else:
+                msg = "Turn sideways to the camera"
+                adv = "Turn 90 degrees to face left or right"
+
             return SideCalibrationFeedback(
                 orientation=orientation,
                 is_profile=False,
                 is_front_facing=is_front,
                 is_full_body_visible=True,
                 state=AlignmentState.RED,
-                message="Turn sideways to the camera",
+                message=msg,
                 advisory=adv,
                 reference_pose=ref_pose,
             )

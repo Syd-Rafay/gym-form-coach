@@ -26,11 +26,11 @@ class SessionState(str, Enum):
 class RepCountingMode(str, Enum):
     """Modes for aggregating left and right repetitions into session completed count."""
 
-    MAX_EITHER = "max_either"                    # Higher of left or right count (default)
+    SIMULTANEOUS_PAIRS = "simultaneous_pairs"    # Pairs completed concurrently (min of both, default)
+    MAX_EITHER = "max_either"                    # Higher of left or right count
     SUM_TOTAL = "sum_total"                      # Combined total reps across both arms
     LEFT_ONLY = "left_only"                      # Count only left arm reps
     RIGHT_ONLY = "right_only"                    # Count only right arm reps
-    SIMULTANEOUS_PAIRS = "simultaneous_pairs"    # Pairs completed concurrently (min of both)
 
 
 @dataclass
@@ -50,7 +50,7 @@ class WorkoutSession:
     exercise: ExerciseConfig
     state: SessionState = SessionState.CONFIGURING
     target_reps: int = 10
-    counting_mode: RepCountingMode = RepCountingMode.MAX_EITHER
+    counting_mode: RepCountingMode = RepCountingMode.SIMULTANEOUS_PAIRS
     left_reps: int = 0
     right_reps: int = 0
     reps: List[RepResult] = field(default_factory=list)

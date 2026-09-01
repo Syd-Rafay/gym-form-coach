@@ -14,6 +14,10 @@ from .joint_angles import (
     get_knee_angle,
     get_torso_angle,
 )
+from .body_geometry import (
+    DerivedBodyGeometry,
+    extract_body_geometry,
+)
 from .metrics import (
     SquatObservationMetrics,
     extract_squat_angles,
@@ -32,4 +36,6 @@ __all__ = [
     "get_torso_angle",
     "SquatObservationMetrics",
     "extract_squat_angles",
+    "DerivedBodyGeometry",
+    "extract_body_geometry",
 ]
