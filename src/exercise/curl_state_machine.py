@@ -5,6 +5,7 @@ range-of-motion validation, baseline extension requirement, and temporal debounc
 for robust real-world repetition counting without false positives.
 """
 
+import math
 from dataclasses import dataclass
 from enum import Enum
 from typing import Optional, Tuple
@@ -41,6 +42,9 @@ class CurlThresholds:
     min_wrist_vertical_travel: float = 0.08    # Min normalized vertical upward displacement of wrist
     max_wrist_lateral_deviation: float = 0.12  # Max normalized lateral displacement of wrist (2D)
     max_wrist_lateral_deviation_3d: float = 0.18  # Max 3D world-space lateral displacement in meters (3D)
+    max_elbow_deviation: float = 0.09          # Max normalized displacement of elbow from rep start (2D)
+    max_elbow_deviation_3d: float = 0.14       # Max 3D world-space displacement of elbow in meters (3D)
+    min_wrist_shoulder_dist: float = 0.07      # Min normalized 2D distance between wrist and shoulder at peak
     enable_movement_gate: bool = True          # Enable multi-signal validity gate
 
     def __post_init__(self) -> None:
@@ -91,20 +95,31 @@ class CurlStateMachine:
         # Multi-signal tracking state
         self._current_upper_arm_deviation: float = 0.0
         self._max_upper_arm_dev_in_rep: float = 0.0
+        self._last_extended_upper_arm_angle: Optional[float] = None
         self._last_extended_wrist_pos: Optional[Tuple[float, float]] = None
         self._last_extended_shoulder_pos: Optional[Tuple[float, float]] = None
+        self._last_extended_elbow_pos: Optional[Tuple[float, float]] = None
         self._last_extended_wrist_3d_x: Optional[float] = None
         self._last_extended_shoulder_3d_x: Optional[float] = None
+        self._last_extended_elbow_3d: Optional[Tuple[float, float, float]] = None
+
         self._rep_start_wrist_x: Optional[float] = None
         self._rep_start_wrist_y: Optional[float] = None
         self._rep_start_shoulder_x: Optional[float] = None
+        self._rep_start_elbow_pos: Optional[Tuple[float, float]] = None
         self._min_wrist_y: Optional[float] = None
         self._current_wrist_lateral_deviation: float = 0.0
         self._max_wrist_lateral_dev_in_rep: float = 0.0
         self._rep_start_wrist_3d_x: Optional[float] = None
         self._rep_start_shoulder_3d_x: Optional[float] = None
+        self._rep_start_elbow_3d: Optional[Tuple[float, float, float]] = None
         self._current_wrist_lateral_dev_3d: float = 0.0
         self._max_wrist_lateral_dev_3d_in_rep: float = 0.0
+        self._current_elbow_deviation: float = 0.0
+        self._max_elbow_dev_in_rep: float = 0.0
+        self._current_elbow_dev_3d: float = 0.0
+        self._max_elbow_dev_3d_in_rep: float = 0.0
+        self._min_wrist_shoulder_dist_in_rep: Optional[float] = None
 
     @property
     def state(self) -> CurlState:
@@ -167,13 +182,20 @@ class CurlStateMachine:
             self._rep_start_wrist_x = None
             self._rep_start_wrist_y = None
             self._rep_start_shoulder_x = None
+            self._rep_start_elbow_pos = None
             self._min_wrist_y = None
             self._current_wrist_lateral_deviation = 0.0
             self._max_wrist_lateral_dev_in_rep = 0.0
             self._rep_start_wrist_3d_x = None
             self._rep_start_shoulder_3d_x = None
+            self._rep_start_elbow_3d = None
             self._current_wrist_lateral_dev_3d = 0.0
             self._max_wrist_lateral_dev_3d_in_rep = 0.0
+            self._current_elbow_deviation = 0.0
+            self._max_elbow_dev_in_rep = 0.0
+            self._current_elbow_dev_3d = 0.0
+            self._max_elbow_dev_3d_in_rep = 0.0
+            self._min_wrist_shoulder_dist_in_rep = None
 
     def update(
         self,
@@ -186,6 +208,8 @@ class CurlStateMachine:
         body_scale: Optional[float] = None,
         shoulder_pos: Optional[Tuple[float, float]] = None,
         shoulder_3d_x: Optional[float] = None,
+        elbow_pos: Optional[Tuple[float, float]] = None,
+        elbow_3d: Optional[Tuple[float, float, float]] = None,
     ) -> Tuple[CurlState, int, bool]:
         """Update the state machine with a new angle observation.
 
@@ -199,6 +223,8 @@ class CurlStateMachine:
             body_scale: Optional user proportions scale factor relative to nominal size.
             shoulder_pos: Optional normalized (x, y) coordinates of the ipsilateral shoulder.
             shoulder_3d_x: Optional metric 3D X coordinate of the ipsilateral shoulder in world frame.
+            elbow_pos: Optional normalized (x, y) coordinates of the ipsilateral elbow.
+            elbow_3d: Optional metric (x, y, z) coordinates of the ipsilateral elbow in world frame.
 
         Returns:
             Tuple[CurlState, int, bool]:
@@ -210,18 +236,29 @@ class CurlStateMachine:
 
         # 0. Cache extended resting position when arm is at rest
         if self._state == CurlState.EXTENDED and (angle is None or angle >= t.curling_angle):
+            if upper_arm_angle is not None:
+                self._last_extended_upper_arm_angle = upper_arm_angle
             if wrist_pos is not None:
                 self._last_extended_wrist_pos = wrist_pos
             if shoulder_pos is not None:
                 self._last_extended_shoulder_pos = shoulder_pos
+            if elbow_pos is not None:
+                self._last_extended_elbow_pos = elbow_pos
             if wrist_3d is not None:
                 self._last_extended_wrist_3d_x = wrist_3d[0]
             if shoulder_3d_x is not None:
                 self._last_extended_shoulder_3d_x = shoulder_3d_x
+            if elbow_3d is not None:
+                self._last_extended_elbow_3d = elbow_3d
 
         # 1. Update multi-signal tracking telemetry
-        if upper_arm_angle is not None and baseline_upper_arm_angle is not None:
-            self._current_upper_arm_deviation = abs(upper_arm_angle - baseline_upper_arm_angle)
+        effective_base_upper = (
+            baseline_upper_arm_angle
+            if baseline_upper_arm_angle is not None
+            else (self._last_extended_upper_arm_angle if self._last_extended_upper_arm_angle is not None else 0.0)
+        )
+        if upper_arm_angle is not None:
+            self._current_upper_arm_deviation = abs(upper_arm_angle - effective_base_upper)
             if self._state != CurlState.EXTENDED:
                 self._max_upper_arm_dev_in_rep = max(
                     self._max_upper_arm_dev_in_rep, self._current_upper_arm_deviation
@@ -259,6 +296,34 @@ class CurlStateMachine:
                         self._current_wrist_lateral_deviation,
                     )
 
+            if shoulder_pos is not None:
+                dist_ws = math.hypot(wx - shoulder_pos[0], wy - shoulder_pos[1])
+                if self._state != CurlState.EXTENDED:
+                    if self._min_wrist_shoulder_dist_in_rep is None:
+                        self._min_wrist_shoulder_dist_in_rep = dist_ws
+                    else:
+                        self._min_wrist_shoulder_dist_in_rep = min(
+                            self._min_wrist_shoulder_dist_in_rep, dist_ws
+                        )
+
+        if elbow_pos is not None:
+            ex, ey = elbow_pos
+            if self._rep_start_elbow_pos is not None:
+                drift_2d = math.hypot(ex - self._rep_start_elbow_pos[0], ey - self._rep_start_elbow_pos[1])
+                self._current_elbow_deviation = drift_2d
+            else:
+                self._current_elbow_deviation = 0.0
+
+            if self._state != CurlState.EXTENDED:
+                if self._rep_start_elbow_pos is None:
+                    self._rep_start_elbow_pos = elbow_pos
+                    self._current_elbow_deviation = 0.0
+                    self._max_elbow_dev_in_rep = 0.0
+                else:
+                    self._max_elbow_dev_in_rep = max(
+                        self._max_elbow_dev_in_rep, self._current_elbow_deviation
+                    )
+
         if wrist_3d is not None:
             wx_3d = wrist_3d[0]
             if self._rep_start_wrist_3d_x is not None:
@@ -283,6 +348,27 @@ class CurlStateMachine:
                     self._max_wrist_lateral_dev_3d_in_rep = max(
                         self._max_wrist_lateral_dev_3d_in_rep,
                         self._current_wrist_lateral_dev_3d,
+                    )
+
+        if elbow_3d is not None:
+            if self._rep_start_elbow_3d is not None:
+                drift_3d = math.hypot(
+                    elbow_3d[0] - self._rep_start_elbow_3d[0],
+                    elbow_3d[1] - self._rep_start_elbow_3d[1],
+                    elbow_3d[2] - self._rep_start_elbow_3d[2],
+                )
+                self._current_elbow_dev_3d = drift_3d
+            else:
+                self._current_elbow_dev_3d = 0.0
+
+            if self._state != CurlState.EXTENDED:
+                if self._rep_start_elbow_3d is None:
+                    self._rep_start_elbow_3d = elbow_3d
+                    self._current_elbow_dev_3d = 0.0
+                    self._max_elbow_dev_3d_in_rep = 0.0
+                else:
+                    self._max_elbow_dev_3d_in_rep = max(
+                        self._max_elbow_dev_3d_in_rep, self._current_elbow_dev_3d
                     )
 
         # 2. Handle missing landmark tracking
@@ -343,8 +429,22 @@ class CurlStateMachine:
                 else:
                     self._rep_start_shoulder_x = None
 
+                if self._last_extended_elbow_pos is not None:
+                    self._rep_start_elbow_pos = self._last_extended_elbow_pos
+                elif elbow_pos is not None:
+                    self._rep_start_elbow_pos = elbow_pos
+                else:
+                    self._rep_start_elbow_pos = None
+
                 self._min_wrist_y = self._rep_start_wrist_y
                 self._max_wrist_lateral_dev_in_rep = 0.0
+                self._max_elbow_dev_in_rep = 0.0
+                if wrist_pos and shoulder_pos:
+                    self._min_wrist_shoulder_dist_in_rep = math.hypot(
+                        wrist_pos[0] - shoulder_pos[0], wrist_pos[1] - shoulder_pos[1]
+                    )
+                else:
+                    self._min_wrist_shoulder_dist_in_rep = None
 
                 # Anchor 3D positions from last confirmed extended posture, or current frame
                 if self._last_extended_wrist_3d_x is not None:
@@ -361,7 +461,15 @@ class CurlStateMachine:
                 else:
                     self._rep_start_shoulder_3d_x = None
 
+                if self._last_extended_elbow_3d is not None:
+                    self._rep_start_elbow_3d = self._last_extended_elbow_3d
+                elif elbow_3d is not None:
+                    self._rep_start_elbow_3d = elbow_3d
+                else:
+                    self._rep_start_elbow_3d = None
+
                 self._max_wrist_lateral_dev_3d_in_rep = 0.0
+                self._max_elbow_dev_3d_in_rep = 0.0
             else:
                 self._contraction_counter = 0
 
@@ -394,11 +502,8 @@ class CurlStateMachine:
                     faults = []
 
                     if t.enable_movement_gate:
-                        # 1. Check upper-arm stability
-                        if (
-                            baseline_upper_arm_angle is not None
-                            and self._max_upper_arm_dev_in_rep > t.max_upper_arm_deviation_deg
-                        ):
+                        # 1. Check upper-arm stability (deviation from resting vertical baseline)
+                        if self._max_upper_arm_dev_in_rep > t.max_upper_arm_deviation_deg:
                             valid_movement = False
                             faults.append(
                                 f"EXCESSIVE_UPPER_ARM_SWING ({self._max_upper_arm_dev_in_rep:.1f}deg > {t.max_upper_arm_deviation_deg:.1f}deg)"
@@ -413,10 +518,10 @@ class CurlStateMachine:
                                     f"INSUFFICIENT_WRIST_VERTICAL_TRAVEL ({travel:.2f} < {t.min_wrist_vertical_travel:.2f})"
                                 )
 
-                        # 3. Check wrist lateral/off-axis displacement (cross-body / horizontal flail constraint)
+                        # 3. Check wrist lateral/off-axis displacement in both 3D and 2D
                         scale_factor = body_scale if (body_scale is not None and body_scale > 0.0) else 1.0
 
-                        # Prefer 3D world-landmark evaluation if available
+                        # 3D world-space lateral displacement
                         if (
                             self._rep_start_wrist_3d_x is not None
                             and self._max_wrist_lateral_dev_3d_in_rep > 0.0
@@ -427,13 +532,40 @@ class CurlStateMachine:
                                 faults.append(
                                     f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT (3D: {self._max_wrist_lateral_dev_3d_in_rep:.2f}m > {max_allowed_lat_3d:.2f}m)"
                                 )
-                        elif self._rep_start_wrist_x is not None:
-                            # 2D fallback: scale normalized image threshold
+
+                        # 2D image-space lateral displacement
+                        if self._rep_start_wrist_x is not None:
                             max_allowed_lat_2d = t.max_wrist_lateral_deviation * scale_factor
                             if self._max_wrist_lateral_dev_in_rep > max_allowed_lat_2d:
                                 valid_movement = False
                                 faults.append(
                                     f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT ({self._max_wrist_lateral_dev_in_rep:.2f} > {max_allowed_lat_2d:.2f})"
+                                )
+
+                        # 4. Check elbow position stability (reject lateral raises, elbow flares, and cheating)
+                        if self._rep_start_elbow_3d is not None and self._max_elbow_dev_3d_in_rep > 0.0:
+                            max_allowed_el_3d = t.max_elbow_deviation_3d * scale_factor
+                            if self._max_elbow_dev_3d_in_rep > max_allowed_el_3d:
+                                valid_movement = False
+                                faults.append(
+                                    f"EXCESSIVE_ELBOW_DRIFT (3D: {self._max_elbow_dev_3d_in_rep:.2f}m > {max_allowed_el_3d:.2f}m)"
+                                )
+
+                        if self._rep_start_elbow_pos is not None:
+                            max_allowed_el_2d = t.max_elbow_deviation * scale_factor
+                            if self._max_elbow_dev_in_rep > max_allowed_el_2d:
+                                valid_movement = False
+                                faults.append(
+                                    f"EXCESSIVE_ELBOW_DRIFT ({self._max_elbow_dev_in_rep:.2f} > {max_allowed_el_2d:.2f})"
+                                )
+
+                        # 5. Check minimum wrist-to-shoulder distance (reject hand tapping or touching the shoulder)
+                        if self._min_wrist_shoulder_dist_in_rep is not None:
+                            min_allowed_ws = t.min_wrist_shoulder_dist * scale_factor
+                            if self._min_wrist_shoulder_dist_in_rep < min_allowed_ws:
+                                valid_movement = False
+                                faults.append(
+                                    f"WRIST_TOO_CLOSE_TO_SHOULDER ({self._min_wrist_shoulder_dist_in_rep:.2f} < {min_allowed_ws:.2f})"
                                 )
 
                     self._state = CurlState.EXTENDED
@@ -491,13 +623,20 @@ class CurlStateMachine:
                 self._rep_start_wrist_x = None
                 self._rep_start_wrist_y = None
                 self._rep_start_shoulder_x = None
+                self._rep_start_elbow_pos = None
                 self._min_wrist_y = None
                 self._current_wrist_lateral_deviation = 0.0
                 self._max_wrist_lateral_dev_in_rep = 0.0
                 self._rep_start_wrist_3d_x = None
                 self._rep_start_shoulder_3d_x = None
+                self._rep_start_elbow_3d = None
                 self._current_wrist_lateral_dev_3d = 0.0
                 self._max_wrist_lateral_dev_3d_in_rep = 0.0
+                self._current_elbow_deviation = 0.0
+                self._max_elbow_dev_in_rep = 0.0
+                self._current_elbow_dev_3d = 0.0
+                self._max_elbow_dev_3d_in_rep = 0.0
+                self._min_wrist_shoulder_dist_in_rep = None
 
             elif angle <= t.contraction_angle:
                 # Re-curling before reaching bottom extension
@@ -521,18 +660,29 @@ class CurlStateMachine:
         self._last_rep_result = None
         self._current_upper_arm_deviation = 0.0
         self._max_upper_arm_dev_in_rep = 0.0
+        self._last_extended_upper_arm_angle = None
         self._last_extended_wrist_pos = None
         self._last_extended_shoulder_pos = None
+        self._last_extended_elbow_pos = None
         self._last_extended_wrist_3d_x = None
         self._last_extended_shoulder_3d_x = None
+        self._last_extended_elbow_3d = None
         self._rep_start_wrist_x = None
         self._rep_start_wrist_y = None
         self._rep_start_shoulder_x = None
+        self._rep_start_elbow_pos = None
         self._min_wrist_y = None
         self._current_wrist_lateral_deviation = 0.0
         self._max_wrist_lateral_dev_in_rep = 0.0
         self._rep_start_wrist_3d_x = None
         self._rep_start_shoulder_3d_x = None
+        self._rep_start_elbow_3d = None
         self._current_wrist_lateral_dev_3d = 0.0
         self._max_wrist_lateral_dev_3d_in_rep = 0.0
+        self._current_elbow_deviation = 0.0
+        self._max_elbow_dev_in_rep = 0.0
+        self._current_elbow_dev_3d = 0.0
+        self._max_elbow_dev_3d_in_rep = 0.0
+        self._min_wrist_shoulder_dist_in_rep = None
+
 

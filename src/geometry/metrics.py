@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from ..pose.landmarks import PoseResult
 from .joint_angles import (
+    extract_elbow_position,
     extract_shoulder_position,
     extract_wrist_position,
     get_elbow_angle,
@@ -38,6 +39,10 @@ class SquatObservationMetrics:
     right_shoulder_pos: Optional[Tuple[float, float]] = None
     left_shoulder_3d_x: Optional[float] = None
     right_shoulder_3d_x: Optional[float] = None
+    left_elbow_pos: Optional[Tuple[float, float]] = None
+    right_elbow_pos: Optional[Tuple[float, float]] = None
+    left_elbow_3d: Optional[Tuple[float, float, float]] = None
+    right_elbow_3d: Optional[Tuple[float, float, float]] = None
     body_scale: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -62,6 +67,10 @@ class SquatObservationMetrics:
             "right_shoulder_pos": self.right_shoulder_pos,
             "left_shoulder_3d_x": self.left_shoulder_3d_x,
             "right_shoulder_3d_x": self.right_shoulder_3d_x,
+            "left_elbow_pos": self.left_elbow_pos,
+            "right_elbow_pos": self.right_elbow_pos,
+            "left_elbow_3d": self.left_elbow_3d,
+            "right_elbow_3d": self.right_elbow_3d,
             "body_scale": self.body_scale,
         }
 
@@ -96,16 +105,22 @@ def extract_squat_angles(
     right_wrist_pos = extract_wrist_position(pose, side="right", min_visibility=min_visibility)
     left_shoulder_pos = extract_shoulder_position(pose, side="left", min_visibility=min_visibility)
     right_shoulder_pos = extract_shoulder_position(pose, side="right", min_visibility=min_visibility)
+    left_elbow_pos = extract_elbow_position(pose, side="left", min_visibility=min_visibility)
+    right_elbow_pos = extract_elbow_position(pose, side="right", min_visibility=min_visibility)
 
     left_wrist_3d = None
     right_wrist_3d = None
     left_shoulder_3d_x = None
     right_shoulder_3d_x = None
+    left_elbow_3d = None
+    right_elbow_3d = None
     if pose.has_world_landmarks:
         lw_3d = pose.get_world_landmark_by_name("LEFT_WRIST")
         rw_3d = pose.get_world_landmark_by_name("RIGHT_WRIST")
         ls_3d = pose.get_world_landmark_by_name("LEFT_SHOULDER")
         rs_3d = pose.get_world_landmark_by_name("RIGHT_SHOULDER")
+        le_3d = pose.get_world_landmark_by_name("LEFT_ELBOW")
+        re_3d = pose.get_world_landmark_by_name("RIGHT_ELBOW")
         if lw_3d and lw_3d.visibility >= min_visibility:
             left_wrist_3d = (lw_3d.x, lw_3d.y, lw_3d.z)
         if rw_3d and rw_3d.visibility >= min_visibility:
@@ -114,12 +129,17 @@ def extract_squat_angles(
             left_shoulder_3d_x = ls_3d.x
         if rs_3d and rs_3d.visibility >= min_visibility:
             right_shoulder_3d_x = rs_3d.x
+        if le_3d and le_3d.visibility >= min_visibility:
+            left_elbow_3d = (le_3d.x, le_3d.y, le_3d.z)
+        if re_3d and re_3d.visibility >= min_visibility:
+            right_elbow_3d = (re_3d.x, re_3d.y, re_3d.z)
 
     body_scale = None
     try:
         from .body_geometry import extract_body_geometry
         geom = extract_body_geometry(pose, min_visibility=min_visibility)
-        body_scale = geom.scale
+        if geom.is_valid and geom.shoulder_width > 0.05:
+            body_scale = max(0.4, min(2.5, geom.shoulder_width / 0.24))
     except Exception:
         body_scale = None
 
@@ -151,6 +171,10 @@ def extract_squat_angles(
         right_shoulder_pos=right_shoulder_pos,
         left_shoulder_3d_x=left_shoulder_3d_x,
         right_shoulder_3d_x=right_shoulder_3d_x,
+        left_elbow_pos=left_elbow_pos,
+        right_elbow_pos=right_elbow_pos,
+        left_elbow_3d=left_elbow_3d,
+        right_elbow_3d=right_elbow_3d,
         body_scale=body_scale,
     )
 

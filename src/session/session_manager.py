@@ -329,6 +329,10 @@ class SessionManager:
                 r_sh_pos = metrics.right_shoulder_pos if metrics else None
                 l_sh_3d_x = metrics.left_shoulder_3d_x if metrics else None
                 r_sh_3d_x = metrics.right_shoulder_3d_x if metrics else None
+                l_el_pos = metrics.left_elbow_pos if metrics else None
+                r_el_pos = metrics.right_elbow_pos if metrics else None
+                l_el_3d = metrics.left_elbow_3d if metrics else None
+                r_el_3d = metrics.right_elbow_3d if metrics else None
                 body_scale = (
                     metrics.body_scale
                     if (metrics and metrics.body_scale is not None)
@@ -358,6 +362,10 @@ class SessionManager:
                     right_shoulder_pos=r_sh_pos,
                     left_shoulder_3d_x=l_sh_3d_x,
                     right_shoulder_3d_x=r_sh_3d_x,
+                    left_elbow_pos=l_el_pos,
+                    right_elbow_pos=r_el_pos,
+                    left_elbow_3d=l_el_3d,
+                    right_elbow_3d=r_el_3d,
                 )
                 self._active_tracking_result = res
 

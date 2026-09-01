@@ -638,7 +638,225 @@ class TestAdversarialMovementGate(unittest.TestCase):
         self.assertTrue(done)
         self.assertEqual(self.machine.last_rep_result.quality_status, "VALID")
 
+    def test_moving_arm_to_side_rejected(self):
+        """Moving arm outward/abducting to the side (elbow/wrist flare) is rejected."""
+        # 1. Start extension (shoulder at 0.62, elbow at 0.62, wrist at 0.62)
+        self.machine.update(
+            160.0,
+            timestamp_sec=0.0,
+            upper_arm_angle=5.0,
+            wrist_pos=(0.62, 0.75),
+            shoulder_pos=(0.62, 0.25),
+            elbow_pos=(0.62, 0.52),
+            baseline_upper_arm_angle=5.0,
+        )
+
+        # 2. Arm flares outward to the side (elbow moves to 0.78, wrist to 0.85, upper arm angle to 40 deg)
+        for angle, wy, wx, ex in [(120.0, 0.65, 0.70, 0.68), (90.0, 0.55, 0.78, 0.74), (60.0, 0.45, 0.82, 0.77), (42.0, 0.35, 0.85, 0.78)]:
+            self.machine.update(
+                angle,
+                timestamp_sec=0.1,
+                upper_arm_angle=40.0,
+                wrist_pos=(wx, wy),
+                shoulder_pos=(0.62, 0.25),
+                elbow_pos=(ex, 0.52),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 3. Peak hold
+        for _ in range(2):
+            self.machine.update(
+                42.0,
+                timestamp_sec=0.2,
+                upper_arm_angle=40.0,
+                wrist_pos=(0.85, 0.35),
+                shoulder_pos=(0.62, 0.25),
+                elbow_pos=(0.78, 0.52),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 4. Lower down
+        for angle, wy, wx, ex in [(70.0, 0.45, 0.82, 0.77), (100.0, 0.55, 0.78, 0.74), (130.0, 0.65, 0.70, 0.68), (160.0, 0.75, 0.62, 0.62)]:
+            _, reps, done = self.machine.update(
+                angle,
+                timestamp_sec=0.3,
+                upper_arm_angle=5.0,
+                wrist_pos=(wx, wy),
+                shoulder_pos=(0.62, 0.25),
+                elbow_pos=(ex, 0.52),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        self.assertEqual(self.machine.rep_count, 0)
+        self.assertFalse(done)
+        self.assertEqual(self.machine.last_rep_result.quality_status, "REJECTED")
+        faults_str = " ".join(self.machine.last_rep_result.detected_faults)
+        self.assertTrue("EXCESSIVE_UPPER_ARM_SWING" in faults_str or "EXCESSIVE_ELBOW_DRIFT" in faults_str or "EXCESSIVE_LATERAL_WRIST_DISPLACEMENT" in faults_str)
+
+    def test_moving_arm_to_side_without_baseline_still_rejected(self):
+        """Moving arm to the side is rejected even when baseline_upper_arm_angle is None."""
+        # 1. Start extension
+        self.machine.update(
+            160.0,
+            timestamp_sec=0.0,
+            upper_arm_angle=5.0,
+            wrist_pos=(0.62, 0.75),
+            shoulder_pos=(0.62, 0.25),
+            elbow_pos=(0.62, 0.52),
+            baseline_upper_arm_angle=None,  # No baseline provided
+        )
+
+        # 2. Lift arm outward to 45 deg
+        for angle, wy in [(120.0, 0.65), (90.0, 0.55), (60.0, 0.45), (42.0, 0.35)]:
+            self.machine.update(
+                angle,
+                timestamp_sec=0.1,
+                upper_arm_angle=45.0,
+                wrist_pos=(0.62, wy),
+                shoulder_pos=(0.62, 0.25),
+                elbow_pos=(0.62, 0.52),
+                baseline_upper_arm_angle=None,
+            )
+
+        # 3. Peak hold
+        for _ in range(2):
+            self.machine.update(
+                42.0,
+                timestamp_sec=0.2,
+                upper_arm_angle=45.0,
+                wrist_pos=(0.62, 0.35),
+                shoulder_pos=(0.62, 0.25),
+                elbow_pos=(0.62, 0.52),
+                baseline_upper_arm_angle=None,
+            )
+
+        # 4. Lower down
+        for angle, wy in [(70.0, 0.45), (100.0, 0.55), (130.0, 0.65), (160.0, 0.75)]:
+            _, reps, done = self.machine.update(
+                angle,
+                timestamp_sec=0.3,
+                upper_arm_angle=45.0,
+                wrist_pos=(0.62, wy),
+                shoulder_pos=(0.62, 0.25),
+                elbow_pos=(0.62, 0.52),
+                baseline_upper_arm_angle=None,
+            )
+
+        self.assertEqual(self.machine.rep_count, 0)
+        self.assertFalse(done)
+        self.assertEqual(self.machine.last_rep_result.quality_status, "REJECTED")
+        self.assertTrue(any("EXCESSIVE_UPPER_ARM_SWING" in f for f in self.machine.last_rep_result.detected_faults))
+
+    def test_shoulder_touch_rejected(self):
+        """Directly tapping or touching the shoulder landmark (wrist dist < 0.07) is rejected."""
+        # 1. Start extension
+        self.machine.update(
+            160.0,
+            timestamp_sec=0.0,
+            upper_arm_angle=5.0,
+            wrist_pos=(0.62, 0.75),
+            shoulder_pos=(0.62, 0.25),
+            elbow_pos=(0.62, 0.52),
+            baseline_upper_arm_angle=5.0,
+        )
+
+        # 2. Hand travels straight to shoulder landmark (wx=0.62, wy=0.27 -> dist = 0.02 < 0.07)
+        for angle, wy in [(120.0, 0.60), (90.0, 0.45), (60.0, 0.35), (42.0, 0.27)]:
+            self.machine.update(
+                angle,
+                timestamp_sec=0.1,
+                upper_arm_angle=5.0,
+                wrist_pos=(0.62, wy),
+                shoulder_pos=(0.62, 0.25),
+                elbow_pos=(0.62, 0.52),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 3. Peak hold right on shoulder
+        for _ in range(2):
+            self.machine.update(
+                42.0,
+                timestamp_sec=0.2,
+                upper_arm_angle=5.0,
+                wrist_pos=(0.62, 0.27),
+                shoulder_pos=(0.62, 0.25),
+                elbow_pos=(0.62, 0.52),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 4. Lower down
+        for angle, wy in [(70.0, 0.35), (100.0, 0.45), (130.0, 0.60), (160.0, 0.75)]:
+            _, reps, done = self.machine.update(
+                angle,
+                timestamp_sec=0.3,
+                upper_arm_angle=5.0,
+                wrist_pos=(0.62, wy),
+                shoulder_pos=(0.62, 0.25),
+                elbow_pos=(0.62, 0.52),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        self.assertEqual(self.machine.rep_count, 0)
+        self.assertFalse(done)
+        self.assertEqual(self.machine.last_rep_result.quality_status, "REJECTED")
+        self.assertTrue(any("WRIST_TOO_CLOSE_TO_SHOULDER" in f for f in self.machine.last_rep_result.detected_faults))
+
+    def test_elbow_drift_lifting_rejected(self):
+        """Lifting the elbow forward/upward by > 0.09 during curl is rejected due to excessive elbow drift."""
+        # 1. Start extension
+        self.machine.update(
+            160.0,
+            timestamp_sec=0.0,
+            upper_arm_angle=5.0,
+            wrist_pos=(0.62, 0.75),
+            shoulder_pos=(0.62, 0.25),
+            elbow_pos=(0.62, 0.52),
+            baseline_upper_arm_angle=5.0,
+        )
+
+        # 2. Curl while lifting elbow up (ey moves from 0.52 to 0.40 -> drift = 0.12 > 0.09)
+        for angle, wy, ey in [(120.0, 0.65, 0.50), (90.0, 0.55, 0.46), (60.0, 0.45, 0.42), (42.0, 0.35, 0.40)]:
+            self.machine.update(
+                angle,
+                timestamp_sec=0.1,
+                upper_arm_angle=10.0,
+                wrist_pos=(0.62, wy),
+                shoulder_pos=(0.62, 0.25),
+                elbow_pos=(0.62, ey),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 3. Peak hold
+        for _ in range(2):
+            self.machine.update(
+                42.0,
+                timestamp_sec=0.2,
+                upper_arm_angle=10.0,
+                wrist_pos=(0.62, 0.35),
+                shoulder_pos=(0.62, 0.25),
+                elbow_pos=(0.62, 0.40),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        # 4. Lower down
+        for angle, wy, ey in [(70.0, 0.45, 0.42), (100.0, 0.55, 0.46), (130.0, 0.65, 0.50), (160.0, 0.75, 0.52)]:
+            _, reps, done = self.machine.update(
+                angle,
+                timestamp_sec=0.3,
+                upper_arm_angle=5.0,
+                wrist_pos=(0.62, wy),
+                shoulder_pos=(0.62, 0.25),
+                elbow_pos=(0.62, ey),
+                baseline_upper_arm_angle=5.0,
+            )
+
+        self.assertEqual(self.machine.rep_count, 0)
+        self.assertFalse(done)
+        self.assertEqual(self.machine.last_rep_result.quality_status, "REJECTED")
+        self.assertTrue(any("EXCESSIVE_ELBOW_DRIFT" in f for f in self.machine.last_rep_result.detected_faults))
+
 
 if __name__ == "__main__":
     unittest.main()
+
 

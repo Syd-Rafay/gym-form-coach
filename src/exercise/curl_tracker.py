@@ -116,6 +116,10 @@ class BicepCurlTracker:
         right_shoulder_pos: Optional[Tuple[float, float]] = None,
         left_shoulder_3d_x: Optional[float] = None,
         right_shoulder_3d_x: Optional[float] = None,
+        left_elbow_pos: Optional[Tuple[float, float]] = None,
+        right_elbow_pos: Optional[Tuple[float, float]] = None,
+        left_elbow_3d: Optional[Tuple[float, float, float]] = None,
+        right_elbow_3d: Optional[Tuple[float, float, float]] = None,
     ) -> CurlTrackingResult:
         """Process new frame elbow angles and limb signals through smoothing and state machines.
 
@@ -136,6 +140,10 @@ class BicepCurlTracker:
             right_shoulder_pos: Optional normalized (x, y) coordinates of right shoulder.
             left_shoulder_3d_x: Optional metric 3D X coordinate of left shoulder in world space.
             right_shoulder_3d_x: Optional metric 3D X coordinate of right shoulder in world space.
+            left_elbow_pos: Optional normalized (x, y) coordinates of left elbow.
+            right_elbow_pos: Optional normalized (x, y) coordinates of right elbow.
+            left_elbow_3d: Optional metric (x, y, z) coordinates of left elbow in world space.
+            right_elbow_3d: Optional metric (x, y, z) coordinates of right elbow in world space.
 
         Returns:
             CurlTrackingResult: Current tracking state, smoothed angles, telemetry, and rep counts.
@@ -155,6 +163,8 @@ class BicepCurlTracker:
             body_scale=body_scale,
             shoulder_pos=left_shoulder_pos,
             shoulder_3d_x=left_shoulder_3d_x,
+            elbow_pos=left_elbow_pos,
+            elbow_3d=left_elbow_3d,
         )
         right_state, right_reps, right_rep_done = self._right_machine.update(
             right_smoothed,
@@ -166,6 +176,8 @@ class BicepCurlTracker:
             body_scale=body_scale,
             shoulder_pos=right_shoulder_pos,
             shoulder_3d_x=right_shoulder_3d_x,
+            elbow_pos=right_elbow_pos,
+            elbow_3d=right_elbow_3d,
         )
 
         return CurlTrackingResult(
