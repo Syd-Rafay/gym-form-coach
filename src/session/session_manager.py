@@ -344,6 +344,8 @@ class SessionManager:
                 )
                 base_l_upper = self.session.baseline.left_upper_arm_angle if self.session.baseline else None
                 base_r_upper = self.session.baseline.right_upper_arm_angle if self.session.baseline else None
+                torso_val = metrics.torso if metrics else None
+                base_torso = self.session.baseline.torso_angle if (self.session.baseline and hasattr(self.session.baseline, "torso_angle")) else None
 
                 res = self.tracker.update(
                     left_elbow_raw=l_raw,
@@ -366,6 +368,8 @@ class SessionManager:
                     right_elbow_pos=r_el_pos,
                     left_elbow_3d=l_el_3d,
                     right_elbow_3d=r_el_3d,
+                    torso_angle=torso_val,
+                    baseline_torso_angle=base_torso,
                 )
                 self._active_tracking_result = res
 

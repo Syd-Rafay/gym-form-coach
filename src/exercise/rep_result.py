@@ -18,8 +18,16 @@ class RepResult:
     final_angle: float               # Elbow angle upon returning to extension
     range_of_motion: float           # Excursion magnitude (max(start, final) - minimum_angle)
     full_rom_achieved: bool = True   # True if both contraction and extension bounds met
-    detected_faults: List[str] = field(default_factory=list)  # Form deviation flags (future hooks)
-    quality_status: str = "VALID"    # High-level outcome label ("VALID", "INCOMPLETE", etc.)
+    detected_faults: List[str] = field(default_factory=list)  # Form deviation flags
+    quality_status: str = "VALID"    # Legacy status label ("VALID", "GOOD", "BAD", "REJECTED")
+    counted: bool = True             # True if repetition satisfied genuine curl cycle and counted
+    quality: str = "GOOD"            # Execution technique outcome: "GOOD" or "BAD"
+    quality_faults: List[str] = field(default_factory=list)  # Form flaws and tempo defects
+    concentric_duration: float = 0.0 # Duration in seconds of lifting phase
+    peak_duration: float = 0.0       # Duration in seconds of peak contraction hold
+    eccentric_duration: float = 0.0  # Duration in seconds of lowering phase
+    tempo_status: str = "ON_PACE"    # Overall tempo assessment ("ON_PACE", "TOO_FAST", "TOO_SLOW")
+    tempo_advisories: List[str] = field(default_factory=list)  # Specific tempo coaching observations
 
     def to_dict(self) -> dict:
         """Convert rep result to dictionary for serialization or logging."""
@@ -36,4 +44,12 @@ class RepResult:
             "full_rom_achieved": self.full_rom_achieved,
             "detected_faults": self.detected_faults,
             "quality_status": self.quality_status,
+            "counted": self.counted,
+            "quality": self.quality,
+            "quality_faults": self.quality_faults,
+            "concentric_duration": round(self.concentric_duration, 3),
+            "peak_duration": round(self.peak_duration, 3),
+            "eccentric_duration": round(self.eccentric_duration, 3),
+            "tempo_status": self.tempo_status,
+            "tempo_advisories": self.tempo_advisories,
         }

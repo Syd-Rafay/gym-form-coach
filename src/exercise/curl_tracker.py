@@ -1,11 +1,12 @@
 """Dual-arm bicep curl exercise tracker coordinating smoothing and state machines."""
 
-from dataclasses import dataclass
-from typing import Optional, Tuple
+from dataclasses import dataclass, field
+from typing import List, Optional, Tuple
 
 from .curl_state_machine import CurlState, CurlStateMachine, CurlThresholds
 from .rep_result import RepResult
 from .smoothing import AngleSmoothingFilter
+from .tempo import TempoTarget
 
 
 @dataclass
@@ -30,6 +31,24 @@ class CurlTrackingResult:
     right_wrist_lateral_deviation: float = 0.0
     left_quality_status: str = "VALID"
     right_quality_status: str = "VALID"
+    left_counted: bool = True
+    right_counted: bool = True
+    left_quality: str = "GOOD"
+    right_quality: str = "GOOD"
+    left_quality_faults: List[str] = field(default_factory=list)
+    right_quality_faults: List[str] = field(default_factory=list)
+    left_concentric_duration: float = 0.0
+    right_concentric_duration: float = 0.0
+    left_peak_duration: float = 0.0
+    right_peak_duration: float = 0.0
+    left_eccentric_duration: float = 0.0
+    right_eccentric_duration: float = 0.0
+    left_phase_duration: float = 0.0
+    right_phase_duration: float = 0.0
+    left_tempo_status: str = "ON_PACE"
+    right_tempo_status: str = "ON_PACE"
+    left_tempo_feedback: Optional[str] = None
+    right_tempo_feedback: Optional[str] = None
 
 
 class BicepCurlTracker:
@@ -39,14 +58,18 @@ class BicepCurlTracker:
         self,
         thresholds: Optional[CurlThresholds] = None,
         smoothing_alpha: float = 0.65,
+        tempo_target: Optional[TempoTarget] = None,
     ) -> None:
         """Initialize the dual-arm bicep curl tracker.
 
         Args:
             thresholds: Configurable angle thresholds for state transitions.
             smoothing_alpha: Exponential smoothing factor (default: 0.65).
+            tempo_target: Optional target cadence for repetition movement phases.
         """
         self.thresholds = thresholds or CurlThresholds()
+        if tempo_target is not None:
+            self.thresholds.tempo_target = tempo_target
         self.smoothing_alpha = smoothing_alpha
 
         # Left Arm components
@@ -120,6 +143,8 @@ class BicepCurlTracker:
         right_elbow_pos: Optional[Tuple[float, float]] = None,
         left_elbow_3d: Optional[Tuple[float, float, float]] = None,
         right_elbow_3d: Optional[Tuple[float, float, float]] = None,
+        torso_angle: Optional[float] = None,
+        baseline_torso_angle: Optional[float] = None,
     ) -> CurlTrackingResult:
         """Process new frame elbow angles and limb signals through smoothing and state machines.
 
@@ -144,6 +169,8 @@ class BicepCurlTracker:
             right_elbow_pos: Optional normalized (x, y) coordinates of right elbow.
             left_elbow_3d: Optional metric (x, y, z) coordinates of left elbow in world space.
             right_elbow_3d: Optional metric (x, y, z) coordinates of right elbow in world space.
+            torso_angle: Optional measured torso lean/sway angle in degrees.
+            baseline_torso_angle: Optional reference upright torso angle.
 
         Returns:
             CurlTrackingResult: Current tracking state, smoothed angles, telemetry, and rep counts.
@@ -165,6 +192,8 @@ class BicepCurlTracker:
             shoulder_3d_x=left_shoulder_3d_x,
             elbow_pos=left_elbow_pos,
             elbow_3d=left_elbow_3d,
+            torso_angle=torso_angle,
+            baseline_torso_angle=baseline_torso_angle,
         )
         right_state, right_reps, right_rep_done = self._right_machine.update(
             right_smoothed,
@@ -178,6 +207,8 @@ class BicepCurlTracker:
             shoulder_3d_x=right_shoulder_3d_x,
             elbow_pos=right_elbow_pos,
             elbow_3d=right_elbow_3d,
+            torso_angle=torso_angle,
+            baseline_torso_angle=baseline_torso_angle,
         )
 
         return CurlTrackingResult(
@@ -207,6 +238,48 @@ class BicepCurlTracker:
                 if self._right_machine.last_rep_result
                 else "VALID"
             ),
+            left_counted=(
+                self._left_machine.last_rep_result.counted
+                if self._left_machine.last_rep_result
+                else True
+            ),
+            right_counted=(
+                self._right_machine.last_rep_result.counted
+                if self._right_machine.last_rep_result
+                else True
+            ),
+            left_quality=(
+                self._left_machine.last_rep_result.quality
+                if self._left_machine.last_rep_result
+                else "GOOD"
+            ),
+            right_quality=(
+                self._right_machine.last_rep_result.quality
+                if self._right_machine.last_rep_result
+                else "GOOD"
+            ),
+            left_quality_faults=(
+                self._left_machine.last_rep_result.quality_faults
+                if self._left_machine.last_rep_result
+                else []
+            ),
+            right_quality_faults=(
+                self._right_machine.last_rep_result.quality_faults
+                if self._right_machine.last_rep_result
+                else []
+            ),
+            left_concentric_duration=self._left_machine.concentric_duration,
+            right_concentric_duration=self._right_machine.concentric_duration,
+            left_peak_duration=self._left_machine.peak_duration,
+            right_peak_duration=self._right_machine.peak_duration,
+            left_eccentric_duration=self._left_machine.eccentric_duration,
+            right_eccentric_duration=self._right_machine.eccentric_duration,
+            left_phase_duration=self._left_machine.current_phase_duration,
+            right_phase_duration=self._right_machine.current_phase_duration,
+            left_tempo_status=self._left_machine.live_tempo_status,
+            right_tempo_status=self._right_machine.live_tempo_status,
+            left_tempo_feedback=self._left_machine.live_tempo_feedback,
+            right_tempo_feedback=self._right_machine.live_tempo_feedback,
         )
 
     def reset(self) -> None:

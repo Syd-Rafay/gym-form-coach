@@ -27,6 +27,7 @@ from src.exercise import (
     CurlGripVariation,
     CurlThresholds,
     ExerciseConfig,
+    TempoTarget,
 )
 from src.geometry import extract_squat_angles
 from src.pose import PoseEstimator
@@ -133,6 +134,48 @@ def parse_args() -> argparse.Namespace:
         help="Missing tracking frames before state resets to EXTENDED (default: 30)",
     )
     parser.add_argument(
+        "--concentric-sec",
+        type=float,
+        default=1.5,
+        help="Target concentric lifting duration in seconds (default: 1.5)",
+    )
+    parser.add_argument(
+        "--peak-sec",
+        type=float,
+        default=0.5,
+        help="Target peak contraction hold duration in seconds (default: 0.5)",
+    )
+    parser.add_argument(
+        "--eccentric-sec",
+        type=float,
+        default=2.0,
+        help="Target eccentric lowering duration in seconds (default: 2.0)",
+    )
+    parser.add_argument(
+        "--tempo-tolerance",
+        type=float,
+        default=0.6,
+        help="Permissible tempo deviation window in seconds (default: 0.6)",
+    )
+    parser.add_argument(
+        "--min-rep-duration",
+        type=float,
+        default=0.13,
+        help="Minimum duration in seconds across a full rep cycle (default: 0.13)",
+    )
+    parser.add_argument(
+        "--min-contraction-hold",
+        type=float,
+        default=0.06,
+        help="Minimum hold duration in seconds at peak contraction (default: 0.06)",
+    )
+    parser.add_argument(
+        "--max-missing-duration",
+        type=float,
+        default=1.0,
+        help="Tracking loss duration in seconds before resetting active movement (default: 1.0)",
+    )
+    parser.add_argument(
         "--record-csv",
         type=str,
         default=None,
@@ -170,6 +213,12 @@ def run_pipeline(args: argparse.Namespace) -> int:
 
     # 1. Parse exercise variation & configuration
     initial_variation = CurlGripVariation.from_string(args.variation)
+    tempo_target = TempoTarget(
+        concentric_sec=args.concentric_sec,
+        peak_hold_sec=args.peak_sec,
+        eccentric_sec=args.eccentric_sec,
+        tolerance_sec=args.tempo_tolerance,
+    )
     thresholds = CurlThresholds(
         extension_angle=args.extension_angle,
         curling_angle=args.curling_angle,
@@ -178,11 +227,16 @@ def run_pipeline(args: argparse.Namespace) -> int:
         min_rep_frames=args.min_rep_frames,
         min_contraction_frames=args.min_contraction_frames,
         max_missing_frames=args.max_missing_frames,
+        min_rep_duration_sec=args.min_rep_duration,
+        min_contraction_hold_sec=args.min_contraction_hold,
+        max_missing_duration_sec=args.max_missing_duration,
+        tempo_target=tempo_target,
     )
     exercise_config = ExerciseConfig(
         selected_variation=initial_variation,
         target_reps=args.target_reps,
         thresholds=thresholds,
+        tempo_target=tempo_target,
     )
 
     # 2. Initialize setup checker and curl tracker
@@ -278,10 +332,20 @@ def run_pipeline(args: argparse.Namespace) -> int:
             if active_res:
                 if active_res.left_rep_completed and active_res.latest_left_rep:
                     rep = active_res.latest_left_rep
-                    print(f"[REP] Left Arm Rep #{rep.rep_number} complete! (ROM: {rep.range_of_motion:.1f}°, Duration: {rep.duration:.2f}s)")
+                    faults_str = f" | Faults: {', '.join(rep.quality_faults)}" if rep.quality_faults else ""
+                    print(
+                        f"[REP] Left Arm Rep #{rep.rep_number} complete! [{rep.quality}] "
+                        f"(ROM: {rep.range_of_motion:.1f}°, Duration: {rep.duration:.2f}s | "
+                        f"Tempo: C:{rep.concentric_duration:.1f}s P:{rep.peak_duration:.1f}s E:{rep.eccentric_duration:.1f}s [{rep.tempo_status}]{faults_str})"
+                    )
                 if active_res.right_rep_completed and active_res.latest_right_rep:
                     rep = active_res.latest_right_rep
-                    print(f"[REP] Right Arm Rep #{rep.rep_number} complete! (ROM: {rep.range_of_motion:.1f}°, Duration: {rep.duration:.2f}s)")
+                    faults_str = f" | Faults: {', '.join(rep.quality_faults)}" if rep.quality_faults else ""
+                    print(
+                        f"[REP] Right Arm Rep #{rep.rep_number} complete! [{rep.quality}] "
+                        f"(ROM: {rep.range_of_motion:.1f}°, Duration: {rep.duration:.2f}s | "
+                        f"Tempo: C:{rep.concentric_duration:.1f}s P:{rep.peak_duration:.1f}s E:{rep.eccentric_duration:.1f}s [{rep.tempo_status}]{faults_str})"
+                    )
 
             # 4. If CSV recording is active, log the frame
             if recorder.is_recording:

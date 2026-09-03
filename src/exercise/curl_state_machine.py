@@ -8,9 +8,10 @@ for robust real-world repetition counting without false positives.
 import math
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 from .rep_result import RepResult
+from .tempo import TempoStatus, TempoTarget, evaluate_phase_cadence, evaluate_rep_tempo
 
 
 class CurlState(str, Enum):
@@ -32,19 +33,31 @@ class CurlThresholds:
     contraction_angle: float = 50.0   # Angle <= this confirms peak contraction (top of curl)
     uncurling_angle: float = 65.0     # Angle > this triggers transition from CONTRACTED to UNCURLING
 
-    # Temporal & debouncing parameters (in frame counts at typical 30 fps)
+    # Temporal & debouncing parameters (in frame counts at typical 30 fps, preserved for compatibility)
     min_rep_frames: int = 4           # Minimum duration (frames) across a full cycle to reject glitches
     min_contraction_frames: int = 2   # Minimum consecutive frames in contraction zone to confirm peak
     max_missing_frames: int = 30      # Missing tracking frames before state resets to EXTENDED (~1.0s)
 
-    # Multi-signal movement validity gate thresholds
-    max_upper_arm_deviation_deg: float = 25.0  # Max deviation allowed from baseline upper-arm orientation
-    min_wrist_vertical_travel: float = 0.08    # Min normalized vertical upward displacement of wrist
-    max_wrist_lateral_deviation: float = 0.12  # Max normalized lateral displacement of wrist (2D)
-    max_wrist_lateral_deviation_3d: float = 0.18  # Max 3D world-space lateral displacement in meters (3D)
+    # Timestamp-driven wall-clock timing parameters (in seconds)
+    min_rep_duration_sec: Optional[float] = None       # Min duration for full rep cycle (~4 frames at 30 fps)
+    min_contraction_hold_sec: Optional[float] = None   # Min hold duration at peak contraction (~2 frames at 30 fps)
+    max_missing_duration_sec: Optional[float] = None    # Duration without tracking before state resets to EXTENDED
+    tempo_target: Optional[TempoTarget] = None  # Expected cadence target for movement phases
+
+    # Quality evaluation thresholds (flag form defects; do NOT reject counted rep)
+    max_upper_arm_deviation_deg: float = 25.0  # Max deviation allowed before flagging upper-arm swing
+    max_torso_deviation_deg: float = 12.0      # Max torso sway/lean deviation allowed before flagging compensation
     max_elbow_deviation: float = 0.09          # Max normalized displacement of elbow from rep start (2D)
     max_elbow_deviation_3d: float = 0.14       # Max 3D world-space displacement of elbow in meters (3D)
+    max_wrist_lateral_deviation: float = 0.12  # Max normalized lateral displacement of wrist (2D)
+    max_wrist_lateral_deviation_3d: float = 0.18  # Max 3D world-space lateral displacement in meters (3D)
+
+    # Core rep detection / anti-false-positive filter thresholds (non-curls are NOT counted)
+    min_wrist_vertical_travel: float = 0.08    # Min normalized vertical upward displacement of wrist
+    max_cross_body_lateral_deviation: float = 0.20  # Max 2D lateral displacement before rejecting cross-body reach
+    max_cross_body_lateral_deviation_3d: float = 0.25 # Max 3D lateral displacement before rejecting cross-body reach
     min_wrist_shoulder_dist: float = 0.07      # Min normalized 2D distance between wrist and shoulder at peak
+    max_wild_swing_deviation_deg: float = 42.0 # Extreme swing where movement is shoulder swinging, not a curl
     enable_movement_gate: bool = True          # Enable multi-signal validity gate
 
     def __post_init__(self) -> None:
@@ -60,6 +73,23 @@ class CurlThresholds:
             raise ValueError(f"min_contraction_frames must be >= 1, got {self.min_contraction_frames}")
         if self.max_missing_frames < 1:
             raise ValueError(f"max_missing_frames must be >= 1, got {self.max_missing_frames}")
+
+        if self.min_rep_duration_sec is None:
+            self.min_rep_duration_sec = max(0.0, (self.min_rep_frames - 1) / 30.0)
+        elif self.min_rep_duration_sec < 0.0:
+            raise ValueError(f"min_rep_duration_sec must be >= 0, got {self.min_rep_duration_sec}")
+
+        if self.min_contraction_hold_sec is None:
+            self.min_contraction_hold_sec = 0.0 if self.min_contraction_frames <= 1 else (self.min_contraction_frames - 1) / 30.0
+        elif self.min_contraction_hold_sec < 0.0:
+            raise ValueError(f"min_contraction_hold_sec must be >= 0, got {self.min_contraction_hold_sec}")
+
+        if self.max_missing_duration_sec is None:
+            self.max_missing_duration_sec = self.max_missing_frames / 30.0
+        elif self.max_missing_duration_sec <= 0.0:
+            raise ValueError(f"max_missing_duration_sec must be > 0, got {self.max_missing_duration_sec}")
+        if self.max_torso_deviation_deg < 0.0:
+            raise ValueError(f"max_torso_deviation_deg must be >= 0, got {self.max_torso_deviation_deg}")
 
 
 class CurlStateMachine:
@@ -121,6 +151,25 @@ class CurlStateMachine:
         self._max_elbow_dev_3d_in_rep: float = 0.0
         self._min_wrist_shoulder_dist_in_rep: Optional[float] = None
 
+        # Torso stability state
+        self._baseline_torso_angle: Optional[float] = None
+        self._current_torso_deviation: float = 0.0
+        self._max_torso_dev_in_rep: float = 0.0
+
+        # Wall-clock timing & phase duration state
+        self._phase_start_time: float = 0.0
+        self._concentric_start_time: Optional[float] = None
+        self._concentric_duration: float = 0.0
+        self._peak_start_time: Optional[float] = None
+        self._peak_duration: float = 0.0
+        self._eccentric_start_time: Optional[float] = None
+        self._eccentric_duration: float = 0.0
+        self._contraction_start_time: Optional[float] = None
+        self._last_seen_timestamp: Optional[float] = None
+        self._current_phase_duration: float = 0.0
+        self._live_tempo_status: TempoStatus = TempoStatus.ON_PACE
+        self._live_tempo_feedback: Optional[str] = None
+
     @property
     def state(self) -> CurlState:
         """Return the current movement state."""
@@ -171,6 +220,50 @@ class CurlStateMachine:
         """Return the maximum 2D lateral wrist displacement in the current rep."""
         return self._max_wrist_lateral_dev_in_rep
 
+    @property
+    def current_torso_deviation(self) -> float:
+        """Return the latest frame torso angular deviation from baseline."""
+        return self._current_torso_deviation
+
+    @property
+    def max_torso_dev_in_rep(self) -> float:
+        """Return the maximum torso angular deviation recorded in the current rep."""
+        return self._max_torso_dev_in_rep
+
+    @property
+    def concentric_duration(self) -> float:
+        """Return duration in seconds of lifting/concentric phase for latest rep."""
+        return self._concentric_duration
+
+    @property
+    def peak_duration(self) -> float:
+        """Return duration in seconds of peak contraction hold for latest rep."""
+        return self._peak_duration
+
+    @property
+    def eccentric_duration(self) -> float:
+        """Return duration in seconds of lowering/eccentric phase for latest rep."""
+        return self._eccentric_duration
+
+    @property
+    def current_phase_duration(self) -> float:
+        """Return elapsed duration in seconds within the active movement phase."""
+        return self._current_phase_duration
+
+    @property
+    def live_tempo_status(self) -> str:
+        """Return active phase pacing status string ('ON_PACE', 'TOO_FAST', 'TOO_SLOW')."""
+        return (
+            self._live_tempo_status.value
+            if isinstance(self._live_tempo_status, TempoStatus)
+            else str(self._live_tempo_status)
+        )
+
+    @property
+    def live_tempo_feedback(self) -> Optional[str]:
+        """Return live coaching pace cue for current phase."""
+        return self._live_tempo_feedback
+
     def discard_in_progress_rep(self) -> None:
         """Discard any uncompleted repetition cycle (e.g. upon session pause or dropout)."""
         if self._state != CurlState.EXTENDED:
@@ -196,6 +289,20 @@ class CurlStateMachine:
             self._current_elbow_dev_3d = 0.0
             self._max_elbow_dev_3d_in_rep = 0.0
             self._min_wrist_shoulder_dist_in_rep = None
+            self._current_torso_deviation = 0.0
+            self._max_torso_dev_in_rep = 0.0
+
+            # Reset timing state
+            self._concentric_start_time = None
+            self._concentric_duration = 0.0
+            self._peak_start_time = None
+            self._peak_duration = 0.0
+            self._eccentric_start_time = None
+            self._eccentric_duration = 0.0
+            self._contraction_start_time = None
+            self._current_phase_duration = 0.0
+            self._live_tempo_status = TempoStatus.ON_PACE
+            self._live_tempo_feedback = None
 
     def update(
         self,
@@ -210,6 +317,8 @@ class CurlStateMachine:
         shoulder_3d_x: Optional[float] = None,
         elbow_pos: Optional[Tuple[float, float]] = None,
         elbow_3d: Optional[Tuple[float, float, float]] = None,
+        torso_angle: Optional[float] = None,
+        baseline_torso_angle: Optional[float] = None,
     ) -> Tuple[CurlState, int, bool]:
         """Update the state machine with a new angle observation.
 
@@ -235,7 +344,7 @@ class CurlStateMachine:
         t = self.thresholds
 
         # 0. Cache extended resting position when arm is at rest
-        if self._state == CurlState.EXTENDED and (angle is None or angle >= t.curling_angle):
+        if self._state == CurlState.EXTENDED and (angle is None or angle >= t.extension_angle):
             if upper_arm_angle is not None:
                 self._last_extended_upper_arm_angle = upper_arm_angle
             if wrist_pos is not None:
@@ -371,24 +480,60 @@ class CurlStateMachine:
                         self._max_elbow_dev_3d_in_rep, self._current_elbow_dev_3d
                     )
 
+        if torso_angle is not None:
+            if baseline_torso_angle is not None:
+                base_torso = baseline_torso_angle
+            elif self._baseline_torso_angle is not None:
+                base_torso = self._baseline_torso_angle
+            else:
+                self._baseline_torso_angle = torso_angle
+                base_torso = torso_angle
+
+            self._current_torso_deviation = abs(torso_angle - base_torso)
+            if self._state != CurlState.EXTENDED:
+                self._max_torso_dev_in_rep = max(
+                    self._max_torso_dev_in_rep, self._current_torso_deviation
+                )
+
         # 2. Handle missing landmark tracking
         if angle is None:
             self._missing_frames_counter += 1
-            if self._missing_frames_counter >= t.max_missing_frames:
+            tracking_lost = False
+            if self._last_seen_timestamp is not None and timestamp_sec > self._last_seen_timestamp:
+                if (timestamp_sec - self._last_seen_timestamp) >= t.max_missing_duration_sec:
+                    tracking_lost = True
+            elif self._missing_frames_counter >= t.max_missing_frames:
+                tracking_lost = True
+
+            if tracking_lost:
                 # Reset active movement if tracking has been lost for too long
                 self.discard_in_progress_rep()
                 self._has_confirmed_extension = False
             return self._state, self._rep_count, False
 
         self._missing_frames_counter = 0
+        self._last_seen_timestamp = timestamp_sec
         self._last_valid_angle = angle
         rep_completed_this_frame = False
+
+        # Track live elapsed duration in current movement phase
+        if self._phase_start_time > 0.0 and timestamp_sec >= self._phase_start_time:
+            self._current_phase_duration = timestamp_sec - self._phase_start_time
+        else:
+            self._current_phase_duration = 0.0
+
+        # Evaluate live tempo feedback for current phase
+        target_tempo = t.tempo_target or TempoTarget()
+        self._live_tempo_status, self._live_tempo_feedback = evaluate_phase_cadence(
+            self._state.value, self._current_phase_duration, target_tempo
+        )
 
         # 3. Check for baseline extension confirmation
         if not self._has_confirmed_extension:
             if angle >= t.extension_angle:
                 self._has_confirmed_extension = True
                 self._state = CurlState.EXTENDED
+                self._phase_start_time = timestamp_sec
             else:
                 # Arm started in bent position or unextended pose; wait for full extension
                 # before allowing any repetition cycle to initiate
@@ -408,7 +553,16 @@ class CurlStateMachine:
                 self._min_angle_in_rep = angle
                 self._rep_start_angle = angle
                 self._rep_start_time = timestamp_sec
+                self._phase_start_time = timestamp_sec
+                self._concentric_start_time = timestamp_sec
+                self._concentric_duration = 0.0
+                self._peak_start_time = None
+                self._peak_duration = 0.0
+                self._eccentric_start_time = None
+                self._eccentric_duration = 0.0
                 self._contraction_counter = 0
+                self._contraction_start_time = None
+                self._current_phase_duration = 0.0
                 self._max_upper_arm_dev_in_rep = self._current_upper_arm_deviation
 
                 # Anchor 2D positions from last confirmed extended posture, or current frame
@@ -470,156 +624,275 @@ class CurlStateMachine:
 
                 self._max_wrist_lateral_dev_3d_in_rep = 0.0
                 self._max_elbow_dev_3d_in_rep = 0.0
+                self._max_torso_dev_in_rep = self._current_torso_deviation
             else:
                 self._contraction_counter = 0
+                self._contraction_start_time = None
 
         elif self._state == CurlState.CURLING:
             if angle <= t.contraction_angle:
+                if self._contraction_start_time is None:
+                    self._contraction_start_time = timestamp_sec
                 self._contraction_counter += 1
-                if self._contraction_counter >= t.min_contraction_frames:
+                hold_elapsed = max(0.0, timestamp_sec - self._contraction_start_time)
+                hold_confirmed = (
+                    hold_elapsed >= t.min_contraction_hold_sec
+                    if (timestamp_sec > self._rep_start_time and t.min_contraction_hold_sec > 0.0)
+                    else (self._contraction_counter >= t.min_contraction_frames)
+                )
+                if hold_confirmed:
                     self._state = CurlState.CONTRACTED
+                    self._concentric_duration = max(
+                        0.0,
+                        timestamp_sec
+                        - (self._concentric_start_time if self._concentric_start_time is not None else timestamp_sec),
+                    )
+                    self._phase_start_time = timestamp_sec
+                    self._peak_start_time = timestamp_sec
                     self._contraction_counter = 0
+                    self._contraction_start_time = None
+                    self._current_phase_duration = 0.0
             elif angle >= t.extension_angle:
                 # Aborted partial curl: returned to extension without reaching peak contraction
                 self.discard_in_progress_rep()
             else:
                 self._contraction_counter = 0
+                self._contraction_start_time = None
 
         elif self._state == CurlState.CONTRACTED:
             if angle > t.uncurling_angle:
                 self._state = CurlState.UNCURLING
+                self._peak_duration = max(
+                    0.0,
+                    timestamp_sec
+                    - (self._peak_start_time if self._peak_start_time is not None else self._phase_start_time),
+                )
+                self._phase_start_time = timestamp_sec
+                self._eccentric_start_time = timestamp_sec
                 self._contraction_counter = 0
+                self._contraction_start_time = None
+                self._current_phase_duration = 0.0
 
         elif self._state == CurlState.UNCURLING:
             if angle >= t.extension_angle:
+                self._eccentric_duration = max(
+                    0.0,
+                    timestamp_sec
+                    - (self._eccentric_start_time if self._eccentric_start_time is not None else self._phase_start_time),
+                )
+                rep_duration = max(0.0, timestamp_sec - self._rep_start_time)
+
                 # Full cycle completion check:
                 # Must have reached peak contraction and satisfied minimum duration
+                duration_ok = (
+                    rep_duration >= t.min_rep_duration_sec
+                    if (timestamp_sec > self._rep_start_time and t.min_rep_duration_sec > 0.0)
+                    else (self._frames_in_current_rep >= t.min_rep_frames)
+                )
+
                 if (
                     self._min_angle_in_rep <= t.contraction_angle
-                    and self._frames_in_current_rep >= t.min_rep_frames
+                    and duration_ok
                 ):
-                    valid_movement = True
-                    faults = []
+                    scale_factor = body_scale if (body_scale is not None and body_scale > 0.0) else 1.0
+
+                    # -------------------------------------------------------------
+                    # STAGE 1: Genuine Repetition Detection Gate
+                    # Answers: Did a genuine bicep curl repetition cycle occur?
+                    # -------------------------------------------------------------
+                    is_genuine_curl = True
+                    rejection_faults: List[str] = []
 
                     if t.enable_movement_gate:
-                        # 1. Check upper-arm stability (deviation from resting vertical baseline)
-                        if self._max_upper_arm_dev_in_rep > t.max_upper_arm_deviation_deg:
-                            valid_movement = False
-                            faults.append(
-                                f"EXCESSIVE_UPPER_ARM_SWING ({self._max_upper_arm_dev_in_rep:.1f}deg > {t.max_upper_arm_deviation_deg:.1f}deg)"
-                            )
-
-                        # 2. Check wrist vertical trajectory travel (upward displacement in normalized Y)
+                        # 1. Check wrist vertical trajectory travel (reject horizontal sweeps/flails)
                         if self._rep_start_wrist_y is not None and self._min_wrist_y is not None:
                             travel = self._rep_start_wrist_y - self._min_wrist_y
                             if travel < t.min_wrist_vertical_travel:
-                                valid_movement = False
-                                faults.append(
+                                is_genuine_curl = False
+                                rejection_faults.append(
                                     f"INSUFFICIENT_WRIST_VERTICAL_TRAVEL ({travel:.2f} < {t.min_wrist_vertical_travel:.2f})"
                                 )
 
-                        # 3. Check wrist lateral/off-axis displacement in both 3D and 2D
-                        scale_factor = body_scale if (body_scale is not None and body_scale > 0.0) else 1.0
-
-                        # 3D world-space lateral displacement
+                        # 2. Check cross-body reach (diagonal reaching across midline to opposite side)
                         if (
                             self._rep_start_wrist_3d_x is not None
                             and self._max_wrist_lateral_dev_3d_in_rep > 0.0
                         ):
-                            max_allowed_lat_3d = t.max_wrist_lateral_deviation_3d * scale_factor
-                            if self._max_wrist_lateral_dev_3d_in_rep > max_allowed_lat_3d:
-                                valid_movement = False
-                                faults.append(
-                                    f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT (3D: {self._max_wrist_lateral_dev_3d_in_rep:.2f}m > {max_allowed_lat_3d:.2f}m)"
+                            max_cb_3d = t.max_cross_body_lateral_deviation_3d * scale_factor
+                            if self._max_wrist_lateral_dev_3d_in_rep > max_cb_3d:
+                                is_genuine_curl = False
+                                rejection_faults.append(
+                                    f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT / CROSS_BODY_REACH (3D: {self._max_wrist_lateral_dev_3d_in_rep:.2f}m > {max_cb_3d:.2f}m)"
                                 )
 
-                        # 2D image-space lateral displacement
                         if self._rep_start_wrist_x is not None:
-                            max_allowed_lat_2d = t.max_wrist_lateral_deviation * scale_factor
-                            if self._max_wrist_lateral_dev_in_rep > max_allowed_lat_2d:
-                                valid_movement = False
-                                faults.append(
-                                    f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT ({self._max_wrist_lateral_dev_in_rep:.2f} > {max_allowed_lat_2d:.2f})"
+                            max_cb_2d = t.max_cross_body_lateral_deviation * scale_factor
+                            if self._max_wrist_lateral_dev_in_rep > max_cb_2d:
+                                is_genuine_curl = False
+                                rejection_faults.append(
+                                    f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT / CROSS_BODY_REACH ({self._max_wrist_lateral_dev_in_rep:.2f} > {max_cb_2d:.2f})"
                                 )
 
-                        # 4. Check elbow position stability (reject lateral raises, elbow flares, and cheating)
-                        if self._rep_start_elbow_3d is not None and self._max_elbow_dev_3d_in_rep > 0.0:
-                            max_allowed_el_3d = t.max_elbow_deviation_3d * scale_factor
-                            if self._max_elbow_dev_3d_in_rep > max_allowed_el_3d:
-                                valid_movement = False
-                                faults.append(
-                                    f"EXCESSIVE_ELBOW_DRIFT (3D: {self._max_elbow_dev_3d_in_rep:.2f}m > {max_allowed_el_3d:.2f}m)"
-                                )
-
-                        if self._rep_start_elbow_pos is not None:
-                            max_allowed_el_2d = t.max_elbow_deviation * scale_factor
-                            if self._max_elbow_dev_in_rep > max_allowed_el_2d:
-                                valid_movement = False
-                                faults.append(
-                                    f"EXCESSIVE_ELBOW_DRIFT ({self._max_elbow_dev_in_rep:.2f} > {max_allowed_el_2d:.2f})"
-                                )
-
-                        # 5. Check minimum wrist-to-shoulder distance (reject hand tapping or touching the shoulder)
+                        # 3. Check minimum wrist-to-shoulder distance (reject hand tapping/touching shoulder)
                         if self._min_wrist_shoulder_dist_in_rep is not None:
                             min_allowed_ws = t.min_wrist_shoulder_dist * scale_factor
                             if self._min_wrist_shoulder_dist_in_rep < min_allowed_ws:
-                                valid_movement = False
-                                faults.append(
+                                is_genuine_curl = False
+                                rejection_faults.append(
                                     f"WRIST_TOO_CLOSE_TO_SHOULDER ({self._min_wrist_shoulder_dist_in_rep:.2f} < {min_allowed_ws:.2f})"
                                 )
 
+                        # 4. Check wild non-curl shoulder hoist (extreme flail)
+                        if self._max_upper_arm_dev_in_rep > t.max_wild_swing_deviation_deg:
+                            is_genuine_curl = False
+                            rejection_faults.append(
+                                f"EXCESSIVE_UPPER_ARM_SWING ({self._max_upper_arm_dev_in_rep:.1f}deg > {t.max_wild_swing_deviation_deg:.1f}deg)"
+                            )
+
+                    # Evaluate tempo adherence (cadence analytics)
+                    rep_tempo_status, tempo_advisories = evaluate_rep_tempo(
+                        concentric_duration=self._concentric_duration,
+                        peak_duration=self._peak_duration,
+                        eccentric_duration=self._eccentric_duration,
+                        target=t.tempo_target or TempoTarget(),
+                    )
+
                     self._state = CurlState.EXTENDED
-                    if valid_movement:
+                    self._phase_start_time = timestamp_sec
+
+                    if is_genuine_curl:
+                        # ---------------------------------------------------------
+                        # COUNT THE REPETITION!
+                        # ---------------------------------------------------------
                         self._rep_count += 1
                         rep_completed_this_frame = True
+
+                        # ---------------------------------------------------------
+                        # STAGE 2: Repetition Quality Evaluation
+                        # Answers: How well was the repetition performed?
+                        # ---------------------------------------------------------
+                        quality_faults: List[str] = []
+
+                        if t.enable_movement_gate:
+                            # Form Check A: Elbow position stability
+                            if self._rep_start_elbow_3d is not None and self._max_elbow_dev_3d_in_rep > 0.0:
+                                max_allowed_el_3d = t.max_elbow_deviation_3d * scale_factor
+                                if self._max_elbow_dev_3d_in_rep > max_allowed_el_3d:
+                                    quality_faults.append(
+                                        f"EXCESSIVE_ELBOW_DRIFT (3D: {self._max_elbow_dev_3d_in_rep:.2f}m > {max_allowed_el_3d:.2f}m)"
+                                    )
+                            elif self._rep_start_elbow_pos is not None:
+                                max_allowed_el_2d = t.max_elbow_deviation * scale_factor
+                                if self._max_elbow_dev_in_rep > max_allowed_el_2d:
+                                    quality_faults.append(
+                                        f"EXCESSIVE_ELBOW_DRIFT ({self._max_elbow_dev_in_rep:.2f} > {max_allowed_el_2d:.2f})"
+                                    )
+
+                            # Form Check B: Upper-arm stability
+                            if self._max_upper_arm_dev_in_rep > t.max_upper_arm_deviation_deg:
+                                quality_faults.append(
+                                    f"EXCESSIVE_UPPER_ARM_SWING ({self._max_upper_arm_dev_in_rep:.1f}deg > {t.max_upper_arm_deviation_deg:.1f}deg)"
+                                )
+
+                            # Form Check C: Lateral wrist flare / off-axis displacement
+                            if (
+                                self._rep_start_wrist_3d_x is not None
+                                and self._max_wrist_lateral_dev_3d_in_rep > 0.0
+                            ):
+                                max_allowed_lat_3d = t.max_wrist_lateral_deviation_3d * scale_factor
+                                if self._max_wrist_lateral_dev_3d_in_rep > max_allowed_lat_3d:
+                                    quality_faults.append(
+                                        f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT (3D: {self._max_wrist_lateral_dev_3d_in_rep:.2f}m > {max_allowed_lat_3d:.2f}m)"
+                                    )
+                            elif self._rep_start_wrist_x is not None:
+                                max_allowed_lat_2d = t.max_wrist_lateral_deviation * scale_factor
+                                if self._max_wrist_lateral_dev_in_rep > max_allowed_lat_2d:
+                                    quality_faults.append(
+                                        f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT ({self._max_wrist_lateral_dev_in_rep:.2f} > {max_allowed_lat_2d:.2f})"
+                                    )
+
+                            # Form Check D: Torso compensation
+                            if self._max_torso_dev_in_rep > t.max_torso_deviation_deg:
+                                quality_faults.append(
+                                    f"TORSO_COMPENSATION ({self._max_torso_dev_in_rep:.1f}deg > {t.max_torso_deviation_deg:.1f}deg)"
+                                )
+
+                        # Form Check E: Full ROM check
+                        full_rom = (
+                            self._min_angle_in_rep <= t.contraction_angle
+                            and angle >= t.extension_angle
+                        )
+                        if not full_rom:
+                            quality_faults.append("INCOMPLETE_ROM")
+
+                        # Form Check F: Tempo adherence
+                        if rep_tempo_status != TempoStatus.ON_PACE:
+                            quality_faults.extend(tempo_advisories)
+
+                        rep_quality = "GOOD" if len(quality_faults) == 0 else "BAD"
+
                         self._last_rep_result = RepResult(
                             rep_number=self._rep_count,
                             arm=self.side,
                             start_time=self._rep_start_time,
                             end_time=timestamp_sec,
-                            duration=max(0.0, timestamp_sec - self._rep_start_time),
+                            duration=rep_duration,
                             start_angle=self._rep_start_angle,
                             minimum_angle=self._min_angle_in_rep,
                             final_angle=angle,
                             range_of_motion=max(
                                 0.0, max(self._rep_start_angle, angle) - self._min_angle_in_rep
                             ),
-                            full_rom_achieved=(
-                                self._min_angle_in_rep <= t.contraction_angle
-                                and angle >= t.extension_angle
-                            ),
-                            detected_faults=faults,
+                            full_rom_achieved=full_rom,
+                            detected_faults=quality_faults,
                             quality_status="VALID",
+                            counted=True,
+                            quality=rep_quality,
+                            quality_faults=quality_faults,
+                            concentric_duration=self._concentric_duration,
+                            peak_duration=self._peak_duration,
+                            eccentric_duration=self._eccentric_duration,
+                            tempo_status=rep_tempo_status.value,
+                            tempo_advisories=tempo_advisories,
                         )
                     else:
-                        # Rejected invalid movement — do not increment rep count
+                        # Rejected invalid / non-curl movement — do not increment rep count
                         rep_completed_this_frame = False
                         self._last_rep_result = RepResult(
                             rep_number=self._rep_count + 1,
                             arm=self.side,
                             start_time=self._rep_start_time,
                             end_time=timestamp_sec,
-                            duration=max(0.0, timestamp_sec - self._rep_start_time),
+                            duration=rep_duration,
                             start_angle=self._rep_start_angle,
                             minimum_angle=self._min_angle_in_rep,
                             final_angle=angle,
                             range_of_motion=max(
                                 0.0, max(self._rep_start_angle, angle) - self._min_angle_in_rep
                             ),
-                            full_rom_achieved=(
-                                self._min_angle_in_rep <= t.contraction_angle
-                                and angle >= t.extension_angle
-                            ),
-                            detected_faults=faults,
+                            full_rom_achieved=False,
+                            detected_faults=rejection_faults,
                             quality_status="REJECTED",
+                            counted=False,
+                            quality="BAD",
+                            quality_faults=rejection_faults,
+                            concentric_duration=self._concentric_duration,
+                            peak_duration=self._peak_duration,
+                            eccentric_duration=self._eccentric_duration,
+                            tempo_status=rep_tempo_status.value,
+                            tempo_advisories=tempo_advisories,
                         )
                 else:
                     self._state = CurlState.EXTENDED
+                    self._phase_start_time = timestamp_sec
 
                 self._frames_in_current_rep = 0
                 self._contraction_counter = 0
+                self._contraction_start_time = None
                 self._min_angle_in_rep = 180.0
                 self._max_upper_arm_dev_in_rep = 0.0
+                self._current_torso_deviation = 0.0
+                self._max_torso_dev_in_rep = 0.0
                 self._rep_start_wrist_x = None
                 self._rep_start_wrist_y = None
                 self._rep_start_shoulder_x = None
@@ -641,7 +914,10 @@ class CurlStateMachine:
             elif angle <= t.contraction_angle:
                 # Re-curling before reaching bottom extension
                 self._state = CurlState.CONTRACTED
+                self._phase_start_time = timestamp_sec
+                self._peak_start_time = timestamp_sec
                 self._contraction_counter = 0
+                self._contraction_start_time = None
 
         return self._state, self._rep_count, rep_completed_this_frame
 
@@ -684,5 +960,22 @@ class CurlStateMachine:
         self._current_elbow_dev_3d = 0.0
         self._max_elbow_dev_3d_in_rep = 0.0
         self._min_wrist_shoulder_dist_in_rep = None
+        self._baseline_torso_angle = None
+        self._current_torso_deviation = 0.0
+        self._max_torso_dev_in_rep = 0.0
+
+        # Reset timing & tempo telemetry
+        self._phase_start_time = 0.0
+        self._concentric_start_time = None
+        self._concentric_duration = 0.0
+        self._peak_start_time = None
+        self._peak_duration = 0.0
+        self._eccentric_start_time = None
+        self._eccentric_duration = 0.0
+        self._contraction_start_time = None
+        self._last_seen_timestamp = None
+        self._current_phase_duration = 0.0
+        self._live_tempo_status = TempoStatus.ON_PACE
+        self._live_tempo_feedback = None
 
 

@@ -8,6 +8,7 @@ from enum import Enum
 from typing import List, Optional
 
 from .curl_state_machine import CurlThresholds
+from .tempo import TempoTarget
 
 
 class ExerciseType(str, Enum):
@@ -82,6 +83,12 @@ class ExerciseConfig:
         default_factory=lambda: ["left_elbow", "right_elbow", "left_shoulder", "right_shoulder"]
     )
     thresholds: CurlThresholds = field(default_factory=CurlThresholds)
+    tempo_target: TempoTarget = field(default_factory=TempoTarget)
+
+    def __post_init__(self) -> None:
+        """Sync tempo target into thresholds if not explicitly assigned."""
+        if self.thresholds.tempo_target is None:
+            self.thresholds.tempo_target = self.tempo_target
 
     def set_variation(self, variation: CurlGripVariation) -> None:
         """Update selected variation after checking support."""

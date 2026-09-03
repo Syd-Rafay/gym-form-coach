@@ -854,7 +854,7 @@ class PoseVisualizer:
 
         # Top Session Progress Bar
         panel_w = 400
-        panel_h = 105
+        panel_h = 128
         px1 = w - panel_w - 15
         py1 = 15
         px2 = px1 + panel_w
@@ -893,7 +893,7 @@ class PoseVisualizer:
             cv2.LINE_AA,
         )
 
-        # Arm States & Elapsed Time
+        # Arm States
         l_state = curl_result.left_state.value if curl_result else "IDLE"
         r_state = curl_result.right_state.value if curl_result else "IDLE"
         cv2.putText(
@@ -907,12 +907,33 @@ class PoseVisualizer:
             cv2.LINE_AA,
         )
 
+        # Live Tempo & Phase Duration
+        if curl_result:
+            l_dur = curl_result.left_phase_duration
+            r_dur = curl_result.right_phase_duration
+            cue = (
+                curl_result.left_tempo_feedback
+                or curl_result.right_tempo_feedback
+                or ("Pace OK" if curl_result.left_tempo_status == "ON_PACE" else curl_result.left_tempo_status)
+            )
+            tempo_col = (0, 255, 120) if "Slow" not in cue else (0, 215, 255)
+            cv2.putText(
+                frame,
+                f"Tempo: L:{l_dur:.1f}s R:{r_dur:.1f}s  |  {cue}",
+                (px1 + 12, py1 + 96),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.40,
+                tempo_col,
+                1,
+                cv2.LINE_AA,
+            )
+
         cv2.putText(
             frame,
             f"Time: {session.elapsed_time:.1f}s",
-            (px1 + 12, py1 + 95),
+            (px1 + 12, py1 + 117),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.45,
+            0.42,
             (170, 170, 170),
             1,
             cv2.LINE_AA,
@@ -926,7 +947,7 @@ class PoseVisualizer:
         h, w = frame.shape[:2]
 
         mw = int(w * 0.70)
-        mh = 190
+        mh = 240
         mx1 = (w - mw) // 2
         my1 = (h - mh) // 2
         mx2 = mx1 + mw
@@ -952,9 +973,9 @@ class PoseVisualizer:
         cv2.putText(
             frame,
             f"Exercise: {var_text}",
-            (mx1 + 30, my1 + 80),
+            (mx1 + 30, my1 + 78),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.6,
+            0.55,
             (255, 255, 255),
             1,
             cv2.LINE_AA,
@@ -963,9 +984,9 @@ class PoseVisualizer:
         cv2.putText(
             frame,
             f"Completed: {session.completed_reps} / {session.target_reps} reps in {session.elapsed_time:.1f}s",
-            (mx1 + 30, my1 + 110),
+            (mx1 + 30, my1 + 105),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.6,
+            0.55,
             (0, 255, 200),
             1,
             cv2.LINE_AA,
@@ -974,7 +995,7 @@ class PoseVisualizer:
         cv2.putText(
             frame,
             f"Total Rep Records: Left={session.left_reps}  Right={session.right_reps}",
-            (mx1 + 30, my1 + 140),
+            (mx1 + 30, my1 + 130),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.5,
             (200, 200, 200),
@@ -982,10 +1003,44 @@ class PoseVisualizer:
             cv2.LINE_AA,
         )
 
+        # Rep quality breakdown if reps were recorded
+        if session.reps:
+            counted_reps = [r for r in session.reps if getattr(r, "counted", True)]
+            good_count = sum(1 for r in counted_reps if getattr(r, "quality", "GOOD") == "GOOD")
+            bad_count = len(counted_reps) - good_count
+            q_col = (0, 255, 120) if bad_count == 0 else (0, 215, 255)
+            cv2.putText(
+                frame,
+                f"Form Quality: {good_count} GOOD  |  {bad_count} WITH FLAWS",
+                (mx1 + 30, my1 + 155),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.5,
+                q_col,
+                1,
+                cv2.LINE_AA,
+            )
+
+        # Average tempo breakdown if reps were recorded
+        if session.reps:
+            valid_reps = [r for r in session.reps if r.quality_status == "VALID"]
+            sample_reps = valid_reps or session.reps
+            avg_c = sum(r.concentric_duration for r in sample_reps) / len(sample_reps)
+            avg_e = sum(r.eccentric_duration for r in sample_reps) / len(sample_reps)
+            cv2.putText(
+                frame,
+                f"Average Tempo: Concentric {avg_c:.1f}s  |  Eccentric {avg_e:.1f}s",
+                (mx1 + 30, my1 + 180),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.5,
+                (0, 230, 255),
+                1,
+                cv2.LINE_AA,
+            )
+
         cv2.putText(
             frame,
             "[SPACE] Quick New Set   |   [s] Re-Setup   |   [q] Quit",
-            (mx1 + 30, my1 + 172),
+            (mx1 + 30, my1 + 215),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.55,
             (0, 255, 255),

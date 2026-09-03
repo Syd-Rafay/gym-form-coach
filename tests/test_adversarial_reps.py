@@ -221,12 +221,13 @@ class TestAdversarialMovementGate(unittest.TestCase):
         for angle, wy in [(70.0, 0.45), (100.0, 0.55), (130.0, 0.65), (160.0, 0.75)]:
             _, reps, done = self.machine.update(angle, timestamp_sec=0.3, upper_arm_angle=45.0, wrist_pos=(0.62, wy), baseline_upper_arm_angle=5.0)
 
-        # Rep MUST be rejected
-        self.assertEqual(self.machine.rep_count, 0)
-        self.assertFalse(done)
+        # Completed curl with upper-arm swing is COUNTED + BAD
+        self.assertEqual(self.machine.rep_count, 1)
+        self.assertTrue(done)
         self.assertIsNotNone(self.machine.last_rep_result)
-        self.assertEqual(self.machine.last_rep_result.quality_status, "REJECTED")
-        self.assertTrue(any("EXCESSIVE_UPPER_ARM_SWING" in f for f in self.machine.last_rep_result.detected_faults))
+        self.assertTrue(self.machine.last_rep_result.counted)
+        self.assertEqual(self.machine.last_rep_result.quality, "BAD")
+        self.assertTrue(any("EXCESSIVE_UPPER_ARM_SWING" in f for f in self.machine.last_rep_result.quality_faults))
 
     def test_lateral_wrist_sweep_rejected(self):
         # Starts at extension
@@ -362,15 +363,15 @@ class TestAdversarialMovementGate(unittest.TestCase):
             baseline_right_upper_arm=5.0,
         )
 
-        # Left arm performs clean curl; Right arm flails upper arm at 50 deg
+        # Left arm performs clean curl; Right arm performs horizontal wrist sweep without vertical rise
         for angle, wy in [(120.0, 0.65), (90.0, 0.55), (60.0, 0.45), (42.0, 0.35)]:
             tracker.update(
                 left_elbow_raw=angle,
                 right_elbow_raw=angle,
                 left_upper_arm_angle=6.0,
-                right_upper_arm_angle=50.0,  # Right arm invalid swing
+                right_upper_arm_angle=5.0,
                 left_wrist_pos=(0.62, wy),
-                right_wrist_pos=(0.38, wy),
+                right_wrist_pos=(0.38, 0.74),  # Right arm invalid horizontal sweep
                 baseline_left_upper_arm=5.0,
                 baseline_right_upper_arm=5.0,
             )
@@ -380,9 +381,9 @@ class TestAdversarialMovementGate(unittest.TestCase):
                 left_elbow_raw=42.0,
                 right_elbow_raw=42.0,
                 left_upper_arm_angle=6.0,
-                right_upper_arm_angle=50.0,
+                right_upper_arm_angle=5.0,
                 left_wrist_pos=(0.62, 0.35),
-                right_wrist_pos=(0.38, 0.35),
+                right_wrist_pos=(0.38, 0.74),
                 baseline_left_upper_arm=5.0,
                 baseline_right_upper_arm=5.0,
             )
@@ -392,9 +393,9 @@ class TestAdversarialMovementGate(unittest.TestCase):
                 left_elbow_raw=angle,
                 right_elbow_raw=angle,
                 left_upper_arm_angle=6.0,
-                right_upper_arm_angle=50.0,
+                right_upper_arm_angle=5.0,
                 left_wrist_pos=(0.62, wy),
-                right_wrist_pos=(0.38, wy),
+                right_wrist_pos=(0.38, 0.74),
                 baseline_left_upper_arm=5.0,
                 baseline_right_upper_arm=5.0,
             )
@@ -706,12 +707,12 @@ class TestAdversarialMovementGate(unittest.TestCase):
             baseline_upper_arm_angle=None,  # No baseline provided
         )
 
-        # 2. Lift arm outward to 45 deg
+        # 2. Lift arm outward to 55 deg (wild non-curl hoist)
         for angle, wy in [(120.0, 0.65), (90.0, 0.55), (60.0, 0.45), (42.0, 0.35)]:
             self.machine.update(
                 angle,
                 timestamp_sec=0.1,
-                upper_arm_angle=45.0,
+                upper_arm_angle=55.0,
                 wrist_pos=(0.62, wy),
                 shoulder_pos=(0.62, 0.25),
                 elbow_pos=(0.62, 0.52),
@@ -723,7 +724,7 @@ class TestAdversarialMovementGate(unittest.TestCase):
             self.machine.update(
                 42.0,
                 timestamp_sec=0.2,
-                upper_arm_angle=45.0,
+                upper_arm_angle=55.0,
                 wrist_pos=(0.62, 0.35),
                 shoulder_pos=(0.62, 0.25),
                 elbow_pos=(0.62, 0.52),
@@ -735,7 +736,7 @@ class TestAdversarialMovementGate(unittest.TestCase):
             _, reps, done = self.machine.update(
                 angle,
                 timestamp_sec=0.3,
-                upper_arm_angle=45.0,
+                upper_arm_angle=55.0,
                 wrist_pos=(0.62, wy),
                 shoulder_pos=(0.62, 0.25),
                 elbow_pos=(0.62, 0.52),
@@ -850,10 +851,13 @@ class TestAdversarialMovementGate(unittest.TestCase):
                 baseline_upper_arm_angle=5.0,
             )
 
-        self.assertEqual(self.machine.rep_count, 0)
-        self.assertFalse(done)
-        self.assertEqual(self.machine.last_rep_result.quality_status, "REJECTED")
-        self.assertTrue(any("EXCESSIVE_ELBOW_DRIFT" in f for f in self.machine.last_rep_result.detected_faults))
+        # Completed curl with elbow drift is COUNTED + BAD
+        self.assertEqual(self.machine.rep_count, 1)
+        self.assertTrue(done)
+        self.assertIsNotNone(self.machine.last_rep_result)
+        self.assertTrue(self.machine.last_rep_result.counted)
+        self.assertEqual(self.machine.last_rep_result.quality, "BAD")
+        self.assertTrue(any("EXCESSIVE_ELBOW_DRIFT" in f for f in self.machine.last_rep_result.quality_faults))
 
 
 if __name__ == "__main__":
