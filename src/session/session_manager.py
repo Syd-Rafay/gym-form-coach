@@ -143,12 +143,21 @@ class SessionManager:
         self.session.counting_mode = mode
 
     def start_active_set(self, timestamp_sec: float = 0.0) -> None:
-        """Transition from READY to ACTIVE, starting the repetition countdown.
+        """Transition to ACTIVE, starting the repetition countdown.
+
+        Accepts any pre-active state so SPACE bar and --direct-active work
+        regardless of which calibration/setup stage the session is in.
 
         Args:
             timestamp_sec: Session timestamp when the active set began.
         """
-        if self.session.state in (SessionState.READY, SessionState.SETUP):
+        pre_active_states = (
+            SessionState.READY,
+            SessionState.SETUP,
+            SessionState.SIDE_CALIBRATION,
+            SessionState.TRANSITION_TO_FRONT,
+        )
+        if self.session.state in pre_active_states:
             self.session.state = SessionState.ACTIVE
             self.session.start_time = timestamp_sec
             self.session.left_reps = 0
@@ -497,7 +506,11 @@ class SessionManager:
             exercise=self.config,
             state=initial_state,
             target_reps=self.config.target_reps,
-            counting_mode=self.session.counting_mode if hasattr(self, "session") else RepCountingMode.SIMULTANEOUS_PAIRS,
+            counting_mode=(
+                self.session.counting_mode
+                if hasattr(self, "session")
+                else RepCountingMode.SIMULTANEOUS_PAIRS
+            ),
             grip_verification=GripVerificationResult(
                 requested_variation=self.config.selected_variation,
                 status=GripVerificationStatus.DEFERRED,

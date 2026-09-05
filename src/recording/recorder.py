@@ -1,4 +1,4 @@
-"""CSV angle recording module for offline inspection and research.
+"""CSV angle recording module for offline curl-form inspection and research.
 
 Allows recording time-series angle metrics (knees, hips, torso) to structured CSV files.
 """
@@ -29,7 +29,7 @@ class AngleRecorder:
     def __init__(
         self,
         output_dir: str = "data",
-        default_prefix: str = "squat_angles",
+        default_prefix: str = "curl_angles",
     ) -> None:
         """Initialize recorder with output directory and naming prefix.
 

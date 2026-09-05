@@ -26,7 +26,7 @@ class SessionState(str, Enum):
 class RepCountingMode(str, Enum):
     """Modes for aggregating left and right repetitions into session completed count."""
 
-    SIMULTANEOUS_PAIRS = "simultaneous_pairs"    # Pairs completed concurrently (min of both, default)
+    SIMULTANEOUS_PAIRS = "simultaneous_pairs"    # Pairs completed concurrently (min of both)
     MAX_EITHER = "max_either"                    # Higher of left or right count
     SUM_TOTAL = "sum_total"                      # Combined total reps across both arms
     LEFT_ONLY = "left_only"                      # Count only left arm reps
@@ -114,4 +114,3 @@ class WorkoutSession:
             "total_reps_recorded": len(self.reps),
             "rep_details": [r.to_dict() for r in self.reps],
         }
-

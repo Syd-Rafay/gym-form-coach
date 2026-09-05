@@ -6,7 +6,7 @@ Operates exclusively on the internal Landmark and PoseResult structures.
 from typing import Optional, Tuple, Union
 
 from ..pose.landmarks import Landmark, PoseResult
-from .angle import calculate_angle_2d, calculate_angle_with_vertical
+from .angle import calculate_angle_2d, calculate_angle_3d, calculate_angle_with_vertical
 
 
 def extract_landmark_point(
@@ -27,6 +27,16 @@ def extract_landmark_point(
     if landmark.visibility < min_visibility:
         return None
     return (landmark.x, landmark.y)
+
+
+def extract_landmark_point_3d(
+    landmark: Optional[Landmark],
+    min_visibility: float = 0.0,
+) -> Optional[Tuple[float, float, float]]:
+    """Extract a metric 3D landmark point when it meets the visibility threshold."""
+    if landmark is None or landmark.visibility < min_visibility:
+        return None
+    return (landmark.x, landmark.y, landmark.z)
 
 
 def calculate_joint_angle_from_landmarks(
@@ -63,6 +73,7 @@ def calculate_joint_angle_from_pose(
     b: Union[int, str],
     c: Union[int, str],
     min_visibility: float = 0.5,
+    prefer_world_landmarks: bool = False,
 ) -> Optional[float]:
     """Retrieve three landmarks from a PoseResult and compute the joint angle at vertex B.
 
@@ -72,6 +83,8 @@ def calculate_joint_angle_from_pose(
         b: Landmark index (int) or name (str) for vertex joint.
         c: Landmark index (int) or name (str) for second endpoint.
         min_visibility: Minimum visibility required for all three landmarks.
+        prefer_world_landmarks: Use metric 3D world landmarks when available;
+            otherwise use normalized 2D image landmarks.
 
     Returns:
         Optional[float]: Joint angle in degrees [0.0, 180.0], or None if not found or invalid.
@@ -87,6 +100,28 @@ def calculate_joint_angle_from_pose(
     lm_a = _resolve(a)
     lm_b = _resolve(b)
     lm_c = _resolve(c)
+
+    if prefer_world_landmarks and pose.has_world_landmarks:
+        # MediaPipe world landmarks do not consistently expose a visibility score.
+        # Use the corresponding image landmarks to validate detection confidence,
+        # then use the world coordinates for the actual spatial measurement.
+        image_points_are_reliable = all(
+            extract_landmark_point(landmark, min_visibility=min_visibility) is not None
+            for landmark in (lm_a, lm_b, lm_c)
+        )
+
+        def _resolve_world(target: Union[int, str]) -> Optional[Landmark]:
+            if isinstance(target, int):
+                return pose.get_world_landmark_by_id(target)
+            return pose.get_world_landmark_by_name(str(target))
+
+        if image_points_are_reliable:
+            world_a = extract_landmark_point_3d(_resolve_world(a))
+            world_b = extract_landmark_point_3d(_resolve_world(b))
+            world_c = extract_landmark_point_3d(_resolve_world(c))
+            world_angle = calculate_angle_3d(world_a, world_b, world_c)
+            if world_angle is not None:
+                return world_angle
 
     return calculate_joint_angle_from_landmarks(
         lm_a, lm_b, lm_c, min_visibility=min_visibility
@@ -191,6 +226,9 @@ def get_elbow_angle(
 ) -> Optional[float]:
     """Calculate the elbow joint angle (Shoulder -> Elbow -> Wrist).
 
+    Metric 3D world landmarks are preferred because elbow flexion is spatial;
+    normalized 2D landmarks are used only if world landmarks are unavailable.
+
     Args:
         pose: PoseResult container.
         side: "left" or "right" (case-insensitive).
@@ -202,11 +240,13 @@ def get_elbow_angle(
     side_lower = side.strip().lower()
     if side_lower == "left":
         return calculate_joint_angle_from_pose(
-            pose, "LEFT_SHOULDER", "LEFT_ELBOW", "LEFT_WRIST", min_visibility=min_visibility
+            pose, "LEFT_SHOULDER", "LEFT_ELBOW", "LEFT_WRIST", min_visibility=min_visibility,
+            prefer_world_landmarks=True,
         )
     elif side_lower == "right":
         return calculate_joint_angle_from_pose(
-            pose, "RIGHT_SHOULDER", "RIGHT_ELBOW", "RIGHT_WRIST", min_visibility=min_visibility
+            pose, "RIGHT_SHOULDER", "RIGHT_ELBOW", "RIGHT_WRIST", min_visibility=min_visibility,
+            prefer_world_landmarks=True,
         )
     return None
 
@@ -328,6 +368,4 @@ def extract_elbow_position(
 
     elbow = pose.get_landmark_by_name(elbow_name)
     return extract_landmark_point(elbow, min_visibility=min_visibility)
-
-
 

@@ -5,6 +5,10 @@ Gym Form Coach is an undergraduate Electrical Engineering Final Year Project (FY
 The system implements a modular computer vision pipeline providing a guided exercise-session experience:
 **Webcam Capture (OpenCV) → MediaPipe Pose Estimation → Standardized Landmark Representation → Geometry & Joint-Angle Extraction → Adaptive Reference Setup & Alignment Scoring → Session Lifecycle Management → Temporal Smoothing & Multi-Signal Repetition Gate → Context-Aware Visualizer & CSV Recorder**
 
+### Curl measurement note
+
+Elbow flexion for curl counting is calculated from MediaPipe's 3D world landmarks when they are available, and falls back to the 2D image landmarks only when necessary. This avoids treating a forearm moving toward or away from the camera as a false change in elbow angle. New recordings are named `curl_angles_*.csv`; older `squat_angles_*.csv` files use the legacy recorder name and can still be read.
+
 ---
 
 ## User Flow & Session Lifecycle
@@ -330,6 +334,21 @@ python -m src.main --variation neutral --target-reps 8
 
 # Example: 12 reps of Reverse / Pronated Curls with auto CSV recording
 python -m src.main --variation pronated --target-reps 12 --auto-record
+```
+
+### 3. Process Pre-Recorded Phone Videos
+
+You can record exercises on your phone camera (e.g. `.mp4`, `.mov`) and run the coach on the recorded video for analysis and dataset collection:
+
+```bash
+# Process video with real-time HUD preview:
+python -m src.main --video data/phone_curls.mp4
+
+# Immediately track reps and save CSV angles:
+python -m src.main --video data/phone_curls.mp4 --direct-active --auto-record
+
+# Fast processing with no playback delay (max CPU speed):
+python -m src.main --video data/phone_curls.mp4 --direct-active --auto-record --playback-speed 0
 ```
 
 ---

@@ -76,6 +76,41 @@ class TestCamera(unittest.TestCase):
         mock_cap_instance.release.assert_called_once()
         self.assertFalse(cam.is_opened())
 
+    def test_video_initialization(self):
+        cam = Camera(video_path="curls.mp4", width=1280, height=720)
+        self.assertEqual(cam.video_path, "curls.mp4")
+        self.assertTrue(cam.is_video)
+        self.assertEqual(cam.fps, 30.0)
+
+    @patch("src.camera.camera.cv2.VideoCapture")
+    def test_video_open_success_and_fps(self, mock_videocapture):
+        mock_cap_instance = MagicMock()
+        mock_cap_instance.isOpened.return_value = True
+        mock_cap_instance.get.return_value = 29.97
+        mock_videocapture.return_value = mock_cap_instance
+
+        cam = Camera(video_path="curls.mp4")
+        self.assertTrue(cam.open())
+        self.assertTrue(cam.is_opened())
+        self.assertAlmostEqual(cam.fps, 29.97)
+        mock_videocapture.assert_called_once_with("curls.mp4")
+
+    @patch("src.camera.camera.cv2.VideoCapture")
+    def test_video_read_frame_with_downscaling(self, mock_videocapture):
+        mock_cap_instance = MagicMock()
+        mock_cap_instance.isOpened.return_value = True
+        # 1920x1080 frame
+        large_frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+        mock_cap_instance.read.return_value = (True, large_frame)
+        mock_videocapture.return_value = mock_cap_instance
+
+        cam = Camera(video_path="curls.mp4", width=1280, height=720)
+        success, frame = cam.read_frame()
+        self.assertTrue(success)
+        self.assertIsNotNone(frame)
+        # Scaled down to fit within 1280x720: 1920x1080 -> 1280x720
+        self.assertEqual(frame.shape, (720, 1280, 3))
+
 
 if __name__ == "__main__":
     unittest.main()

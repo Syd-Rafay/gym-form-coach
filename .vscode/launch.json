@@ -2,10 +2,36 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Python: Gym Form Coach (src.main)",
+      "name": "Gym Form Coach: Live Webcam",
       "type": "debugpy",
       "request": "launch",
       "module": "src.main",
+      "cwd": "${workspaceFolder}",
+      "args": ["--direct-active"],
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Gym Form Coach: Process Video",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.main",
+      "cwd": "${workspaceFolder}",
+      "args": ["--video", "${input:videoPath}", "--direct-active"],
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Gym Form Coach: Retrain ML Score Model",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.ml.train_score_model",
       "cwd": "${workspaceFolder}",
       "env": {
         "PYTHONPATH": "${workspaceFolder}"
@@ -24,6 +50,14 @@
       },
       "console": "integratedTerminal",
       "justMyCode": true
+    }
+  ],
+  "inputs": [
+    {
+      "id": "videoPath",
+      "type": "promptString",
+      "description": "Enter the relative path to your video file (e.g. data/phone_curls.mp4)",
+      "default": "data/phone_curls.mp4"
     }
   ]
 }

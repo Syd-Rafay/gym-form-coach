@@ -14,7 +14,7 @@ import unittest
 from typing import List, Optional, Tuple
 
 from src.exercise.config import ExerciseConfig
-from src.exercise.curl_state_machine import CurlState, CurlStateMachine, CurlThresholds
+from src.exercise.curl_state_machine import CurlState, CurlStateMachine, CurlThresholds, WaveRepDetector
 from src.exercise.curl_tracker import BicepCurlTracker
 from src.geometry.metrics import SquatObservationMetrics
 from src.pose.landmarks import Landmark, PoseResult
@@ -184,6 +184,7 @@ class TestAdversarialMovementGate(unittest.TestCase):
             max_upper_arm_deviation_deg=25.0,
             min_wrist_vertical_travel=0.08,
             enable_movement_gate=True,
+            min_rep_duration_sec=0.0,  # Disable timing gate; these tests verify movement gate logic, not timing
         )
         self.machine = CurlStateMachine(thresholds=self.thresholds, side="left")
 
@@ -349,7 +350,7 @@ class TestAdversarialMovementGate(unittest.TestCase):
         self.assertEqual(self.machine.last_rep_result.quality_status, "VALID")
 
     def test_dual_arm_independence(self):
-        tracker = BicepCurlTracker(thresholds=self.thresholds)
+        tracker = BicepCurlTracker(thresholds=self.thresholds, smoothing_alpha=1.0)
 
         # Initialize extension
         tracker.update(
@@ -860,7 +861,35 @@ class TestAdversarialMovementGate(unittest.TestCase):
         self.assertTrue(any("EXCESSIVE_ELBOW_DRIFT" in f for f in self.machine.last_rep_result.quality_faults))
 
 
+class TestWaveRepDetector(unittest.TestCase):
+    """Regression coverage for wave-detector reset and re-arming behavior."""
+
+    def test_no_infinite_refire_on_held_contraction(self):
+        """A completed rep must not re-fire while the arm remains contracted."""
+        detector = WaveRepDetector(
+            peak_angle_threshold=85.0,
+            rest_angle_threshold=120.0,
+            min_drop_deg=15.0,
+            confirm_rise_deg=10.0,
+            noise_buffer=2,
+            min_rep_duration_sec=0.2,
+        )
+
+        timestamps = [i * 0.033 for i in range(100)]
+        angles = (
+            [150.0] * 10
+            + [120.0, 100.0, 80.0, 65.0, 60.0, 65.0, 80.0, 100.0, 120.0]
+            + [72.0] * 81
+        )
+
+        fired_count = sum(
+            detector.update(angle, timestamp)
+            for timestamp, angle in zip(timestamps, angles)
+        )
+
+        self.assertEqual(fired_count, 1)
+        self.assertEqual(detector.rep_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
-
-

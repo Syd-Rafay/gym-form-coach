@@ -5,6 +5,7 @@ import unittest
 
 from src.geometry.angle import (
     calculate_angle_2d,
+    calculate_angle_3d,
     calculate_angle_with_vertical,
 )
 from src.geometry.joint_angles import (
@@ -93,6 +94,24 @@ class TestAngle2D(unittest.TestCase):
         self.assertIsNone(calculate_angle_2d((1.0,), (0.0, 0.0), (1.0, 0.0)))
 
 
+class TestAngle3D(unittest.TestCase):
+    """Test depth-aware joint-angle calculations."""
+
+    def test_depth_axis_right_angle(self):
+        angle = calculate_angle_3d(
+            (0.0, 1.0, 0.0),
+            (0.0, 0.0, 0.0),
+            (0.0, 0.0, 1.0),
+        )
+        self.assertIsNotNone(angle)
+        self.assertAlmostEqual(angle, 90.0, places=4)
+
+    def test_coincident_points_are_invalid(self):
+        self.assertIsNone(
+            calculate_angle_3d((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+        )
+
+
 class TestAngleWithVertical(unittest.TestCase):
     """Test directional vector angles relative to vertical reference."""
 
@@ -151,6 +170,28 @@ class TestJointAnglesIntegration(unittest.TestCase):
         self.assertIsNone(
             calculate_joint_angle_from_landmarks(lm_a, lm_b, lm_c_low, min_visibility=0.5)
         )
+
+    def test_elbow_prefers_world_landmarks_and_falls_back_to_image_landmarks(self):
+        image_landmarks = [
+            Landmark(id=i, name=f"LM_{i}", x=0.0, y=0.0, visibility=1.0)
+            for i in range(33)
+        ]
+        image_landmarks[11] = Landmark(11, "LEFT_SHOULDER", 0.5, 0.2)
+        image_landmarks[13] = Landmark(13, "LEFT_ELBOW", 0.5, 0.5)
+        image_landmarks[15] = Landmark(15, "LEFT_WRIST", 0.8, 0.5)
+
+        world_landmarks = [
+            Landmark(id=i, name=f"LM_{i}", x=0.0, y=0.0, z=0.0, visibility=1.0)
+            for i in range(33)
+        ]
+        world_landmarks[11] = Landmark(11, "LEFT_SHOULDER", 0.0, -1.0, 0.0)
+        world_landmarks[13] = Landmark(13, "LEFT_ELBOW", 0.0, 0.0, 0.0)
+        world_landmarks[15] = Landmark(15, "LEFT_WRIST", 0.0, 0.0, 1.0)
+
+        with_world = PoseResult(True, image_landmarks, world_landmarks)
+        without_world = PoseResult(True, image_landmarks)
+        self.assertAlmostEqual(get_elbow_angle(with_world, "left"), 90.0, places=4)
+        self.assertAlmostEqual(get_elbow_angle(without_world, "left"), 90.0, places=4)
 
     def test_synthetic_knee_and_hip_angles(self):
         # Create a synthetic 33-landmark pose container

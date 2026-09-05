@@ -848,13 +848,14 @@ class PoseVisualizer:
         curl_result: Optional[Any] = None,
         metrics: Optional[SquatObservationMetrics] = None,
         is_recording: bool = False,
+        last_evaluation: Optional[Any] = None,
     ) -> None:
         """Render live active workout session HUD with rep goals, angles, and states."""
         h, w = frame.shape[:2]
 
-        # Top Session Progress Bar
+        # Top Session Progress Bar (expand height if AI score is active)
         panel_w = 400
-        panel_h = 128
+        panel_h = 148 if last_evaluation is not None else 128
         px1 = w - panel_w - 15
         py1 = 15
         px2 = px1 + panel_w
@@ -938,6 +939,32 @@ class PoseVisualizer:
             1,
             cv2.LINE_AA,
         )
+
+        # AI Form Score from Architecture 1
+        if last_evaluation is not None:
+            score_val = getattr(last_evaluation, "score", 0.0)
+            tier_val = getattr(last_evaluation, "tier", "")
+            tier_str = tier_val.value if hasattr(tier_val, "value") else str(tier_val)
+
+            if score_val >= 90.0:
+                tier_col = (0, 255, 120)  # Green
+            elif score_val >= 75.0:
+                tier_col = (120, 255, 180) # Mint
+            elif score_val >= 55.0:
+                tier_col = (0, 215, 255)  # Amber
+            else:
+                tier_col = (40, 40, 230)   # Red
+
+            cv2.putText(
+                frame,
+                f"AI FORM SCORE: {score_val:.0f}/100 [{tier_str}]",
+                (px1 + 12, py1 + 138),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.45,
+                tier_col,
+                1,
+                cv2.LINE_AA,
+            )
 
         # Angles panel below progress bar
         self.draw_angle_metrics(frame, metrics, curl_result=curl_result, is_recording=is_recording)
@@ -1214,6 +1241,113 @@ class PoseVisualizer:
             cv2.LINE_AA,
         )
 
+    def draw_live_coach_cues(
+        self,
+        frame: np.ndarray,
+        live_state: Optional[Any],
+        pose_result: PoseResult,
+    ) -> None:
+        """Draw real-time in-rep visual correction arrows, highlights, and speed warnings (Architecture 3)."""
+        if live_state is None or not live_state.cues or not pose_result.has_pose:
+            return
+
+        h, w = frame.shape[:2]
+
+        # 1. Pixel coordinates lookup for visible landmarks
+        lm_px: dict[int, Tuple[int, int]] = {}
+        for lm in pose_result.landmarks:
+            if lm.visibility >= self.min_visibility:
+                px = int((1.0 - lm.x) * w) if self.mirror else int(lm.x * w)
+                py = int(lm.y * h)
+                lm_px[lm.id] = (px, py)
+
+        # 2. Draw Speed Warning Alert Banner (Top Center)
+        if live_state.is_dropping_too_fast:
+            banner_text = "SLOW DOWN! (CONTROL THE DESCENT)"
+            font = cv2.FONT_HERSHEY_SIMPLEX
+            font_scale = 0.65
+            thickness = 2
+            (tw, th), _ = cv2.getTextSize(banner_text, font, font_scale, thickness)
+
+            bx1 = (w - tw) // 2 - 20
+            by1 = 20
+            bx2 = bx1 + tw + 40
+            by2 = by1 + th + 24
+
+            overlay = frame.copy()
+            cv2.rectangle(overlay, (bx1, by1), (bx2, by2), (30, 30, 210), -1)
+            cv2.addWeighted(overlay, 0.85, frame, 0.15, 0, frame)
+            cv2.rectangle(frame, (bx1, by1), (bx2, by2), (255, 255, 255), 2)
+
+            cv2.putText(
+                frame,
+                banner_text,
+                (bx1 + 20, by1 + th + 12),
+                font,
+                font_scale,
+                (255, 255, 255),
+                thickness,
+                cv2.LINE_AA,
+            )
+
+        # 3. Draw Inward Correction Arrow for Flaring Elbows
+        for side, lm_id, hip_id, flaring in [
+            ("left", 13, 23, live_state.is_elbow_flaring_left),
+            ("right", 14, 24, live_state.is_elbow_flaring_right),
+        ]:
+            if flaring and lm_id in lm_px:
+                el_x, el_y = lm_px[lm_id]
+                # Direction pointing toward torso/hip
+                if hip_id in lm_px:
+                    hip_x, _ = lm_px[hip_id]
+                    dir_x = 1.0 if hip_x > el_x else -1.0
+                else:
+                    dir_x = -1.0 if side == "left" else 1.0
+
+                arrow_len = 45.0
+                end_x = int(el_x + dir_x * arrow_len)
+                end_y = el_y
+
+                col = (40, 40, 230)  # High-visibility warning color
+                cv2.circle(frame, (el_x, el_y), 10, col, 2, cv2.LINE_AA)
+                cv2.circle(frame, (el_x, el_y), 4, col, -1, cv2.LINE_AA)
+                cv2.arrowedLine(
+                    frame,
+                    (el_x, el_y),
+                    (end_x, end_y),
+                    col,
+                    3,
+                    tipLength=0.35,
+                    line_type=cv2.LINE_AA,
+                )
+                cv2.putText(
+                    frame,
+                    "PIN ELBOW",
+                    (el_x - 35, el_y - 14),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.45,
+                    col,
+                    1,
+                    cv2.LINE_AA,
+                )
+
+        # 4. Draw Torso Lean Posture Alert
+        if live_state.is_torso_leaning and 11 in lm_px and 12 in lm_px:
+            sh_x = (lm_px[11][0] + lm_px[12][0]) // 2
+            sh_y = (lm_px[11][1] + lm_px[12][1]) // 2
+            col = (0, 215, 255)
+            cv2.circle(frame, (sh_x, sh_y), 7, col, -1, cv2.LINE_AA)
+            cv2.putText(
+                frame,
+                "STAND UPRIGHT",
+                (sh_x - 55, sh_y - 15),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.48,
+                col,
+                2,
+                cv2.LINE_AA,
+            )
+
     def render(
         self,
         frame: np.ndarray,
@@ -1222,6 +1356,8 @@ class PoseVisualizer:
         metrics: Optional[SquatObservationMetrics] = None,
         curl_result: Optional[Any] = None,
         is_recording: bool = False,
+        live_coach_state: Optional[Any] = None,
+        last_evaluation: Optional[Any] = None,
     ) -> np.ndarray:
         """Render the complete context-aware interface according to active session state.
 
@@ -1232,6 +1368,8 @@ class PoseVisualizer:
             metrics: Optional extracted joint angle metrics.
             curl_result: Optional CurlTrackingResult.
             is_recording: Whether CSV recording is active.
+            live_coach_state: Real-time LiveCoachState containing active visual correction cues.
+            last_evaluation: RepEvaluation from ML scoring model.
 
         Returns:
             np.ndarray: Rendered BGR frame.
@@ -1272,18 +1410,34 @@ class PoseVisualizer:
             if session.setup_feedback:
                 self.draw_setup_guide(canvas, session.setup_feedback, session, pose_result=pose_result)
 
-        # ACTIVE Stage: Full skeleton, Active HUD, angles
+        # ACTIVE Stage: Full skeleton, Active HUD, angles, and live in-rep coaching cues
         elif state == SessionState.ACTIVE:
             self.draw_skeleton(canvas, pose_result)
             self.draw_overlays(canvas, fps, pose_result)
-            self.draw_active_hud(canvas, session, curl_result=curl_result, metrics=metrics, is_recording=is_recording)
+            self.draw_active_hud(
+                canvas,
+                session,
+                curl_result=curl_result,
+                metrics=metrics,
+                is_recording=is_recording,
+                last_evaluation=last_evaluation,
+            )
+            if live_coach_state is not None:
+                self.draw_live_coach_cues(canvas, live_coach_state, pose_result)
 
         # TEMPORARILY_INVALID Stage: Pause warning banner
         elif state == SessionState.TEMPORARILY_INVALID:
             self.draw_skeleton(canvas, pose_result)
             self.draw_overlays(canvas, fps, pose_result)
             self.draw_invalid_banner(canvas, session)
-            self.draw_active_hud(canvas, session, curl_result=curl_result, metrics=metrics, is_recording=is_recording)
+            self.draw_active_hud(
+                canvas,
+                session,
+                curl_result=curl_result,
+                metrics=metrics,
+                is_recording=is_recording,
+                last_evaluation=last_evaluation,
+            )
 
         # RECOVERY Stage: Recovery hold countdown banner
         elif state == SessionState.RECOVERY:

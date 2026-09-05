@@ -7,6 +7,7 @@ import math
 from typing import Optional, Sequence, Tuple, Union
 
 Point2D = Union[Tuple[float, float], Sequence[float]]
+Point3D = Union[Tuple[float, float, float], Sequence[float]]
 
 EPSILON = 1e-7
 
@@ -59,6 +60,40 @@ def calculate_angle_2d(
     # Angle in degrees [0.0, 180.0]
     angle_rad = math.acos(cos_theta)
     return math.degrees(angle_rad)
+
+
+def calculate_angle_3d(
+    a: Optional[Point3D],
+    b: Optional[Point3D],
+    c: Optional[Point3D],
+) -> Optional[float]:
+    """Calculate the interior angle at point B in three-dimensional space.
+
+    World landmarks retain depth that is lost in image-plane measurements. For
+    curls, that prevents a forearm moving toward the camera from appearing as a
+    sharp, non-biomechanical change in elbow flexion. ``None`` is returned for
+    malformed or coincident points so callers can fall back safely to 2D.
+    """
+    if a is None or b is None or c is None:
+        return None
+
+    try:
+        ax, ay, az = float(a[0]), float(a[1]), float(a[2])
+        bx, by, bz = float(b[0]), float(b[1]), float(b[2])
+        cx, cy, cz = float(c[0]), float(c[1]), float(c[2])
+    except (IndexError, TypeError, ValueError):
+        return None
+
+    ba_x, ba_y, ba_z = ax - bx, ay - by, az - bz
+    bc_x, bc_y, bc_z = cx - bx, cy - by, cz - bz
+    norm_ba = math.sqrt((ba_x * ba_x) + (ba_y * ba_y) + (ba_z * ba_z))
+    norm_bc = math.sqrt((bc_x * bc_x) + (bc_y * bc_y) + (bc_z * bc_z))
+    if norm_ba < EPSILON or norm_bc < EPSILON:
+        return None
+
+    dot_product = (ba_x * bc_x) + (ba_y * bc_y) + (ba_z * bc_z)
+    cos_theta = max(-1.0, min(1.0, dot_product / (norm_ba * norm_bc)))
+    return math.degrees(math.acos(cos_theta))
 
 
 def calculate_angle_with_vertical(

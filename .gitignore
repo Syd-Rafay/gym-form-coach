@@ -216,3 +216,32 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Generated data / recordings
+data/*.mov
+data/*.mp4
+data/*.avi
+data/*.csv
+
+# ML artifacts
+*.joblib
+*.pkl
+*.pth
+*.onnx
+
+# Generated logs/results
+*.log
+.agents /skills/research_first/SKILL.md

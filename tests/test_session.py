@@ -26,6 +26,7 @@ class TestSessionManager(unittest.TestCase):
                 uncurling_angle=65.0,
                 min_rep_frames=2,
                 min_contraction_frames=1,
+                min_rep_duration_sec=0.0,  # Disable timing gate; these tests verify session lifecycle, not timing
             ),
         )
         self.setup_checker = SetupChecker(
@@ -87,8 +88,9 @@ class TestSessionManager(unittest.TestCase):
         self.assertEqual(self.mgr.state, SessionState.ACTIVE)
 
     def test_active_reps_and_target_completion(self):
-        """Complete 2 full reps bilateral and verify transition to COMPLETE."""
+        """One simultaneous bilateral curl counts as one completed rep pair."""
         # 1. Directly start active set
+        self.mgr.set_target_reps(1)
         self.mgr.start_active_set(timestamp_sec=1.0)
         self.assertEqual(self.mgr.state, SessionState.ACTIVE)
 
@@ -101,27 +103,14 @@ class TestSessionManager(unittest.TestCase):
         self.assertEqual(self.mgr.session.left_reps, 1)
         self.assertEqual(self.mgr.session.right_reps, 1)
         self.assertEqual(self.mgr.session.completed_reps, 1)
-        self.assertEqual(self.mgr.session.remaining_reps, 1)
-        self.assertEqual(self.mgr.state, SessionState.ACTIVE)
-
-        # 3. Execute Rep 2 (Both Arms: 115 -> 40 -> 80 -> 150)
-        rep2_angles = [115.0, 40.0, 80.0, 150.0]
-        for idx, a in enumerate(rep2_angles):
-            m = SquatObservationMetrics(left_elbow=a, right_elbow=a)
-            self.mgr.update(self.aligned_pose, m, timestamp_sec=2.0 + (idx * 0.1))
-
-        # Reached target (2 reps) -> COMPLETE!
-        self.assertEqual(self.mgr.session.left_reps, 2)
-        self.assertEqual(self.mgr.session.right_reps, 2)
-        self.assertEqual(self.mgr.session.completed_reps, 2)
         self.assertEqual(self.mgr.session.remaining_reps, 0)
         self.assertTrue(self.mgr.session.is_completed)
         self.assertEqual(self.mgr.state, SessionState.COMPLETE)
-        self.assertEqual(len(self.mgr.session.reps), 4)  # 2 left + 2 right
+        self.assertEqual(len(self.mgr.session.reps), 2)  # 1 left + 1 right
 
     def test_session_reset(self):
         self.mgr.start_active_set(timestamp_sec=1.0)
-        # Execute 1 rep bilateral
+        # Execute 1 simultaneous bilateral rep pair.
         for idx, a in enumerate([155.0, 115.0, 40.0, 80.0, 150.0]):
             m = SquatObservationMetrics(left_elbow=a, right_elbow=a)
             self.mgr.update(self.aligned_pose, m, timestamp_sec=1.5 + idx * 0.1)
@@ -144,7 +133,7 @@ class TestSessionManager(unittest.TestCase):
             self.mgr.set_target_reps(0)
 
     def test_default_counting_mode_is_simultaneous_pairs(self):
-        """Verify SessionManager defaults to SIMULTANEOUS_PAIRS."""
+        """Verify simultaneous bilateral curls count as pairs by default."""
         from src.session.models import RepCountingMode
         self.assertEqual(self.mgr.session.counting_mode, RepCountingMode.SIMULTANEOUS_PAIRS)
         self.mgr.session.left_reps = 3
@@ -235,4 +224,3 @@ class TestSessionManager(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

@@ -2,7 +2,9 @@
 
 from .angle import (
     Point2D,
+    Point3D,
     calculate_angle_2d,
+    calculate_angle_3d,
     calculate_angle_with_vertical,
 )
 from .joint_angles import (
@@ -13,6 +15,7 @@ from .joint_angles import (
     get_hip_angle,
     get_knee_angle,
     get_torso_angle,
+    get_upper_arm_angle,
 )
 from .body_geometry import (
     DerivedBodyGeometry,
@@ -25,7 +28,9 @@ from .metrics import (
 
 __all__ = [
     "Point2D",
+    "Point3D",
     "calculate_angle_2d",
+    "calculate_angle_3d",
     "calculate_angle_with_vertical",
     "extract_landmark_point",
     "calculate_joint_angle_from_landmarks",
@@ -34,6 +39,7 @@ __all__ = [
     "get_hip_angle",
     "get_elbow_angle",
     "get_torso_angle",
+    "get_upper_arm_angle",
     "SquatObservationMetrics",
     "extract_squat_angles",
     "DerivedBodyGeometry",

@@ -59,6 +59,7 @@ class BicepCurlTracker:
         thresholds: Optional[CurlThresholds] = None,
         smoothing_alpha: float = 0.65,
         tempo_target: Optional[TempoTarget] = None,
+        median_window: Optional[int] = None,
     ) -> None:
         """Initialize the dual-arm bicep curl tracker.
 
@@ -66,16 +67,24 @@ class BicepCurlTracker:
             thresholds: Configurable angle thresholds for state transitions.
             smoothing_alpha: Exponential smoothing factor (default: 0.65).
             tempo_target: Optional target cadence for repetition movement phases.
+            median_window: Optional median filter window size (default: 3 when smoothing, 1 when alpha=1.0).
         """
         self.thresholds = thresholds or CurlThresholds()
         if tempo_target is not None:
             self.thresholds.tempo_target = tempo_target
         self.smoothing_alpha = smoothing_alpha
 
+        if median_window is None:
+            # When smoothing_alpha >= 1.0 (deterministic unit test mode), disable median pre-filtering.
+            med_win = 1 if smoothing_alpha >= 1.0 else 3
+        else:
+            med_win = median_window
+
         # Left Arm components
         self._left_filter = AngleSmoothingFilter(
             alpha=smoothing_alpha,
             max_missing_frames=self.thresholds.max_missing_frames,
+            median_window=med_win,
         )
         self._left_machine = CurlStateMachine(thresholds=self.thresholds, side="left")
 
@@ -83,6 +92,7 @@ class BicepCurlTracker:
         self._right_filter = AngleSmoothingFilter(
             alpha=smoothing_alpha,
             max_missing_frames=self.thresholds.max_missing_frames,
+            median_window=med_win,
         )
         self._right_machine = CurlStateMachine(thresholds=self.thresholds, side="right")
 

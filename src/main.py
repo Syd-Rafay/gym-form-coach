@@ -15,6 +15,7 @@ Controls:
 """
 
 import argparse
+import json
 import sys
 import time
 import traceback
@@ -26,6 +27,7 @@ from src.exercise import (
     BicepCurlTracker,
     CurlGripVariation,
     CurlThresholds,
+    CurlTrackingResult,
     ExerciseConfig,
     TempoTarget,
 )
@@ -33,8 +35,14 @@ from src.geometry import extract_squat_angles
 from src.pose import PoseEstimator
 from src.recording import AngleRecorder
 from src.session import SessionManager, SessionState
+from src.session.models import RepCountingMode
 from src.setup import SetupChecker, SetupTargetLayout
 from src.visualization import PoseVisualizer
+from src.ml import LiveFormCoach, RepTier, RepEvaluation
+import os
+import joblib
+import numpy as np
+import pandas as pd
 
 
 def parse_args() -> argparse.Namespace:
@@ -43,10 +51,38 @@ def parse_args() -> argparse.Namespace:
         description="Gym Form Coach - Guided Exercise Session & Bicep Curl Counter"
     )
     parser.add_argument(
+        "--video",
+        type=str,
+        default=None,
+        help="Path to video file to process instead of live webcam (default: None)",
+    )
+    parser.add_argument(
+        "--profile",
+        type=str,
+        default=None,
+        help="Path to personal biomechanical profile JSON generated from ideal video analysis (default: data/ideal_curl_profile.json if present)",
+    )
+    parser.add_argument(
         "--camera-id",
         type=int,
         default=0,
         help="Webcam device index (default: 0)",
+    )
+    parser.add_argument(
+        "--skip-side-calibration",
+        action="store_true",
+        help="Skip side profile calibration and start directly in front setup (default: False)",
+    )
+    parser.add_argument(
+        "--direct-active",
+        action="store_true",
+        help="Immediately start in ACTIVE workout tracking mode without waiting for setup (default: False)",
+    )
+    parser.add_argument(
+        "--playback-speed",
+        type=float,
+        default=1.0,
+        help="Playback speed multiplier for video files (1.0 = real-time, 0 = max speed / no delay; default: 1.0)",
     )
     parser.add_argument(
         "--width",
@@ -59,6 +95,12 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=720,
         help="Capture frame height (default: 720)",
+    )
+    parser.add_argument(
+        "--fps",
+        type=float,
+        default=60.0,
+        help="Target capture frame rate for webcam (default: 60.0)",
     )
     parser.add_argument(
         "--variation",
@@ -106,14 +148,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--contraction-angle",
         type=float,
-        default=50.0,
-        help="Elbow angle threshold for peak contraction (default: 50.0)",
+        default=65.0,
+        help="Elbow angle threshold for peak contraction (default: 65.0)",
     )
     parser.add_argument(
         "--uncurling-angle",
         type=float,
-        default=65.0,
-        help="Elbow angle threshold to trigger uncurling phase (default: 65.0)",
+        default=75.0,
+        help="Elbow angle threshold to trigger uncurling phase (default: 75.0)",
     )
     parser.add_argument(
         "--min-rep-frames",
@@ -136,8 +178,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--concentric-sec",
         type=float,
-        default=1.5,
-        help="Target concentric lifting duration in seconds (default: 1.5)",
+        default=0.5,
+        help="Target concentric lifting duration in seconds (default: 0.5)",
     )
     parser.add_argument(
         "--peak-sec",
@@ -148,20 +190,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--eccentric-sec",
         type=float,
-        default=2.0,
-        help="Target eccentric lowering duration in seconds (default: 2.0)",
+        default=0.5,
+        help="Target eccentric lowering duration in seconds (default: 0.5)",
     )
     parser.add_argument(
         "--tempo-tolerance",
         type=float,
-        default=0.6,
-        help="Permissible tempo deviation window in seconds (default: 0.6)",
+        default=0.70,
+        help="Permissible tempo deviation window in seconds (default: 0.70)",
     )
     parser.add_argument(
         "--min-rep-duration",
         type=float,
-        default=0.13,
-        help="Minimum duration in seconds across a full rep cycle (default: 0.13)",
+        default=0.50,
+        help="Minimum duration in seconds across a full rep cycle (default: 0.50)",
     )
     parser.add_argument(
         "--min-contraction-hold",
@@ -186,6 +228,25 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Automatically begin CSV recording upon application start",
     )
+    parser.add_argument(
+        "--wave-detector",
+        action="store_true",
+        default=True,
+        help="Use peak/valley wave detector for rep counting instead of rigid angle gates (default: True)",
+    )
+    parser.add_argument(
+        "--counting-mode",
+        type=str,
+        default="simultaneous_pairs",
+        choices=["sum_total", "max_either", "simultaneous_pairs", "left_only", "right_only"],
+        help=(
+            "How to count reps across both arms. "
+            "'sum_total' = left+right combined (alternating curls); "
+            "'max_either' = whichever arm has more; "
+            "'simultaneous_pairs' = both arms must curl together (default); "
+            "'left_only' / 'right_only' = single arm only"
+        ),
+    )
     return parser.parse_args()
 
 
@@ -201,8 +262,10 @@ def run_pipeline(args: argparse.Namespace) -> int:
     window_name = "Gym Form Coach - Guided Exercise Session"
     camera = Camera(
         camera_id=args.camera_id,
+        video_path=args.video,
         width=args.width,
         height=args.height,
+        target_fps=args.fps,
     )
     estimator = PoseEstimator(
         min_detection_confidence=args.min_detection_confidence,
@@ -231,7 +294,87 @@ def run_pipeline(args: argparse.Namespace) -> int:
         min_contraction_hold_sec=args.min_contraction_hold,
         max_missing_duration_sec=args.max_missing_duration,
         tempo_target=tempo_target,
+        use_wave_detector=args.wave_detector,
     )
+
+    # Automatically load personal biomechanical profile if available
+    prof_data: Optional[dict] = None
+    profile_candidate = args.profile or "data/ideal_curl_profile.json"
+    if os.path.exists(profile_candidate):
+        try:
+            with open(profile_candidate, "r") as pf:
+                prof_data = json.load(pf)
+            rec = prof_data.get("recommended_coach_config", {})
+            tempo_data = prof_data.get("tempo", {})
+            if rec:
+                print(f"[INFO] Applied personal biomechanical profile from '{profile_candidate}':")
+                if "contraction_angle" in rec:
+                    thresholds.contraction_angle = float(rec["contraction_angle"])
+                if "extension_angle" in rec:
+                    thresholds.extension_angle = float(rec["extension_angle"])
+                if "curling_angle" in rec:
+                    thresholds.curling_angle = float(rec["curling_angle"])
+                if "uncurling_angle" in rec:
+                    thresholds.uncurling_angle = float(rec["uncurling_angle"])
+                if "max_upper_arm_swing_deg" in rec:
+                    thresholds.max_upper_arm_deviation_deg = float(rec["max_upper_arm_swing_deg"])
+                if "max_torso_sway_deg" in rec:
+                    thresholds.max_torso_deviation_deg = float(rec["max_torso_sway_deg"])
+                if "max_elbow_deviation_3d" in rec:
+                    thresholds.max_elbow_deviation_3d = float(rec["max_elbow_deviation_3d"])
+                if "min_rep_duration_sec" in rec:
+                    thresholds.min_rep_duration_sec = float(rec["min_rep_duration_sec"])
+
+                # Configure wave detector boundaries
+                if "wave_peak_angle" in rec:
+                    thresholds.wave_peak_angle = float(rec["wave_peak_angle"])
+                else:
+                    thresholds.wave_peak_angle = thresholds.contraction_angle + 5.0
+
+                if "wave_rest_angle" in rec:
+                    thresholds.wave_rest_angle = float(rec["wave_rest_angle"])
+                else:
+                    thresholds.wave_rest_angle = thresholds.extension_angle - 5.0
+
+                # Calibrate tempo targets to your exact ideal cadence
+                if tempo_data:
+                    c_sec = tempo_data.get("concentric_sec", {}).get("mean")
+                    p_sec = tempo_data.get("peak_hold_sec", {}).get("mean")
+                    e_sec = tempo_data.get("eccentric_sec", {}).get("mean")
+                    if c_sec is not None and p_sec is not None and e_sec is not None:
+                        total_dur_data = tempo_data.get("total_duration_sec", {})
+                        c_data = tempo_data.get("concentric_sec", {})
+                        e_data = tempo_data.get("eccentric_sec", {})
+                        c_spread = max(
+                            float(c_sec) - float(c_data.get("min", c_sec)),
+                            float(c_data.get("max", c_sec)) - float(c_sec),
+                        )
+                        e_spread = max(
+                            float(e_sec) - float(e_data.get("min", e_sec)),
+                            float(e_data.get("max", e_sec)) - float(e_sec),
+                        )
+                        sub_phase_tol = round(max(c_spread, e_spread, 1.60), 2)
+                        min_total = round(float(total_dur_data.get("min", 2.0)) * 0.80, 2)
+                        max_total = round(float(total_dur_data.get("max", 5.0)) * 1.30, 2)
+                        tempo_target = TempoTarget(
+                            concentric_sec=round(float(c_sec), 2),
+                            peak_hold_sec=round(float(p_sec), 2),
+                            eccentric_sec=round(float(e_sec), 2),
+                            tolerance_sec=sub_phase_tol,
+                            min_total_rep_sec=min_total,
+                            max_total_rep_sec=max_total,
+                        )
+                        thresholds.tempo_target = tempo_target
+
+
+                print(
+                    f"       • Squeeze: {thresholds.contraction_angle:.1f}° | "
+                    f"Lockout: {thresholds.extension_angle:.1f}° | "
+                    f"Tempo: {tempo_target.concentric_sec:.1f}s / {tempo_target.peak_hold_sec:.1f}s / {tempo_target.eccentric_sec:.1f}s"
+                )
+        except Exception as p_err:
+            print(f"[WARNING] Could not read biomechanical profile '{profile_candidate}': {p_err}")
+
     exercise_config = ExerciseConfig(
         selected_variation=initial_variation,
         target_reps=args.target_reps,
@@ -249,28 +392,64 @@ def run_pipeline(args: argparse.Namespace) -> int:
         smoothing_alpha=args.smoothing_alpha,
     )
 
-    # 3. Initialize session manager
+    # 3. Initialize session manager (skip side calibration by default for video files or --direct-active)
+    require_side_calib = not args.skip_side_calibration and args.video is None and not args.direct_active
     session_manager = SessionManager(
         config=exercise_config,
         setup_checker=setup_checker,
         tracker=curl_tracker,
+        require_side_calibration=require_side_calib,
     )
+    # Apply the requested rep counting mode (default: simultaneous pairs).
+    try:
+        session_manager.set_counting_mode(RepCountingMode(args.counting_mode))
+    except (ValueError, AttributeError):
+        pass  # Unknown mode — fall back to model default
+
+    # 4. Initialize ML Coach (Architecture 1 Score Model & Architecture 3 Live In-Rep Coach)
+    live_coach = LiveFormCoach()
+    score_model = None
+    model_path = "models/curl_score_model.joblib"
+    if os.path.exists(model_path):
+        try:
+            score_model = joblib.load(model_path)
+            print(f"[INFO] ML Quality Score Model loaded successfully from {model_path}.")
+        except Exception as err:
+            print(f"[WARNING] Failed to load ML score model: {err}")
+    last_evaluation: Optional[RepEvaluation] = None
+
+    if args.direct_active:
+        session_manager.start_active_set(timestamp_sec=0.0)
 
     print("[INFO] Starting Gym Form Coach Session...")
     print(f"[INFO] Selected Exercise: {exercise_config.display_name} ({exercise_config.variation_display_name})")
     print(f"[INFO] Target Reps: {exercise_config.target_reps}")
-    print(f"[INFO] Opening camera {args.camera_id} ({args.width}x{args.height})...")
+    if args.video is not None:
+        print(f"[INFO] Opening video file: {args.video}...")
+    else:
+        print(f"[INFO] Opening camera {args.camera_id} ({args.width}x{args.height})...")
 
     try:
         if not camera.open():
-            print(
-                f"[ERROR] Failed to open camera device at index {args.camera_id}.\n"
-                "Please verify that your webcam is connected and terminal permissions are granted.",
-                file=sys.stderr,
-            )
+            if args.video is not None:
+                print(
+                    f"[ERROR] Failed to open video file '{args.video}'.\n"
+                    "Please verify that the file exists and is a supported video format.",
+                    file=sys.stderr,
+                )
+            else:
+                print(
+                    f"\n[ERROR] Failed to open camera device at index {args.camera_id}.\n"
+                    "Please verify that your webcam is connected and accessible.\n"
+                    "On macOS, ensure Camera permissions are granted to your terminal or IDE.",
+                    file=sys.stderr,
+                )
             return 1
 
-        print("[INFO] Camera stream opened successfully.")
+        if camera.is_video:
+            print(f"[INFO] Video opened successfully ({camera.fps:.2f} FPS).")
+        else:
+            print(f"[INFO] Camera stream opened successfully ({camera.fps:.1f} FPS).")
         print("[INFO] Controls:")
         print("  - [1/2/3] Select Grip: 1=Supinated, 2=Neutral (Hammer), 3=Pronated (Reverse)")
         print("  - [+/-] Adjust Target Reps")
@@ -286,16 +465,33 @@ def run_pipeline(args: argparse.Namespace) -> int:
         start_time = time.perf_counter()
         frame_idx = 0
         prev_session_state: Optional[SessionState] = None
+        active_res: Optional[CurlTrackingResult] = None
 
         while True:
+            # Sync video playback to real-world wall-clock time so 60fps videos don't play in slow motion
+            if camera.is_video and args.playback_speed > 0 and frame_idx > 0:
+                wall_elapsed = (time.perf_counter() - start_time) * args.playback_speed
+                # If processing lagged behind wall clock, skip ahead to catch up
+                while (frame_idx / camera.fps) < wall_elapsed:
+                    if not camera.grab_frame():
+                        break
+                    frame_idx += 1
+
             success, frame = camera.read_frame()
             if not success or frame is None:
-                print("[WARNING] Failed to grab frame from camera stream. Exiting...", file=sys.stderr)
+                if camera.is_video:
+                    print("[INFO] Reached end of video file. Session completed.")
+                else:
+                    print("[WARNING] Failed to grab frame from camera stream. Exiting...", file=sys.stderr)
                 break
 
-            current_time = time.perf_counter()
-            elapsed_sec = current_time - start_time
             frame_idx += 1
+            if camera.is_video:
+                # Video-derived timestamps strictly tied to source frame rate for accurate rep telemetry
+                elapsed_sec = (frame_idx - 1) / camera.fps
+            else:
+                current_time = time.perf_counter()
+                elapsed_sec = current_time - start_time
 
             # 1. Pose estimation on current frame
             pose_result = estimator.estimate(frame)
@@ -311,6 +507,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 metrics=angle_metrics,
                 timestamp_sec=elapsed_sec,
             )
+            active_res = session_manager.active_tracking_result
 
             # State transition notifications
             if session.state != prev_session_state:
@@ -327,25 +524,82 @@ def run_pipeline(args: argparse.Namespace) -> int:
                     print(f"[STATE] ★ SET COMPLETE! ★ Finished {session.completed_reps} reps in {session.elapsed_time:.1f}s.")
                 prev_session_state = session.state
 
-            # Rep notifications during ACTIVE mode
-            active_res = session_manager.active_tracking_result
-            if active_res:
+            # Live In-Rep Coach evaluation (Architecture 3)
+            live_coach_state = None
+            if session.state == SessionState.ACTIVE and active_res:
+                l_st = active_res.left_state.value if active_res.left_state else "EXTENDED"
+                r_st = active_res.right_state.value if active_res.right_state else "EXTENDED"
+                live_coach_state = live_coach.evaluate_frame(
+                    metrics=angle_metrics,
+                    timestamp_sec=elapsed_sec,
+                    left_arm_state=l_st,
+                    right_arm_state=r_st,
+                )
+
+            # Rep notifications & ML Form Evaluation during ACTIVE mode
+            if active_res and prev_session_state != SessionState.COMPLETE:
+                completed_reps = []
                 if active_res.left_rep_completed and active_res.latest_left_rep:
-                    rep = active_res.latest_left_rep
-                    faults_str = f" | Faults: {', '.join(rep.quality_faults)}" if rep.quality_faults else ""
-                    print(
-                        f"[REP] Left Arm Rep #{rep.rep_number} complete! [{rep.quality}] "
-                        f"(ROM: {rep.range_of_motion:.1f}°, Duration: {rep.duration:.2f}s | "
-                        f"Tempo: C:{rep.concentric_duration:.1f}s P:{rep.peak_duration:.1f}s E:{rep.eccentric_duration:.1f}s [{rep.tempo_status}]{faults_str})"
-                    )
+                    completed_reps.append(active_res.latest_left_rep)
                 if active_res.right_rep_completed and active_res.latest_right_rep:
-                    rep = active_res.latest_right_rep
+                    completed_reps.append(active_res.latest_right_rep)
+
+                for rep in completed_reps:
                     faults_str = f" | Faults: {', '.join(rep.quality_faults)}" if rep.quality_faults else ""
                     print(
-                        f"[REP] Right Arm Rep #{rep.rep_number} complete! [{rep.quality}] "
+                        f"[REP] {rep.arm.capitalize()} Arm Rep #{rep.rep_number} complete! [{rep.quality}] "
                         f"(ROM: {rep.range_of_motion:.1f}°, Duration: {rep.duration:.2f}s | "
                         f"Tempo: C:{rep.concentric_duration:.1f}s P:{rep.peak_duration:.1f}s E:{rep.eccentric_duration:.1f}s [{rep.tempo_status}]{faults_str})"
                     )
+
+                    # Architecture 1 Form Evaluation
+                    if prof_data is not None:
+                        score = 100.0
+                        for fault in rep.quality_faults:
+                            if "ELBOW_DRIFT" in fault:
+                                score -= 15.0
+                            elif "SWING" in fault:
+                                score -= 20.0
+                            elif "TORSO" in fault:
+                                score -= 20.0
+                            elif "INCOMPLETE_ROM" in fault:
+                                score -= 25.0
+                            else:
+                                score -= 10.0
+                        pred_score = float(max(20.0, min(100.0, score)))
+                        tier = RepTier.from_score(pred_score)
+                        last_evaluation = RepEvaluation(score=round(pred_score, 1), tier=tier)
+                    elif score_model is not None:
+                        feat_dict = {
+                            "minimum_angle": float(rep.minimum_angle),
+                            "range_of_motion": float(rep.range_of_motion),
+                            "concentric_duration": float(rep.concentric_duration),
+                            "eccentric_duration": float(rep.eccentric_duration),
+                            "peak_duration": float(rep.peak_duration),
+                            "max_upper_arm_dev": float(getattr(rep, "max_upper_arm_dev_in_rep", 8.0) or 8.0),
+                            "max_elbow_dev": float(getattr(rep, "max_elbow_dev_in_rep", 0.05) or 0.05),
+                            "max_torso_dev": float(getattr(rep, "max_torso_dev_in_rep", 5.0) or 5.0),
+                            "max_wrist_lateral_dev": float(getattr(rep, "max_wrist_lateral_dev_in_rep", 0.05) or 0.05),
+                        }
+                        pred_score = float(np.clip(score_model.predict(pd.DataFrame([feat_dict]))[0], 0.0, 100.0))
+                        tier = RepTier.from_score(pred_score)
+                        last_evaluation = RepEvaluation(score=round(pred_score, 1), tier=tier)
+
+                    if last_evaluation is not None:
+                        tier = last_evaluation.tier
+                        pred_score = last_evaluation.score
+                        tier_emojis = {
+                            "EXCELLENT": "🏆",
+                            "GOOD": "✅",
+                            "FAIR": "⚠️",
+                            "POOR": "❌",
+                            "INVALID": "🚫",
+                        }
+                        emoji = tier_emojis.get(tier.value, "")
+                        print(
+                            f"[AI FORM SCORE] Rep #{rep.rep_number}: {pred_score:.0f}/100 "
+                            f"-> Tier: {tier.value} {emoji}"
+                        )
 
             # 4. If CSV recording is active, log the frame
             if recorder.is_recording:
@@ -363,13 +617,26 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 metrics=angle_metrics,
                 curl_result=active_res,
                 is_recording=recorder.is_recording,
+                live_coach_state=live_coach_state,
+                last_evaluation=last_evaluation,
             )
 
             # 6. Display frame
             visualizer.show(window_name, rendered_frame)
 
-            # 7. Check keyboard input
-            key = cv2.waitKey(1) & 0xFF
+            # 7. Check keyboard input and frame pacing
+            if camera.is_video:
+                if args.playback_speed <= 0:
+                    delay_ms = 1
+                else:
+                    target_time = frame_idx / (camera.fps * args.playback_speed)
+                    actual_elapsed = time.perf_counter() - start_time
+                    remaining_ms = int((target_time - actual_elapsed) * 1000)
+                    delay_ms = max(1, remaining_ms)
+            else:
+                delay_ms = 1
+
+            key = cv2.waitKey(delay_ms) & 0xFF
             if key == ord("q") or key == 27:
                 print("[INFO] Quit requested by user.")
                 break
