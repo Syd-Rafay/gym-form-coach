@@ -639,6 +639,8 @@ class AlignmentScorer:
                 cp6_region = "right_elbow"
             else:
                 cp6_msg = "Bring elbows by your sides"
+                cp6_arrow = None
+                cp6_region = "elbows"
 
         cp6 = CheckpointStatus(
             checkpoint=SetupCheckpoint.ELBOWS,

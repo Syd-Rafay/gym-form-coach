@@ -5,6 +5,8 @@ import unittest
 from src.geometry.metrics import SquatObservationMetrics
 from src.pose.landmarks import Landmark, PoseResult
 from src.setup.setup_checker import (
+    AutoCalibrationResult,
+    NoiseProfile,
     SetupChecker,
     SetupCondition,
     SetupTargetLayout,
@@ -133,6 +135,39 @@ class TestSetupChecker(unittest.TestCase):
         self.checker.check(None, None)
         self.assertEqual(self.checker.consecutive_ready_frames, 0)
         self.assertFalse(self.checker.is_confirmed_ready)
+
+    def test_noise_profile_tracks_jitter(self):
+        pose = create_mock_pose()
+        noisy_metrics = SquatObservationMetrics(
+            left_elbow=156.0,
+            right_elbow=152.0,
+            torso=8.0,
+        )
+
+        profile = self.checker.profile_noise(pose, noisy_metrics)
+
+        self.assertIsInstance(profile, NoiseProfile)
+        self.assertGreater(profile.sample_count, 0)
+        self.assertGreaterEqual(profile.estimated_noise_deg, 0.0)
+
+    def test_auto_calibration_adjusts_for_noisy_capture(self):
+        pose = create_mock_pose()
+
+        for idx in range(12):
+            metrics = SquatObservationMetrics(
+                left_elbow=155.0 + ((idx % 4) - 1.5),
+                right_elbow=154.0 + ((idx % 3) - 1.0),
+                torso=5.0 + ((idx % 5) - 2.0),
+            )
+            self.checker.profile_noise(pose, metrics)
+
+        result = self.checker.auto_calibrate(pose, SquatObservationMetrics(left_elbow=155.0, right_elbow=154.0, torso=7.0))
+
+        self.assertIsInstance(result, AutoCalibrationResult)
+        self.assertGreater(result.recommended_ready_frames, 0)
+        self.assertGreater(result.recommended_elbow_x_tolerance, 0.0)
+        self.assertGreater(result.recommended_elbow_y_tolerance, 0.0)
+        self.assertGreaterEqual(result.confidence, 0.0)
 
 
 if __name__ == "__main__":

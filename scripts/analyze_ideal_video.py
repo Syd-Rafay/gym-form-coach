@@ -25,6 +25,7 @@ import cv2
 import numpy as np
 
 from src.camera.camera import Camera
+from src.exercise.smoothing import AngleSmoothingFilter
 from src.geometry import (
     calculate_angle_2d,
     get_elbow_angle,
@@ -73,17 +74,26 @@ def segment_arm_kinematics(
     # Filter out NaNs with linear interpolation
     clean_angles = np.interp(times, times[valid_mask], angles[valid_mask])
 
-    # Moving average smoothing (window = 25 frames ~0.42s at 60fps) to eliminate jitter
-    w = 25
-    smoothed = np.convolve(clean_angles, np.ones(w) / w, mode="same")
+    # Use the same peak-preserving detector pipeline fed into runtime detection,
+    # so the offline profile and live detector are calibrated against equivalent
+    # signal behaviour.
+    detector_filter = AngleSmoothingFilter(alpha=0.65, median_window=1)
+    detector_angles = np.asarray(
+        [detector_filter.filter_pair(float(v))[1] for v in clean_angles],
+        dtype=float,
+    )
 
     # 1. Identify all contraction minima (valleys below threshold)
     minima_indices: List[int] = []
-    for i in range(1, len(smoothed) - 1):
-        if smoothed[i] < smoothed[i - 1] and smoothed[i] < smoothed[i + 1] and smoothed[i] < min_contraction_threshold:
+    for i in range(1, len(detector_angles) - 1):
+        if (
+            detector_angles[i] < detector_angles[i - 1]
+            and detector_angles[i] < detector_angles[i + 1]
+            and detector_angles[i] < min_contraction_threshold
+        ):
             if not minima_indices or (times[i] - times[minima_indices[-1]]) > min_rep_interval_sec:
                 minima_indices.append(i)
-            elif smoothed[i] < smoothed[minima_indices[-1]]:
+            elif detector_angles[i] < detector_angles[minima_indices[-1]]:
                 minima_indices[-1] = i
 
     reps: List[Dict] = []

@@ -111,6 +111,42 @@ class TestCamera(unittest.TestCase):
         # Scaled down to fit within 1280x720: 1920x1080 -> 1280x720
         self.assertEqual(frame.shape, (720, 1280, 3))
 
+    @patch("src.camera.camera.cv2.VideoCapture")
+    def test_read_frame_returns_source_timestamp(self, mock_videocapture):
+        mock_cap_instance = MagicMock()
+        mock_cap_instance.isOpened.return_value = True
+        mock_cap_instance.read.return_value = (True, np.zeros((480, 640, 3), dtype=np.uint8))
+        mock_cap_instance.get.return_value = 1234.0
+        mock_videocapture.return_value = mock_cap_instance
+
+        cam = Camera(camera_id=0)
+        success, frame, timestamp = cam.read_frame(return_timestamp=True)
+
+        self.assertTrue(success)
+        self.assertIsNotNone(frame)
+        self.assertAlmostEqual(timestamp, 1.234)
+
+    @patch("src.camera.camera.cv2.VideoCapture")
+    def test_capture_thread_exposes_latest_packet_timestamp(self, mock_videocapture):
+        mock_cap_instance = MagicMock()
+        mock_cap_instance.isOpened.return_value = True
+        mock_cap_instance.read.side_effect = [
+            (True, np.zeros((480, 640, 3), dtype=np.uint8)),
+            (False, None),
+        ]
+        mock_cap_instance.get.return_value = 2000.0
+        mock_videocapture.return_value = mock_cap_instance
+
+        cam = Camera(camera_id=0)
+        cam.start_capture_thread()
+        try:
+            packet = cam.get_latest_frame()
+            self.assertIsNotNone(packet)
+            self.assertAlmostEqual(packet.timestamp_sec, 2.0)
+            self.assertEqual(packet.frame.shape, (480, 640, 3))
+        finally:
+            cam.stop_capture_thread()
+
 
 if __name__ == "__main__":
     unittest.main()

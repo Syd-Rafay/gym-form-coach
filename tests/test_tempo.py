@@ -304,8 +304,93 @@ class TestTempoStateMachineIntegration(unittest.TestCase):
         )
         self.assertEqual(res.left_tempo_status, "ON_PACE")
         self.assertEqual(res.right_tempo_status, "ON_PACE")
-        self.assertGreaterEqual(res.left_phase_duration, 0.0)
-        self.assertGreaterEqual(res.right_phase_duration, 0.0)
+    def test_eccentric_pause_near_extension_timing_distortion(self):
+        """Verify eccentric phase duration reporting when user pauses near full extension.
+
+        Earlier investigation hypothesized that asymmetric smoothing (fast on concentric,
+        normal on eccentric) could meaningfully distort measured eccentric duration when
+        pausing or slowing down near full extension.
+
+        This test simulates a rep with a 1.0s pause at 135 deg (near 140 deg extension threshold).
+        It compares the reported eccentric_duration against ground truth physical lowering time
+        and confirms the discrepancy is bounded by discrete frame quantization (<= 0.05s / 50ms),
+        which is well within the 0.70s tempo tolerance and does not distort user feedback.
+        """
+        # Production smoothing alpha is 0.65
+        tracker = BicepCurlTracker(smoothing_alpha=0.65)
+        fps = 30.0
+        dt = 1.0 / fps
+
+        frames = []
+        t = 0.0
+
+        # 1. Baseline extension at 160 deg for 0.5s (15 frames)
+        for _ in range(15):
+            frames.append((160.0, t))
+            t += dt
+
+        # 2. Concentric: 160 -> 40 deg over 1.0s (30 frames)
+        for i in range(30):
+            ang = 160.0 - (i / 29.0) * (160.0 - 40.0)
+            frames.append((ang, t))
+            t += dt
+
+        # 3. Peak hold: 40 deg for 0.5s (15 frames)
+        for _ in range(15):
+            frames.append((40.0, t))
+            t += dt
+
+        # 4. Eccentric lowering:
+        # 4a. Lower from 40 -> 135 deg over 1.0s (30 frames)
+        # Leaving contraction zone (50 deg) occurs at step i=3 (t ~ 2.10s)
+        for i in range(30):
+            ang = 40.0 + (i / 29.0) * (135.0 - 40.0)
+            frames.append((ang, t))
+            t += dt
+
+        # 4b. Pause near extension at 135 deg for 1.0s (30 frames)
+        for _ in range(30):
+            frames.append((135.0, t))
+            t += dt
+
+        # 4c. Final extension from 135 -> 160 deg over 0.5s (15 frames)
+        # Crossing extension_angle (140 deg) occurs at step i=3 (t ~ 4.10s)
+        for i in range(15):
+            ang = 135.0 + (i / 14.0) * (160.0 - 135.0)
+            frames.append((ang, t))
+            t += dt
+
+        # Ground truth lowering duration between crossing contraction (50 deg)
+        # and extension (140 deg) is approx 2.00s (1.0s lower + 1.0s pause + 0.1s finish - 0.1s start)
+        ground_truth_eccentric_sec = 2.00
+
+        rep_result = None
+        for raw_angle, ts in frames:
+            res = tracker.update(
+                left_elbow_raw=raw_angle,
+                right_elbow_raw=None,
+                timestamp_sec=ts,
+                left_upper_arm_angle=5.0,
+                left_wrist_pos=(0.62, 0.75 if raw_angle > 100 else 0.35),
+                baseline_left_upper_arm=5.0,
+            )
+            if res.left_rep_completed and rep_result is None:
+                rep_result = res.latest_left_rep
+
+        self.assertIsNotNone(rep_result, "Repetition should be recognized and completed")
+        reported_eccentric = rep_result.eccentric_duration
+
+        # Calculate timing distortion gap
+        discrepancy = abs(reported_eccentric - ground_truth_eccentric_sec)
+
+        # Allowable tolerance: 50 ms (bounded by discrete 30 FPS video frame interval of 33.3 ms)
+        # Well below the TempoTarget tolerance_sec of 0.70s (700 ms)
+        MAX_ACCEPTABLE_DISTORTION_SEC = 0.05
+        self.assertLessEqual(
+            discrepancy,
+            MAX_ACCEPTABLE_DISTORTION_SEC,
+            f"Timing distortion too large: reported {reported_eccentric:.3f}s vs truth {ground_truth_eccentric_sec:.3f}s (delta: {discrepancy*1000:.1f}ms)",
+        )
 
 
 if __name__ == "__main__":

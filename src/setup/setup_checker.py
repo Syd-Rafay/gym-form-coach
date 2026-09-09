@@ -7,11 +7,15 @@ with per-body-part regional alignment (RED/YELLOW/GREEN), strict constraint read
 and temporal hysteresis for natural webcam interaction.
 """
 
+from collections import deque
 from dataclasses import dataclass, field
 from enum import Enum
 import math
-from typing import Dict, List, Optional, Tuple
+from typing import Deque, Dict, List, Optional, Tuple
 
+import numpy as np
+
+from ..exercise.config import StartingStanceCriteria
 from ..geometry.metrics import SquatObservationMetrics
 from ..pose.landmarks import POSE_LANDMARK_NAMES, PoseResult
 from .alignment_scorer import (
@@ -48,7 +52,7 @@ class SetupCondition(str, Enum):
 
 
 @dataclass
-class SetupTargetLayout:
+class SetupTargetLayout(StartingStanceCriteria):
     """Configurable normalized spatial targets and temporal parameters for starting posture."""
 
     # Expected normalized elbow center positions in raw camera frame (0.0 to 1.0)
@@ -127,6 +131,31 @@ class SetupFeedback:
     highlight_region: str = "body"
 
 
+@dataclass
+class NoiseProfile:
+    """Rolling signal-noise estimate for setup and calibration tuning."""
+
+    mean_abs_deviation_deg: float = 0.0
+    std_deg: float = 0.0
+    peak_noise_deg: float = 0.0
+    estimated_noise_deg: float = 0.0
+    sample_count: int = 0
+    motion_floor_deg: float = 0.0
+
+
+@dataclass
+class AutoCalibrationResult:
+    """Recommended threshold adjustments derived from observed motion noise."""
+
+    noise_profile: NoiseProfile
+    recommended_ready_frames: int
+    recommended_min_starting_elbow_angle_deg: float
+    recommended_elbow_x_tolerance: float
+    recommended_elbow_y_tolerance: float
+    confidence: float = 0.0
+    notes: List[str] = field(default_factory=list)
+
+
 class SetupChecker:
     """Evaluates user positioning against starting posture targets with regional alignment and temporal debouncing."""
 
@@ -156,6 +185,9 @@ class SetupChecker:
         self._consecutive_yellow_frames: int = 0
         self._is_confirmed_ready: bool = False
         self._missing_pose_count: int = 0
+        self._noise_history: Deque[Tuple[float, float, float, float]] = deque(maxlen=60)
+        self._last_noise_sample: Optional[Tuple[float, float, float]] = None
+        self._last_noise_profile: NoiseProfile = NoiseProfile()
 
     @property
     def consecutive_ready_frames(self) -> int:
@@ -185,6 +217,120 @@ class SetupChecker:
         self._consecutive_yellow_frames = 0
         self._is_confirmed_ready = False
         self._missing_pose_count = 0
+        self._noise_history.clear()
+        self._last_noise_sample = None
+        self._last_noise_profile = NoiseProfile()
+
+    def profile_noise(
+        self,
+        pose: Optional[PoseResult],
+        metrics: Optional[SquatObservationMetrics],
+    ) -> NoiseProfile:
+        """Estimate rolling frame-to-frame jitter from the observed elbow and torso signal."""
+        if pose is None or metrics is None:
+            return self._last_noise_profile
+
+        current_sample: List[float] = []
+        for value in (metrics.left_elbow, metrics.right_elbow, metrics.torso):
+            if value is None:
+                continue
+            numeric = float(value)
+            if math.isnan(numeric) or math.isinf(numeric):
+                continue
+            current_sample.append(numeric)
+
+        if not current_sample:
+            return self._last_noise_profile
+
+        values = np.asarray(current_sample, dtype=float)
+        mean_value = float(np.mean(values))
+        if self._last_noise_sample is None:
+            self._last_noise_sample = tuple(current_sample)
+            zero_delta = np.zeros_like(values)
+            profile = NoiseProfile(
+                mean_abs_deviation_deg=0.0,
+                std_deg=0.0,
+                peak_noise_deg=0.0,
+                estimated_noise_deg=0.0,
+                sample_count=1,
+                motion_floor_deg=0.0,
+            )
+            self._last_noise_profile = profile
+            return profile
+
+        prev = np.asarray(self._last_noise_sample, dtype=float)
+        self._last_noise_sample = tuple(current_sample)
+
+        delta = np.abs(values - prev)
+        noise_deg = float(np.mean(delta))
+        peak_noise = float(np.max(delta))
+        motion_floor = max(1.0, noise_deg * 1.75, peak_noise * 0.5)
+
+        self._noise_history.append((mean_value, float(np.mean(delta)), noise_deg, peak_noise))
+        if len(self._noise_history) > 1:
+            recent = np.asarray([item[2] for item in self._noise_history], dtype=float)
+            mean_abs_dev = float(np.mean(np.asarray([item[1] for item in self._noise_history], dtype=float)))
+            peak_noise = float(np.max(np.asarray([item[3] for item in self._noise_history], dtype=float)))
+            noise_deg = float(np.std(recent)) + mean_abs_dev
+            motion_floor = max(1.0, noise_deg * 1.5, peak_noise * 0.35)
+
+        profile = NoiseProfile(
+            mean_abs_deviation_deg=float(np.mean(delta)),
+            std_deg=float(noise_deg),
+            peak_noise_deg=float(peak_noise),
+            estimated_noise_deg=float(motion_floor),
+            sample_count=len(self._noise_history),
+            motion_floor_deg=float(motion_floor),
+        )
+        self._last_noise_profile = profile
+        return profile
+
+    def auto_calibrate(
+        self,
+        pose: Optional[PoseResult],
+        metrics: Optional[SquatObservationMetrics],
+    ) -> AutoCalibrationResult:
+        """Produce dataset-driven calibration adjustments for noisy environments."""
+        profile = self.profile_noise(pose, metrics)
+        base = self.layout
+
+        ready_frames = base.required_ready_frames
+        elbow_x_tol = base.elbow_x_tolerance
+        elbow_y_tol = base.elbow_y_tolerance
+        min_start = base.min_starting_elbow_angle_deg
+        notes = [
+            "Calibration remained at nominal setup thresholds; noise sample was not yet strong enough to justify a drift adjustment.",
+        ]
+
+        if profile.sample_count >= 5 and profile.estimated_noise_deg > 2.0:
+            ready_frames = int(max(3, min(20, round(base.required_ready_frames + profile.estimated_noise_deg / 2.0))))
+            elbow_x_tol = float(max(0.08, min(0.20, base.elbow_x_tolerance * (1.0 + profile.estimated_noise_deg / 30.0))))
+            elbow_y_tol = float(max(0.10, min(0.24, base.elbow_y_tolerance * (1.0 + profile.estimated_noise_deg / 35.0))))
+            min_start = float(max(100.0, min(base.min_starting_elbow_angle_deg, base.min_starting_elbow_angle_deg - profile.estimated_noise_deg * 0.75)))
+
+            self.layout.required_ready_frames = ready_frames
+            self.layout.elbow_x_tolerance = elbow_x_tol
+            self.layout.elbow_y_tolerance = elbow_y_tol
+            self.layout.min_starting_elbow_angle_deg = min_start
+
+            notes = [
+                f"Noise floor estimated at {profile.estimated_noise_deg:.1f}°; widened setup tolerances to keep the guide stable.",
+                f"Readiness hold increased to {ready_frames} frames to debounce jitter.",
+            ]
+
+        if profile.estimated_noise_deg < 2.0:
+            notes.append("Environment appears quiet; calibration stayed near nominal thresholds.")
+        confidence = min(1.0, max(0.3, 0.5 + profile.estimated_noise_deg / 20.0))
+
+        return AutoCalibrationResult(
+            noise_profile=profile,
+            recommended_ready_frames=ready_frames,
+            recommended_min_starting_elbow_angle_deg=min_start,
+            recommended_elbow_x_tolerance=elbow_x_tol,
+            recommended_elbow_y_tolerance=elbow_y_tol,
+            confidence=float(confidence),
+            notes=notes,
+        )
 
     def check(
         self,
@@ -254,7 +400,12 @@ class SetupChecker:
         # 4. Compute Per-Body-Part Regional Alignment Scores
         scores = self.scorer.score(pose, metrics, ref_pose)
 
-        # 5. Strict Regional Constraint Gate with Temporal Hysteresis
+        # 5. Update the live motion-noise estimate without perturbing nominal
+        # readiness timing until the noise history is strong enough to justify a
+        # calibration adjustment for the current environment.
+        self.profile_noise(pose, metrics)
+
+        # 6. Strict Regional Constraint Gate with Temporal Hysteresis
         if scores.all_required_green:
             # All required regions are GREEN
             self._consecutive_yellow_frames = 0

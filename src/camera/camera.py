@@ -3,9 +3,23 @@
 This module is strictly decoupled from pose estimation or any workout domain logic.
 """
 
+import threading
+import time
+import queue
+from dataclasses import dataclass
 from typing import Optional, Tuple
+
 import cv2
 import numpy as np
+
+
+@dataclass
+class FramePacket:
+    """A captured frame together with the source timestamp assigned at acquisition time."""
+
+    frame: np.ndarray
+    timestamp_sec: float
+    frame_index: int = 0
 
 
 class Camera:
@@ -39,6 +53,17 @@ class Camera:
         self._cap: Optional[cv2.VideoCapture] = None
         self._fps: float = 30.0
         self._rotation_code: Optional[int] = None
+        self._capture_thread: Optional[threading.Thread] = None
+        self._capture_stop_event = threading.Event()
+        self._capture_queue: "queue.Queue[FramePacket]" = queue.Queue(maxsize=2)
+        self._latest_packet: Optional[FramePacket] = None
+        self._packet_lock = threading.Lock()
+        self._frame_index = 0
+        self._source_epoch_sec = time.monotonic()
+        self._capture_started_monotonic: Optional[float] = None
+        self._capture_frames_seen: int = 0
+        self._dropped_frames_count: int = 0
+        self._capture_fps: float = 0.0
 
     @property
     def is_video(self) -> bool:
@@ -49,6 +74,16 @@ class Camera:
     def fps(self) -> float:
         """Return the frame rate of the video source (default 30.0)."""
         return self._fps
+
+    @property
+    def dropped_frames_count(self) -> int:
+        """Return the number of frames dropped from the bounded capture buffer."""
+        return self._dropped_frames_count
+
+    @property
+    def capture_fps(self) -> float:
+        """Return the observed capture rate for the current session."""
+        return self._capture_fps
 
     def open(self) -> bool:
         """Open the video capture device or video file.
@@ -109,22 +144,8 @@ class Camera:
         """Check if camera device or video file is currently open and ready."""
         return self._cap is not None and self._cap.isOpened()
 
-    def read_frame(self) -> Tuple[bool, Optional[np.ndarray]]:
-        """Read the next frame from the camera or video file.
-
-        Returns:
-            Tuple[bool, Optional[np.ndarray]]: (True, frame) if successful,
-            (False, None) if frame read failed or end of file reached.
-        """
-        if not self.is_opened():
-            if not self.open():
-                return False, None
-
-        assert self._cap is not None
-        success, frame = self._cap.read()
-        if not success or frame is None:
-            return False, None
-
+    def _normalize_frame(self, frame: np.ndarray) -> np.ndarray:
+        """Apply rotation and downscaling for target capture settings."""
         if self._rotation_code is not None:
             frame = cv2.rotate(frame, self._rotation_code)
 
@@ -137,7 +158,145 @@ class Camera:
                 new_h = max(1, int(h * scale))
                 frame = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
 
+        return frame
+
+    def _read_timestamp_sec(self, frame_index: int) -> float:
+        """Best-effort hardware or source timestamp in seconds for the current frame."""
+        if self._cap is None:
+            return max(0.0, time.monotonic() - self._source_epoch_sec)
+
+        try:
+            pos_msec = float(self._cap.get(cv2.CAP_PROP_POS_MSEC))
+        except (AttributeError, TypeError, ValueError):
+            pos_msec = -1.0
+
+        if pos_msec > 0.0 and not np.isnan(pos_msec):
+            return pos_msec / 1000.0
+
+        if self.is_video and self.fps > 0:
+            return max(0.0, (frame_index - 1) / self.fps)
+        return max(0.0, time.monotonic() - self._source_epoch_sec)
+
+    def _record_capture_sample(self, capture_time_sec: float) -> None:
+        """Update telemetry for observed capture cadence."""
+        self._capture_frames_seen += 1
+        if self._capture_started_monotonic is None:
+            self._capture_started_monotonic = capture_time_sec
+            self._capture_fps = 0.0
+            return
+
+        elapsed = max(1e-6, capture_time_sec - self._capture_started_monotonic)
+        self._capture_fps = self._capture_frames_seen / elapsed
+
+    def _enqueue_packet(self, packet: FramePacket) -> None:
+        """Persist the latest packet while bounding backlog growth."""
+        try:
+            self._capture_queue.put_nowait(packet)
+        except queue.Full:
+            try:
+                self._capture_queue.get_nowait()
+            except queue.Empty:
+                pass
+            self._dropped_frames_count += 1
+            self._capture_queue.put_nowait(packet)
+
+        with self._packet_lock:
+            self._latest_packet = packet
+
+    def read_frame(self, return_timestamp: bool = False) -> Tuple[bool, Optional[np.ndarray]]:
+        """Read the next frame from the camera or video file.
+
+        Args:
+            return_timestamp: If True, also return the source timestamp in seconds.
+
+        Returns:
+            Tuple[bool, Optional[np.ndarray]] or Tuple[bool, Optional[np.ndarray], float]:
+            (True, frame) if successful, (False, None) if frame read failed or end of file reached.
+        """
+        if not self.is_opened():
+            if not self.open():
+                if return_timestamp:
+                    return False, None, 0.0
+                return False, None
+
+        assert self._cap is not None
+        success, frame = self._cap.read()
+        if not success or frame is None:
+            if return_timestamp:
+                return False, None, 0.0
+            return False, None
+
+        frame = self._normalize_frame(frame)
+        self._frame_index += 1
+        timestamp_sec = self._read_timestamp_sec(self._frame_index)
+
+        if return_timestamp:
+            return True, frame, timestamp_sec
         return True, frame
+
+    def start_capture_thread(self) -> None:
+        """Start a background thread that keeps the latest frame packet current."""
+        if self._capture_thread is not None and self._capture_thread.is_alive():
+            return
+
+        if not self.is_opened() and not self.open():
+            raise RuntimeError("Unable to open camera source for background capture thread.")
+
+        self._capture_stop_event.clear()
+        self._source_epoch_sec = time.monotonic()
+        self._frame_index = 0
+        self._capture_started_monotonic = None
+        self._capture_frames_seen = 0
+        self._dropped_frames_count = 0
+        self._capture_fps = 0.0
+        with self._packet_lock:
+            self._latest_packet = None
+        while True:
+            try:
+                self._capture_queue.get_nowait()
+            except queue.Empty:
+                break
+        self._capture_thread = threading.Thread(target=self._capture_loop, daemon=True)
+        self._capture_thread.start()
+
+    def _capture_loop(self) -> None:
+        """Continuously read frames, preserving the newest packet for inference workers."""
+        if self._cap is None:
+            return
+
+        while not self._capture_stop_event.is_set():
+            success, frame = self._cap.read()
+            if not success or frame is None:
+                self._capture_stop_event.set()
+                return
+
+            frame = self._normalize_frame(frame)
+            self._frame_index += 1
+            timestamp_sec = self._read_timestamp_sec(self._frame_index)
+            packet = FramePacket(frame=frame, timestamp_sec=timestamp_sec, frame_index=self._frame_index)
+            self._record_capture_sample(time.monotonic())
+            self._enqueue_packet(packet)
+
+    def get_latest_frame(self) -> Optional[FramePacket]:
+        """Return the newest packet captured by the background thread, if any."""
+        latest_packet: Optional[FramePacket] = None
+        while True:
+            try:
+                latest_packet = self._capture_queue.get_nowait()
+            except queue.Empty:
+                break
+
+        if latest_packet is not None:
+            with self._packet_lock:
+                self._latest_packet = latest_packet
+
+        with self._packet_lock:
+            packet = self._latest_packet
+        return packet
+
+    def stop_capture_thread(self) -> None:
+        """Stop the background capture thread and release the camera resource."""
+        self.release()
 
     def grab_frame(self) -> bool:
         """Advance the video stream by 1 frame without decoding or resizing pixels."""
@@ -148,6 +307,18 @@ class Camera:
 
     def release(self) -> None:
         """Release the video capture hardware or file and free resources."""
+        self._capture_stop_event.set()
+        if self._capture_thread is not None:
+            self._capture_thread.join(timeout=1.0)
+            self._capture_thread = None
+        while True:
+            try:
+                self._capture_queue.get_nowait()
+            except queue.Empty:
+                break
+        with self._packet_lock:
+            self._latest_packet = None
+
         if self._cap is not None:
             self._cap.release()
             self._cap = None

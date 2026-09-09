@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
+from .config import ExerciseConfig
 from .curl_state_machine import CurlState, CurlStateMachine, CurlThresholds
 from .rep_result import RepResult
 from .smoothing import AngleSmoothingFilter
@@ -21,6 +22,8 @@ class CurlTrackingResult:
     right_raw_angle: Optional[float] = None
     left_smoothed_angle: Optional[float] = None
     right_smoothed_angle: Optional[float] = None
+    left_detector_angle: Optional[float] = None
+    right_detector_angle: Optional[float] = None
     left_rep_completed: bool = False
     right_rep_completed: bool = False
     latest_left_rep: Optional[RepResult] = None
@@ -60,6 +63,7 @@ class BicepCurlTracker:
         smoothing_alpha: float = 0.65,
         tempo_target: Optional[TempoTarget] = None,
         median_window: Optional[int] = None,
+        config: Optional[ExerciseConfig] = None,
     ) -> None:
         """Initialize the dual-arm bicep curl tracker.
 
@@ -68,10 +72,25 @@ class BicepCurlTracker:
             smoothing_alpha: Exponential smoothing factor (default: 0.65).
             tempo_target: Optional target cadence for repetition movement phases.
             median_window: Optional median filter window size (default: 3 when smoothing, 1 when alpha=1.0).
+            config: Optional comprehensive ExerciseConfig instance.
         """
-        self.thresholds = thresholds or CurlThresholds()
-        if tempo_target is not None:
-            self.thresholds.tempo_target = tempo_target
+        if config is not None:
+            self.config = config
+            if thresholds is not None:
+                self.config.thresholds = thresholds
+            if tempo_target is not None:
+                self.config.tempo_target = tempo_target
+                self.config.thresholds.tempo_target = tempo_target
+        else:
+            init_thresholds = thresholds or CurlThresholds()
+            if tempo_target is not None:
+                init_thresholds.tempo_target = tempo_target
+            self.config = ExerciseConfig(
+                thresholds=init_thresholds,
+                tempo_target=tempo_target,
+            )
+
+        self.config.add_thresholds_listener(self._on_config_thresholds_changed)
         self.smoothing_alpha = smoothing_alpha
 
         if median_window is None:
@@ -95,6 +114,25 @@ class BicepCurlTracker:
             median_window=med_win,
         )
         self._right_machine = CurlStateMachine(thresholds=self.thresholds, side="right")
+
+    @property
+    def thresholds(self) -> CurlThresholds:
+        """Configurable angle thresholds for state transitions."""
+        return self.config.thresholds
+
+    @thresholds.setter
+    def thresholds(self, val: CurlThresholds) -> None:
+        self.config.thresholds = val
+        if hasattr(self, "_left_machine"):
+            self._left_machine.thresholds = val
+        if hasattr(self, "_right_machine"):
+            self._right_machine.thresholds = val
+
+    def _on_config_thresholds_changed(self, new_thresholds: CurlThresholds) -> None:
+        if hasattr(self, "_left_machine"):
+            self._left_machine.thresholds = new_thresholds
+        if hasattr(self, "_right_machine"):
+            self._right_machine.thresholds = new_thresholds
 
     @property
     def left_reps(self) -> int:
@@ -130,6 +168,10 @@ class BicepCurlTracker:
         """Discard uncompleted repetition cycles across both arms without resetting completed counts."""
         self._left_machine.discard_in_progress_rep()
         self._right_machine.discard_in_progress_rep()
+
+    def apply_thresholds(self, thresholds: CurlThresholds) -> None:
+        """Update tracker and state machine thresholds with newly calibrated values."""
+        self.thresholds = thresholds
 
     def update(
         self,
@@ -186,12 +228,13 @@ class BicepCurlTracker:
             CurlTrackingResult: Current tracking state, smoothed angles, telemetry, and rep counts.
         """
         # 1. Temporal Smoothing
-        left_smoothed = self._left_filter.filter(left_elbow_raw)
-        right_smoothed = self._right_filter.filter(right_elbow_raw)
+        left_smoothed, left_detector = self._left_filter.filter_pair(left_elbow_raw)
+        right_smoothed, right_detector = self._right_filter.filter_pair(right_elbow_raw)
 
-        # 2. State Machine Evaluation (using smoothed signals and movement validation)
+        # 2. Detector path preserves true contraction minima for rep counting,
+        #    while the UI/display path remains visually stable.
         left_state, left_reps, left_rep_done = self._left_machine.update(
-            left_smoothed,
+            left_detector,
             timestamp_sec=timestamp_sec,
             upper_arm_angle=left_upper_arm_angle,
             wrist_pos=left_wrist_pos,
@@ -206,7 +249,7 @@ class BicepCurlTracker:
             baseline_torso_angle=baseline_torso_angle,
         )
         right_state, right_reps, right_rep_done = self._right_machine.update(
-            right_smoothed,
+            right_detector,
             timestamp_sec=timestamp_sec,
             upper_arm_angle=right_upper_arm_angle,
             wrist_pos=right_wrist_pos,
@@ -230,6 +273,8 @@ class BicepCurlTracker:
             right_raw_angle=right_elbow_raw,
             left_smoothed_angle=left_smoothed,
             right_smoothed_angle=right_smoothed,
+            left_detector_angle=left_detector,
+            right_detector_angle=right_detector,
             left_rep_completed=left_rep_done,
             right_rep_completed=right_rep_done,
             latest_left_rep=self._left_machine.last_rep_result if left_rep_done else None,

@@ -8,6 +8,7 @@ from src.exercise.curl_tracker import BicepCurlTracker
 from src.geometry.metrics import SquatObservationMetrics
 from src.session.models import SessionState, WorkoutSession
 from src.session.session_manager import SessionManager
+from src.pose.landmarks import PoseResult
 from src.setup.setup_checker import SetupChecker, SetupTargetLayout
 from tests.test_setup_checker import create_mock_pose
 
@@ -220,6 +221,177 @@ class TestSessionManager(unittest.TestCase):
         for t in [2.0, 2.3, 2.6]:
             manager.update(front_pose, None, timestamp_sec=t)
         self.assertEqual(manager.state, SessionState.SETUP)
+
+
+class TestSquatSessionLifecycle(unittest.TestCase):
+    """Integration tests for SquatTracker wired into SessionManager."""
+
+    def setUp(self):
+        from src.exercise.config import PhaseBoundaryAngles, build_squat_config
+        from src.exercise.squat_state_machine import SquatDepthValidityRule, SquatThresholds
+        from src.exercise.squat_tracker import SquatTracker
+
+        self.thresholds = SquatThresholds(
+            phase_boundary_angles=PhaseBoundaryAngles(
+                rest=160.0,
+                entering_movement=140.0,
+                peak=85.0,
+                leaving_peak=100.0,
+            ),
+            min_rep_frames=2,
+            min_contraction_frames=1,
+            min_rep_duration_sec=0.0,
+            validity_rule=SquatDepthValidityRule(),
+        )
+        self.config = build_squat_config(target_reps=3)
+        self.config.thresholds = self.thresholds
+        self.setup_checker = SetupChecker(
+            layout=SetupTargetLayout(required_ready_frames=1),
+            min_visibility=0.5,
+        )
+        self.tracker = SquatTracker(
+            config=self.config,
+            thresholds=self.thresholds,
+            smoothing_alpha=1.0,  # Deterministic test mode
+        )
+        self.mgr = SessionManager(
+            config=self.config,
+            setup_checker=self.setup_checker,
+            tracker=self.tracker,
+            require_side_calibration=False,
+        )
+
+    def _make_squat_pose(self, hip_y: float = 0.40, knee_y: float = 0.65, ankle_y: float = 0.90) -> PoseResult:
+        from src.pose.landmarks import Landmark
+        landmarks = [
+            Landmark(id=11, name="LEFT_SHOULDER", x=0.40, y=0.20, z=0.0, visibility=0.9),
+            Landmark(id=12, name="RIGHT_SHOULDER", x=0.60, y=0.20, z=0.0, visibility=0.9),
+            Landmark(id=13, name="LEFT_ELBOW", x=0.38, y=0.35, z=0.0, visibility=0.9),
+            Landmark(id=14, name="RIGHT_ELBOW", x=0.62, y=0.35, z=0.0, visibility=0.9),
+            Landmark(id=15, name="LEFT_WRIST", x=0.38, y=0.50, z=0.0, visibility=0.9),
+            Landmark(id=16, name="RIGHT_WRIST", x=0.62, y=0.50, z=0.0, visibility=0.9),
+            Landmark(id=23, name="LEFT_HIP", x=0.45, y=hip_y, z=0.0, visibility=0.9),
+            Landmark(id=24, name="RIGHT_HIP", x=0.55, y=hip_y, z=0.0, visibility=0.9),
+            Landmark(id=25, name="LEFT_KNEE", x=0.45, y=knee_y, z=0.0, visibility=0.9),
+            Landmark(id=26, name="RIGHT_KNEE", x=0.55, y=knee_y, z=0.0, visibility=0.9),
+            Landmark(id=27, name="LEFT_ANKLE", x=0.45, y=ankle_y, z=0.0, visibility=0.9),
+            Landmark(id=28, name="RIGHT_ANKLE", x=0.55, y=ankle_y, z=0.0, visibility=0.9),
+        ]
+        return PoseResult(has_pose=True, landmarks=landmarks)
+
+    def test_session_manager_initializes_squat_tracker(self):
+        from src.exercise.squat_tracker import SquatTracker
+        mgr = SessionManager(
+            config=self.config,
+            setup_checker=self.setup_checker,
+            tracker=None,
+            require_side_calibration=False,
+        )
+        self.assertIsInstance(mgr.tracker, SquatTracker)
+        self.assertIs(mgr.tracker.config, self.config)
+        self.assertIs(mgr.tracker.thresholds, self.thresholds)
+
+    def test_session_manager_squat_ready_auto_transition(self):
+        self.mgr.session.state = SessionState.READY
+        pose = self._make_squat_pose()
+        # Entering movement threshold is 140.0; knee angle 135.0 triggers descent movement
+        descending_metrics = SquatObservationMetrics(left_knee=135.0, right_knee=135.0, torso=5.0)
+        self.mgr.update(pose, descending_metrics, timestamp_sec=1.0)
+        self.assertEqual(self.mgr.state, SessionState.ACTIVE)
+
+    def test_session_manager_squat_asymmetric_knee_does_not_prematurely_transition_ready(self):
+        from src.exercise.squat_state_machine import SquatState
+        self.mgr.session.state = SessionState.READY
+        pose = self._make_squat_pose()
+
+        # Frame 1: Standing in READY (165 deg)
+        standing_metrics = SquatObservationMetrics(left_knee=165.0, right_knee=165.0, torso=5.0)
+        self.mgr.update(pose, standing_metrics, timestamp_sec=0.5)
+        self.assertEqual(self.mgr.state, SessionState.READY)
+        self.assertEqual(self.mgr.tracker.state, SquatState.STANDING)
+
+        # Frame 2: Asymmetric knees: Left 130.0 (<140), Right 155.0 (>140), Mean = 142.5 (>140)
+        asymmetric_metrics = SquatObservationMetrics(left_knee=130.0, right_knee=155.0, torso=5.0)
+        self.mgr.update(pose, asymmetric_metrics, timestamp_sec=1.0)
+        # Should NOT prematurely transition to ACTIVE while mean angle is above threshold
+        self.assertEqual(self.mgr.state, SessionState.READY)
+        self.assertEqual(self.mgr.tracker.state, SquatState.STANDING)
+
+        # Frame 3: Both knees descend such that mean is below 140 (Left 125.0, Right 135.0, Mean 130.0)
+        descending_metrics = SquatObservationMetrics(left_knee=125.0, right_knee=135.0, torso=5.0)
+        self.mgr.update(pose, descending_metrics, timestamp_sec=1.1)
+        # Consistent transition to ACTIVE when reduced mean angle crosses entering_movement threshold
+        self.assertEqual(self.mgr.state, SessionState.ACTIVE)
+
+    def test_session_manager_tracks_bilateral_squat_reps(self):
+        from src.exercise.squat_state_machine import SquatState
+        self.mgr.start_active_set(timestamp_sec=0.0)
+        self.assertEqual(self.mgr.state, SessionState.ACTIVE)
+        self.assertEqual(self.mgr.session.completed_reps, 0)
+        self.assertEqual(self.mgr.session.left_reps, 0)
+        self.assertEqual(self.mgr.session.right_reps, 0)
+
+        # Full clean squat repetition trajectory
+        frames = [
+            (170.0, 0.0, 0.40, 0.65, 0.90, 170.0, 5.0),
+            (165.0, 0.2, 0.42, 0.66, 0.90, 165.0, 5.0),
+            (130.0, 0.4, 0.50, 0.68, 0.90, 130.0, 6.0),
+            (100.0, 0.6, 0.60, 0.69, 0.90, 100.0, 6.0),
+            (80.0, 0.8, 0.65, 0.70, 0.90, 80.0, 7.0),
+            (80.0, 1.0, 0.65, 0.70, 0.90, 80.0, 7.0),
+            (105.0, 1.2, 0.55, 0.68, 0.90, 105.0, 6.0),
+            (135.0, 1.4, 0.48, 0.66, 0.90, 135.0, 5.5),
+            (165.0, 1.6, 0.40, 0.65, 0.90, 165.0, 5.0),
+        ]
+
+        for k_angle, t, hip_y, knee_y, ankle_y, h_angle, torso in frames:
+            pose = self._make_squat_pose(hip_y, knee_y, ankle_y)
+            metrics = SquatObservationMetrics(
+                left_knee=k_angle,
+                right_knee=k_angle,
+                left_hip=h_angle,
+                right_hip=h_angle,
+                torso=torso,
+            )
+            self.mgr.update(pose, metrics, timestamp_sec=t)
+
+        self.assertEqual(self.mgr.tracker.state, SquatState.STANDING)
+        self.assertEqual(self.mgr.session.completed_reps, 1)
+        self.assertEqual(len(self.mgr.session.reps), 1)
+        self.assertEqual(self.mgr.session.left_reps, 0)
+        self.assertEqual(self.mgr.session.right_reps, 0)
+
+        rep = self.mgr.session.reps[0]
+        self.assertEqual(rep.rep_number, 1)
+        self.assertEqual(rep.arm, "bilateral")
+        self.assertEqual(rep.quality_status, "VALID")
+        self.assertTrue(rep.counted)
+
+        feedback = self.mgr.session.latest_post_rep_feedback
+        self.assertIsNotNone(feedback)
+        self.assertEqual(feedback.rep_number, 1)
+        self.assertEqual(feedback.arm, "bilateral")
+        self.assertEqual(feedback.quality, "GOOD")
+
+    def test_session_manager_squat_invalid_frame_discards_rep(self):
+        from src.exercise.squat_state_machine import SquatState
+        self.mgr.start_active_set(timestamp_sec=0.0)
+        pose_stand = self._make_squat_pose(hip_y=0.40)
+        metrics_stand = SquatObservationMetrics(left_knee=170.0, right_knee=170.0, torso=5.0)
+        self.mgr.update(pose_stand, metrics_stand, timestamp_sec=0.1)
+
+        pose_desc = self._make_squat_pose(hip_y=0.50)
+        metrics_desc = SquatObservationMetrics(left_knee=130.0, right_knee=130.0, torso=5.0)
+        self.mgr.update(pose_desc, metrics_desc, timestamp_sec=0.2)
+        self.assertEqual(self.mgr.tracker.state, SquatState.DESCENDING)
+
+        # Trigger hard invalid frames to reach invalid_frames_threshold
+        for t in range(1, self.mgr.invalid_frames_threshold + 2):
+            self.mgr.update(None, None, timestamp_sec=1.0 + t * 0.1)
+
+        self.assertEqual(self.mgr.state, SessionState.TEMPORARILY_INVALID)
+        # Verify rep in progress was discarded back to STANDING
+        self.assertEqual(self.mgr.tracker.state, SquatState.STANDING)
 
 
 if __name__ == "__main__":

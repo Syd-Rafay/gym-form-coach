@@ -3,6 +3,7 @@ from enum import Enum
 from typing import Any, List, Optional
 
 from ..exercise.config import ExerciseConfig, GripVerificationResult
+from ..exercise.curl_state_machine import CurlThresholds
 from ..exercise.rep_result import RepResult
 from ..setup.setup_checker import ExerciseBaseline, SetupFeedback
 
@@ -16,6 +17,7 @@ class SessionState(str, Enum):
     TRANSITION_TO_FRONT = "TRANSITION_TO_FRONT"  # Side confirmed; waiting for user to face front
     SETUP = "SETUP"                              # Guided front calibration / positioning overlay active
     READY = "READY"                              # Setup position verified & held; ready to start
+    CALIBRATION = "CALIBRATION"                  # Practice reps to determine personal user thresholds
     ACTIVE = "ACTIVE"                            # Live exercise set in progress, counting reps
     TEMPORARILY_INVALID = "TEMPORARILY_INVALID"  # User stepped away or posture invalid during set
     RECOVERY = "RECOVERY"                        # User returned to valid posture; debouncing resume
@@ -44,6 +46,38 @@ class SideCalibrationBaseline:
 
 
 @dataclass
+class PracticeRepCalibration:
+    """In-memory results from practice-rep calibration stage."""
+
+    calibrated: bool = False
+    valid_reps_count: int = 0
+    total_attempts: int = 0
+    mean_peak_angle: float = 0.0
+    mean_extension_angle: float = 0.0
+    mean_concentric_duration: float = 0.0
+    mean_peak_duration: float = 0.0
+    mean_eccentric_duration: float = 0.0
+    calibrated_thresholds: Optional[CurlThresholds] = None
+    valid_reps: List[RepResult] = field(default_factory=list)
+    rejected_reps: List[RepResult] = field(default_factory=list)
+    fallback_used: bool = False
+
+
+@dataclass
+class PostRepFeedback:
+    """Post-repetition feedback popup summary with 3-second display fade."""
+
+    rep_number: int = 0
+    arm: str = "left"
+    quality: str = "GOOD"                        # "GOOD" or "BAD"
+    quality_faults: List[str] = field(default_factory=list)
+    completion_timestamp_sec: float = 0.0
+    fade_duration_sec: float = 3.0
+    message: Optional[str] = None
+    is_practice: bool = False
+
+
+@dataclass
 class WorkoutSession:
     """Consolidated state and telemetry for an entire exercise session."""
 
@@ -62,10 +96,14 @@ class WorkoutSession:
     grip_verification: Optional[GripVerificationResult] = None
     baseline: Optional[ExerciseBaseline] = None
     side_baseline: Optional[SideCalibrationBaseline] = None
+    practice_calibration: Optional[PracticeRepCalibration] = None
+    latest_post_rep_feedback: Optional[PostRepFeedback] = None
 
     @property
     def completed_reps(self) -> int:
         """Effective completed reps for the session based on configured counting mode."""
+        if self.exercise.is_bilateral:
+            return len(self.reps)
         if self.counting_mode == RepCountingMode.MAX_EITHER:
             return max(self.left_reps, self.right_reps)
         elif self.counting_mode == RepCountingMode.SUM_TOTAL:

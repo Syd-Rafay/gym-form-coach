@@ -16,6 +16,14 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Deque, List, Optional, Tuple
 
+from .config import (
+    MinPhaseDurations,
+    PhaseBoundaryAngles,
+    RepValidationContext,
+    RepValidityRule,
+    WorkingPhaseDirection,
+    WristRisesValidityRule,
+)
 from .rep_result import RepResult
 from .tempo import TempoStatus, TempoTarget, evaluate_phase_cadence, evaluate_rep_tempo
 
@@ -33,21 +41,13 @@ class _WavePhase(str, Enum):
 
 
 class WaveRepDetector:
-    """Counts bicep-curl reps by detecting peaks/valleys in the elbow-angle signal.
+    """Counts bicep-curl reps using angular velocity zero-crossings and relative excursion.
 
-    Rather than demanding that the arm passes through rigid angle gates (e.g.
-    "must reach exactly 50°"), this detector watches for the *wave shape*:
-
-    1. Angle drops ``min_drop_deg`` below the local high → CURLING started.
-    2. Angle reaches below ``peak_angle_threshold`` → genuine curl confirmed.
-    3. Angle rises ``confirm_rise_deg`` above the local minimum → rep counted.
-    4. Duration of the whole cycle must be ≥ ``min_rep_duration_sec``.
-
-    A rep is *not* counted if the arm never went below ``peak_angle_threshold``
-    (protecting against partial bends / MediaPipe noise).
-
-    This detector is deliberately stateless regarding form — it only counts.
-    Form evaluation remains in the ``CurlStateMachine`` quality-check path.
+    The detector now evaluates the kinematic shape of the signal instead of
+    relying only on a rigid absolute angle gate. It still preserves the legacy
+    "peak_angle_threshold" as a sanity check for compatibility, but the primary
+    detection signal is: significant flexion excursion plus sustained negative-to-
+    positive angular velocity turnaround.
     """
 
     def __init__(
@@ -58,25 +58,24 @@ class WaveRepDetector:
         min_rep_duration_sec: float = 0.50,
         rest_angle_threshold: float = 120.0,
         noise_buffer: int = 2,
+        min_prominence_deg: float = 60.0,
+        velocity_deadband_deg_per_sec: float = 15.0,
+        velocity_ema_alpha: float = 0.5,
     ) -> None:
         """Initialise the wave-based rep detector.
 
         Args:
-            min_drop_deg: Arm must drop at least this many degrees below its
-                local high point before CURLING state is entered (default 30°).
-            peak_angle_threshold: Arm must reach below this angle at its minimum
-                to confirm a genuine curl (not just a slight bend). Default 80°.
-            confirm_rise_deg: After the minimum, arm must rise at least this many
-                degrees before the rep is confirmed (default 15°). This prevents
-                double-counting on noisy angle signals.
-            min_rep_duration_sec: Minimum elapsed time from CURLING start to rep
-                confirmation. Rejects MediaPipe landmark glitches (default 0.50s).
-            rest_angle_threshold: Angle above which the arm is considered to be
-                at rest / extended (default 120°). Used to anchor the local-high
-                baseline at the start of each rep.
-            noise_buffer: Number of consecutive frames the angle must continue
-                rising before PEAKING→RETURNING transition is confirmed, to avoid
-                counting oscillation noise at the peak (default 2).
+            min_drop_deg: Needed excursion below the local high before CURLING starts.
+            peak_angle_threshold: Legacy sanity threshold; a true minimum should usually
+                fall below this, but a relaxed relative-excursion path can still count
+                if the motion is strong and the velocity turns around cleanly.
+            confirm_rise_deg: Minimum rise after the minimum before the rep is confirmed.
+            min_rep_duration_sec: Minimum total duration for a valid repetition.
+            rest_angle_threshold: Angle above which the arm is considered at rest.
+            noise_buffer: Number of rising frames needed before the peak is trusted.
+            min_prominence_deg: Minimum flexion excursion from the start baseline to count.
+            velocity_deadband_deg_per_sec: Velocity magnitude below this is treated as a pause.
+            velocity_ema_alpha: Smoothing factor for angular velocity.
         """
         self.min_drop_deg = min_drop_deg
         self.peak_angle_threshold = peak_angle_threshold
@@ -84,6 +83,9 @@ class WaveRepDetector:
         self.min_rep_duration_sec = min_rep_duration_sec
         self.rest_angle_threshold = rest_angle_threshold
         self.noise_buffer = noise_buffer
+        self.min_prominence_deg = min_prominence_deg
+        self.velocity_deadband_deg_per_sec = velocity_deadband_deg_per_sec
+        self.velocity_ema_alpha = velocity_ema_alpha
 
         self._phase: _WavePhase = _WavePhase.RESTING
         self._local_high: float = 180.0        # Angle at top of most recent rest
@@ -92,11 +94,13 @@ class WaveRepDetector:
         self._min_angle_time: float = 0.0      # Timestamp when local_min occurred
         self._curl_start_time: float = 0.0     # Timestamp when CURLING began
         self._rep_start_angle: float = 180.0   # Angle recorded at CURLING start
-        self._peak_confirmed: bool = False     # Has arm gone below peak_angle_threshold
+        self._peak_confirmed: bool = False     # Valid peak / turnaround confirmed
         self._rise_counter: int = 0            # Consecutive rising frames after peak
-        self._rest_counter: int = 0            # Consecutive frames at rest (glitch rejection)
         self._waiting_for_rest: bool = False   # Require extension before arming next wave
         self._prev_angle: Optional[float] = None
+        self._prev_time: Optional[float] = None
+        self._velocity_ema: float = 0.0
+        self._turnaround_time: Optional[float] = None
         self._rep_count: int = 0
 
         # Stats for the most recently detected rep (passed to RepResult builder)
@@ -125,27 +129,25 @@ class WaveRepDetector:
         return self._phase
 
     def update(self, angle: Optional[float], timestamp_sec: float) -> bool:
-        """Feed one frame's smoothed elbow angle and return True if a rep was just confirmed.
-
-        Args:
-            angle: Smoothed elbow angle in degrees, or None if tracking was lost.
-            timestamp_sec: Frame wall-clock timestamp in seconds.
-
-        Returns:
-            True on the exact frame a rep is confirmed, False otherwise.
-        """
+        """Feed one frame's smoothed elbow angle and return True if a rep was just confirmed."""
         if angle is None:
-            # On tracking loss, if we were mid-curl for a long time without
-            # completing, reset.  A short gap is tolerated by keeping state.
             return False
+
+        dt = 0.0
+        velocity = 0.0
+        if self._prev_angle is not None and self._prev_time is not None and timestamp_sec > self._prev_time:
+            dt = timestamp_sec - self._prev_time
+            velocity = (angle - self._prev_angle) / dt
+            self._velocity_ema = (
+                self.velocity_ema_alpha * velocity + (1.0 - self.velocity_ema_alpha) * self._velocity_ema
+            )
+        else:
+            self._velocity_ema = 0.0
 
         rep_fired = False
 
         if self._phase == _WavePhase.RESTING:
-            # Update the local high while the arm stays near rest
             if angle >= self.rest_angle_threshold:
-                # A completed/discarded wave must establish a fresh extended
-                # baseline; retaining its old high could re-arm immediately.
                 if self._waiting_for_rest or self._local_high == 180.0:
                     self._local_high = angle
                     self._local_high_time = timestamp_sec
@@ -154,59 +156,55 @@ class WaveRepDetector:
                     self._local_high = angle
                     self._local_high_time = timestamp_sec
                 elif (self._local_high - angle) <= 3.0:
-                    # Still resting near extension peak - keep updating start time anchor
                     self._local_high_time = timestamp_sec
 
-            # Transition to CURLING when arm drops far enough below local high
-            if not self._waiting_for_rest and self._local_high - angle >= self.min_drop_deg:
+            excursion = self._local_high - angle
+            if (
+                not self._waiting_for_rest
+                and excursion >= self.min_drop_deg
+                and self._velocity_ema <= -self.velocity_deadband_deg_per_sec
+            ):
                 self._phase = _WavePhase.CURLING
                 self._local_min = angle
                 self._min_angle_time = timestamp_sec
                 self._curl_start_time = self._local_high_time if self._local_high_time > 0.0 else timestamp_sec
                 self._rep_start_angle = self._local_high
-                self._peak_confirmed = angle <= self.peak_angle_threshold
-                self._hold_start_time = timestamp_sec if angle <= self.peak_angle_threshold else 0.0
+                self._peak_confirmed = False
+                self._turnaround_time = None
+                self._hold_start_time = timestamp_sec
                 self._hold_end_time = 0.0
                 self._rise_counter = 0
-                self._rest_counter = 0
 
         elif self._phase == _WavePhase.CURLING:
-            # Track the deepest point of the curl
             if angle <= self._local_min:
                 self._local_min = angle
                 self._min_angle_time = timestamp_sec
-                if angle <= self.peak_angle_threshold:
-                    if not self._peak_confirmed:
-                        # First frame we enter the peak zone → record hold start
-                        self._hold_start_time = timestamp_sec
-                    self._peak_confirmed = True
+                self._peak_confirmed = (
+                    angle <= self.peak_angle_threshold
+                    or (self._local_high - self._local_min) >= self.min_prominence_deg
+                )
+                if self._peak_confirmed and self._hold_start_time == 0.0:
+                    self._hold_start_time = timestamp_sec
                 self._rise_counter = 0
             else:
-                # Angle increasing — transitioning toward eccentric return
                 self._rise_counter += 1
-                if self._peak_confirmed and self._rise_counter >= self.noise_buffer and (angle >= self._local_min + 6.0):
-                    # Arm has started rising consistently from the bottom
-                    self._hold_end_time = timestamp_sec
-                    self._phase = _WavePhase.RETURNING
-                    self._rise_counter = 0
 
-            # Safety: if arm returns to rest without going deep enough → reset
+            if self._velocity_ema >= 0.0 and self._peak_confirmed and not self._turnaround_time:
+                # Zero-crossing from negative to positive indicates the turnaround point.
+                self._turnaround_time = timestamp_sec
+                self._hold_end_time = timestamp_sec
+                self._phase = _WavePhase.RETURNING
+
             if angle >= self.rest_angle_threshold and not self._peak_confirmed:
                 self._phase = _WavePhase.RESTING
                 self._local_high = angle
                 self._local_high_time = timestamp_sec
 
         elif self._phase == _WavePhase.RETURNING:
-            # Arm is rising back toward rest. Confirm rep once the arm has
-            # returned to near-full extension (rest_angle_threshold).
             if angle >= self.rest_angle_threshold:
                 elapsed = timestamp_sec - self._curl_start_time
-                if self._peak_confirmed and elapsed >= self.min_rep_duration_sec:
-                    # ✅ Rep confirmed — compute phase durations from recorded timestamps.
-                    #
-                    # Concentric  : curl start (from extension) → peak contraction (min angle)
-                    # Peak hold   : peak contraction hold zone duration
-                    # Eccentric   : release from peak hold → return to extension
+                completed_peak = self._peak_confirmed and self._turnaround_time is not None
+                if completed_peak and elapsed >= self.min_rep_duration_sec:
                     t_peak = self._min_angle_time
                     concentric_dur = max(0.2, t_peak - self._curl_start_time)
                     t_hold_start = self._hold_start_time if self._hold_start_time > 0.0 else t_peak
@@ -224,21 +222,23 @@ class WaveRepDetector:
                     self.last_rep_eccentric_duration = eccentric_dur
                     rep_fired = True
 
-                # Reset for next rep
                 self._phase = _WavePhase.RESTING
                 self._local_high = angle
                 self._local_high_time = timestamp_sec
                 self._rise_counter = 0
                 self._waiting_for_rest = False
+                self._turnaround_time = None
             else:
-                # If arm continues falling even further (over-shoot noise), update min
                 if angle < self._local_min:
                     self._local_min = angle
                     self._min_angle_time = timestamp_sec
-                    if angle <= self.peak_angle_threshold:
-                        self._peak_confirmed = True
+                    self._peak_confirmed = (
+                        angle <= self.peak_angle_threshold
+                        or (self._local_high - self._local_min) >= self.min_prominence_deg
+                    )
 
         self._prev_angle = angle
+        self._prev_time = timestamp_sec
         return rep_fired
 
     def reset(self) -> None:
@@ -257,6 +257,9 @@ class WaveRepDetector:
         self._rest_counter = 0
         self._waiting_for_rest = False
         self._prev_angle = None
+        self._prev_time = None
+        self._velocity_ema = 0.0
+        self._turnaround_time = None
         self._rep_count = 0
         self.last_rep_min_angle = 180.0
         self.last_rep_start_time = 0.0
@@ -281,6 +284,9 @@ class WaveRepDetector:
         self._rise_counter = 0
         self._rest_counter = 0
         self._waiting_for_rest = True
+        self._prev_time = None
+        self._velocity_ema = 0.0
+        self._turnaround_time = None
 
 
 
@@ -293,76 +299,167 @@ class CurlState(str, Enum):
     UNCURLING = "UNCURLING"    # Arm lowering downward toward extension
 
 
-@dataclass
 class CurlThresholds:
-    """Configurable hysteresis angle thresholds and temporal timing for bicep curl detection."""
+    """Configurable hysteresis angle thresholds and temporal timing for bicep curl detection.
 
-    # Angular thresholds (in degrees)
-    extension_angle: float = 140.0    # Angle >= this confirms full extension / resting position
-    curling_angle: float = 125.0      # Angle < this triggers transition from EXTENDED to CURLING
-    contraction_angle: float = 50.0   # Angle <= this confirms peak contraction (top of curl)
-    uncurling_angle: float = 65.0     # Angle > this triggers transition from CONTRACTED to UNCURLING
+    Acts as the single source of truth for exercise thresholds while delegating angular
+    boundaries and duration limits to the v2 PhaseBoundaryAngles and MinPhaseDurations structures.
+    """
 
-    # Temporal & debouncing parameters (in frame counts at typical 30 fps, preserved for compatibility)
-    min_rep_frames: int = 4           # Minimum duration (frames) across a full cycle to reject glitches
-    min_contraction_frames: int = 2   # Minimum consecutive frames in contraction zone to confirm peak
-    max_missing_frames: int = 30      # Missing tracking frames before state resets to EXTENDED (~1.0s)
+    def __init__(
+        self,
+        # 1. New v2 generic structures (optional)
+        phase_boundary_angles: Optional[PhaseBoundaryAngles] = None,
+        working_phase_direction: Optional[WorkingPhaseDirection] = None,
+        min_phase_durations: Optional[MinPhaseDurations] = None,
+        validity_rule: Optional[RepValidityRule] = None,
+        # 2. Angle thresholds (degrees, for backward compatibility)
+        extension_angle: Optional[float] = None,
+        curling_angle: Optional[float] = None,
+        contraction_angle: Optional[float] = None,
+        uncurling_angle: Optional[float] = None,
+        # 3. Velocity-aware hysteresis & release parameters
+        velocity_threshold_deg_per_sec: float = 15.0,
+        release_velocity_threshold_deg_per_sec: float = 25.0,
+        phase_hysteresis_deg: float = 10.0,
+        min_release_rise_deg: float = 6.0,
+        # 4. Frame counts (for backward compatibility)
+        min_rep_frames: Optional[int] = None,
+        min_contraction_frames: Optional[int] = None,
+        max_missing_frames: Optional[int] = None,
+        # 5. Durations in seconds (for backward compatibility)
+        min_rep_duration_sec: Optional[float] = None,
+        min_contraction_hold_sec: Optional[float] = None,
+        max_missing_duration_sec: Optional[float] = None,
+        tempo_target: Optional[TempoTarget] = None,
+        # 6. Quality evaluation thresholds
+        max_upper_arm_deviation_deg: float = 25.0,
+        max_torso_deviation_deg: float = 12.0,
+        max_elbow_deviation: float = 0.09,
+        max_elbow_deviation_3d: float = 0.14,
+        max_wrist_lateral_deviation: float = 0.12,
+        max_wrist_lateral_deviation_3d: float = 0.18,
+        # 7. Core rep detection / movement gate parameters
+        min_wrist_vertical_travel: float = 0.08,
+        max_cross_body_lateral_deviation: float = 0.20,
+        max_cross_body_lateral_deviation_3d: float = 0.25,
+        min_wrist_shoulder_dist: float = 0.07,
+        max_wild_swing_deviation_deg: float = 42.0,
+        enable_movement_gate: bool = True,
+        # 8. Wave-detector settings
+        use_wave_detector: bool = False,
+        wave_min_drop_deg: float = 30.0,
+        wave_peak_angle: float = 80.0,
+        wave_confirm_rise_deg: float = 15.0,
+        wave_rest_angle: float = 120.0,
+    ) -> None:
+        # Working phase direction (defaults to ANGLE_DECREASING for curl)
+        self.working_phase_direction: WorkingPhaseDirection = (
+            working_phase_direction or WorkingPhaseDirection.ANGLE_DECREASING
+        )
+        # Swappable validity rule (defaults to wrist_rises rule)
+        self.validity_rule: RepValidityRule = validity_rule or WristRisesValidityRule()
 
-    # Timestamp-driven wall-clock timing parameters (in seconds)
-    min_rep_duration_sec: Optional[float] = 0.50       # Min duration for full rep cycle; 0.50s filters landmark glitches while passing genuine fast reps
-    min_contraction_hold_sec: Optional[float] = None   # Min hold duration at peak contraction (~2 frames at 30 fps)
-    max_missing_duration_sec: Optional[float] = None    # Duration without tracking before state resets to EXTENDED
-    tempo_target: Optional[TempoTarget] = None  # Expected cadence target for movement phases
-
-    # Quality evaluation thresholds (flag form defects; do NOT reject counted rep)
-    max_upper_arm_deviation_deg: float = 25.0  # Max deviation allowed before flagging upper-arm swing
-    max_torso_deviation_deg: float = 12.0      # Max torso sway/lean deviation allowed before flagging compensation
-    max_elbow_deviation: float = 0.09          # Max normalized displacement of elbow from rep start (2D)
-    max_elbow_deviation_3d: float = 0.14       # Max 3D world-space displacement of elbow in meters (3D)
-    max_wrist_lateral_deviation: float = 0.12  # Max normalized lateral displacement of wrist (2D)
-    max_wrist_lateral_deviation_3d: float = 0.18  # Max 3D world-space lateral displacement in meters (3D)
-
-    # Core rep detection / anti-false-positive filter thresholds (non-curls are NOT counted)
-    min_wrist_vertical_travel: float = 0.08    # Min normalized vertical upward displacement of wrist
-    max_cross_body_lateral_deviation: float = 0.20  # Max 2D lateral displacement before rejecting cross-body reach
-    max_cross_body_lateral_deviation_3d: float = 0.25 # Max 3D lateral displacement before rejecting cross-body reach
-    min_wrist_shoulder_dist: float = 0.07      # Min normalized 2D distance between wrist and shoulder at peak
-    max_wild_swing_deviation_deg: float = 42.0 # Extreme swing where movement is shoulder swinging, not a curl
-    enable_movement_gate: bool = True          # Enable multi-signal validity gate
-
-    # Wave-detector settings (alternative counting mode — robust to noisy landmarks)
-    use_wave_detector: bool = False            # Use peak/valley wave detector instead of rigid FSM gates
-    wave_min_drop_deg: float = 30.0            # Wave detector: min drop from local high to start a curl
-    wave_peak_angle: float = 80.0             # Wave detector: arm must reach below this angle (genuine curl)
-    wave_confirm_rise_deg: float = 15.0        # Wave detector: arm must rise this far from min to confirm rep
-    wave_rest_angle: float = 120.0            # Wave detector: angle above which arm is considered at rest
-
-    def __post_init__(self) -> None:
-        """Validate threshold hierarchy and temporal parameters."""
-        if not (self.contraction_angle < self.uncurling_angle < self.curling_angle < self.extension_angle):
-            raise ValueError(
-                "Thresholds must satisfy: contraction < uncurling < curling < extension. "
-                f"Got ({self.contraction_angle}, {self.uncurling_angle}, {self.curling_angle}, {self.extension_angle})"
+        # Build or wrap phase_boundary_angles
+        if phase_boundary_angles is not None:
+            self.phase_boundary_angles: PhaseBoundaryAngles = phase_boundary_angles
+            if extension_angle is not None:
+                self.phase_boundary_angles.rest = float(extension_angle)
+            if curling_angle is not None:
+                self.phase_boundary_angles.entering_movement = float(curling_angle)
+            if contraction_angle is not None:
+                self.phase_boundary_angles.peak = float(contraction_angle)
+            if uncurling_angle is not None:
+                self.phase_boundary_angles.leaving_peak = float(uncurling_angle)
+        else:
+            self.phase_boundary_angles = PhaseBoundaryAngles(
+                rest=float(extension_angle) if extension_angle is not None else 140.0,
+                entering_movement=float(curling_angle) if curling_angle is not None else 125.0,
+                peak=float(contraction_angle) if contraction_angle is not None else 50.0,
+                leaving_peak=float(uncurling_angle) if uncurling_angle is not None else 65.0,
             )
-        if self.min_rep_frames < 1:
-            raise ValueError(f"min_rep_frames must be >= 1, got {self.min_rep_frames}")
-        if self.min_contraction_frames < 1:
-            raise ValueError(f"min_contraction_frames must be >= 1, got {self.min_contraction_frames}")
-        if self.max_missing_frames < 1:
-            raise ValueError(f"max_missing_frames must be >= 1, got {self.max_missing_frames}")
 
-        if self.min_rep_duration_sec is None:
-            self.min_rep_duration_sec = max(0.0, (self.min_rep_frames - 1) / 30.0)
-        elif self.min_rep_duration_sec < 0.0:
-            raise ValueError(f"min_rep_duration_sec must be >= 0, got {self.min_rep_duration_sec}")
-        # Clamp: allow explicit zero for tests but guard against negative
-        if self.min_rep_duration_sec < 0.0:
-            self.min_rep_duration_sec = 0.0
+        # Build or wrap min_phase_durations
+        if min_phase_durations is not None:
+            self.min_phase_durations: MinPhaseDurations = min_phase_durations
+            if min_rep_frames is not None:
+                self.min_phase_durations.min_rep_frames = int(min_rep_frames)
+            if min_contraction_frames is not None:
+                self.min_phase_durations.min_contraction_frames = int(min_contraction_frames)
+            if max_missing_frames is not None:
+                self.min_phase_durations.max_missing_frames = int(max_missing_frames)
+            if min_rep_duration_sec is not None:
+                self.min_phase_durations.min_rep_duration_sec = float(min_rep_duration_sec)
+            if min_contraction_hold_sec is not None:
+                self.min_phase_durations.min_peak_hold_sec = float(min_contraction_hold_sec)
+            if max_missing_duration_sec is not None:
+                self.min_phase_durations.max_missing_duration_sec = float(max_missing_duration_sec)
+        else:
+            rep_frames = min_rep_frames if min_rep_frames is not None else 4
+            con_frames = min_contraction_frames if min_contraction_frames is not None else 2
+            rep_dur = (
+                min_rep_duration_sec
+                if min_rep_duration_sec is not None
+                else max(0.0, (rep_frames - 1) / 30.0)
+            )
+            con_dur = (
+                min_contraction_hold_sec
+                if min_contraction_hold_sec is not None
+                else (0.0 if con_frames <= 1 else (con_frames - 1) / 30.0)
+            )
 
-        if self.min_contraction_hold_sec is None:
-            self.min_contraction_hold_sec = 0.0 if self.min_contraction_frames <= 1 else (self.min_contraction_frames - 1) / 30.0
-        elif self.min_contraction_hold_sec < 0.0:
-            raise ValueError(f"min_contraction_hold_sec must be >= 0, got {self.min_contraction_hold_sec}")
+            self.min_phase_durations = MinPhaseDurations(
+                min_rep_frames=rep_frames,
+                min_peak_frames=con_frames,
+                max_missing_frames=max_missing_frames if max_missing_frames is not None else 30,
+                min_rep_duration_sec=rep_dur,
+                min_peak_hold_sec=con_dur,
+                max_missing_duration_sec=max_missing_duration_sec,
+            )
+
+        # Hysteresis and velocity parameters
+        self.velocity_threshold_deg_per_sec: float = velocity_threshold_deg_per_sec
+        self.release_velocity_threshold_deg_per_sec: float = release_velocity_threshold_deg_per_sec
+        self.phase_hysteresis_deg: float = phase_hysteresis_deg
+        self.min_release_rise_deg: float = min_release_rise_deg
+        self.tempo_target: Optional[TempoTarget] = tempo_target
+
+        # Quality evaluation thresholds
+        self.max_upper_arm_deviation_deg: float = max_upper_arm_deviation_deg
+        self.max_torso_deviation_deg: float = max_torso_deviation_deg
+        self.max_elbow_deviation: float = max_elbow_deviation
+        self.max_elbow_deviation_3d: float = max_elbow_deviation_3d
+        self.max_wrist_lateral_deviation: float = max_wrist_lateral_deviation
+        self.max_wrist_lateral_deviation_3d: float = max_wrist_lateral_deviation_3d
+
+        # Movement gate thresholds
+        self.min_wrist_vertical_travel: float = min_wrist_vertical_travel
+        self.max_cross_body_lateral_deviation: float = max_cross_body_lateral_deviation
+        self.max_cross_body_lateral_deviation_3d: float = max_cross_body_lateral_deviation_3d
+        self.min_wrist_shoulder_dist: float = min_wrist_shoulder_dist
+        self.max_wild_swing_deviation_deg: float = max_wild_swing_deviation_deg
+        self.enable_movement_gate: bool = enable_movement_gate
+
+        # Wave-detector thresholds
+        self.use_wave_detector: bool = use_wave_detector
+        self.wave_min_drop_deg: float = wave_min_drop_deg
+        self.wave_peak_angle: float = wave_peak_angle
+        self.wave_confirm_rise_deg: float = wave_confirm_rise_deg
+        self.wave_rest_angle: float = wave_rest_angle
+
+        # Validate direction-aware threshold hierarchy and timing constraints
+        self.phase_boundary_angles.validate(self.working_phase_direction)
+
+        if self.min_phase_durations.min_rep_frames < 1:
+            raise ValueError(f"min_rep_frames must be >= 1, got {self.min_phase_durations.min_rep_frames}")
+        if self.min_phase_durations.min_contraction_frames < 1:
+            raise ValueError(f"min_contraction_frames must be >= 1, got {self.min_phase_durations.min_contraction_frames}")
+        if self.min_phase_durations.max_missing_frames < 1:
+            raise ValueError(f"max_missing_frames must be >= 1, got {self.min_phase_durations.max_missing_frames}")
+        if self.min_phase_durations.min_rep_duration_sec < 0.0:
+            raise ValueError(f"min_rep_duration_sec must be >= 0, got {self.min_phase_durations.min_rep_duration_sec}")
+        if self.min_phase_durations.min_peak_hold_sec < 0.0:
+            raise ValueError(f"min_contraction_hold_sec must be >= 0, got {self.min_phase_durations.min_peak_hold_sec}")
 
         if self.max_missing_duration_sec is None:
             self.max_missing_duration_sec = self.max_missing_frames / 30.0
@@ -370,6 +467,94 @@ class CurlThresholds:
             raise ValueError(f"max_missing_duration_sec must be > 0, got {self.max_missing_duration_sec}")
         if self.max_torso_deviation_deg < 0.0:
             raise ValueError(f"max_torso_deviation_deg must be >= 0, got {self.max_torso_deviation_deg}")
+
+    # -------------------------------------------------------------------------
+    # Backward-Compatible Angular Threshold Properties
+    # -------------------------------------------------------------------------
+
+    @property
+    def extension_angle(self) -> float:
+        return self.phase_boundary_angles.rest
+
+    @extension_angle.setter
+    def extension_angle(self, val: float) -> None:
+        self.phase_boundary_angles.rest = float(val)
+
+    @property
+    def curling_angle(self) -> float:
+        return self.phase_boundary_angles.entering_movement
+
+    @curling_angle.setter
+    def curling_angle(self, val: float) -> None:
+        self.phase_boundary_angles.entering_movement = float(val)
+
+    @property
+    def contraction_angle(self) -> float:
+        return self.phase_boundary_angles.peak
+
+    @contraction_angle.setter
+    def contraction_angle(self, val: float) -> None:
+        self.phase_boundary_angles.peak = float(val)
+
+    @property
+    def uncurling_angle(self) -> float:
+        return self.phase_boundary_angles.leaving_peak
+
+    @uncurling_angle.setter
+    def uncurling_angle(self, val: float) -> None:
+        self.phase_boundary_angles.leaving_peak = float(val)
+
+    # -------------------------------------------------------------------------
+    # Backward-Compatible Temporal / Frame Threshold Properties
+    # -------------------------------------------------------------------------
+
+    @property
+    def min_rep_frames(self) -> int:
+        return self.min_phase_durations.min_rep_frames
+
+    @min_rep_frames.setter
+    def min_rep_frames(self, val: int) -> None:
+        self.min_phase_durations.min_rep_frames = int(val)
+
+    @property
+    def min_contraction_frames(self) -> int:
+        return self.min_phase_durations.min_contraction_frames
+
+    @min_contraction_frames.setter
+    def min_contraction_frames(self, val: int) -> None:
+        self.min_phase_durations.min_contraction_frames = int(val)
+
+    @property
+    def max_missing_frames(self) -> int:
+        return self.min_phase_durations.max_missing_frames
+
+    @max_missing_frames.setter
+    def max_missing_frames(self, val: int) -> None:
+        self.min_phase_durations.max_missing_frames = int(val)
+
+    @property
+    def min_rep_duration_sec(self) -> Optional[float]:
+        return self.min_phase_durations.min_rep_duration_sec
+
+    @min_rep_duration_sec.setter
+    def min_rep_duration_sec(self, val: Optional[float]) -> None:
+        self.min_phase_durations.min_rep_duration_sec = float(val) if val is not None else None
+
+    @property
+    def min_contraction_hold_sec(self) -> Optional[float]:
+        return self.min_phase_durations.min_peak_hold_sec
+
+    @min_contraction_hold_sec.setter
+    def min_contraction_hold_sec(self, val: Optional[float]) -> None:
+        self.min_phase_durations.min_peak_hold_sec = float(val) if val is not None else 0.0
+
+    @property
+    def max_missing_duration_sec(self) -> Optional[float]:
+        return self.min_phase_durations.max_missing_duration_sec
+
+    @max_missing_duration_sec.setter
+    def max_missing_duration_sec(self, val: Optional[float]) -> None:
+        self.min_phase_durations.max_missing_duration_sec = float(val) if val is not None else None
 
 
 class CurlStateMachine:
@@ -401,6 +586,15 @@ class CurlStateMachine:
         self._rep_start_angle: float = 180.0
         self._rep_start_time: float = 0.0
         self._last_rep_result: Optional[RepResult] = None
+
+        # Velocity / hysteresis tracking state (used to avoid boundary chatter and sticking-point confusion)
+        self._prev_angle: Optional[float] = None
+        self._prev_timestamp: Optional[float] = None
+        self._velocity_ema: float = 0.0
+        self._negative_velocity_frames: int = 0
+        self._positive_velocity_frames: int = 0
+        self._velocity_near_zero_frames: int = 0
+        self._min_angle_before_release: Optional[float] = None
 
         # Multi-signal tracking state
         self._current_upper_arm_deviation: float = 0.0
@@ -595,6 +789,11 @@ class CurlStateMachine:
             self._current_phase_duration = 0.0
             self._live_tempo_status = TempoStatus.ON_PACE
             self._live_tempo_feedback = None
+            self._velocity_ema = 0.0
+            self._negative_velocity_frames = 0
+            self._positive_velocity_frames = 0
+            self._velocity_near_zero_frames = 0
+            self._min_angle_before_release = None
 
             if self._wave_detector is not None:
                 self._wave_detector.discard_in_progress()
@@ -638,8 +837,62 @@ class CurlStateMachine:
         """
         t = self.thresholds
 
-        # 0. Cache extended resting position when arm is at rest
-        if self._state == CurlState.EXTENDED and (angle is None or angle >= t.extension_angle):
+        # When timestamps are omitted or repeated (common in legacy callers and unit tests),
+        # preserve motion detection by advancing a nominal frame step instead of freezing time.
+        if self._prev_timestamp is not None:
+            if timestamp_sec <= self._prev_timestamp:
+                timestamp_sec = self._prev_timestamp + (1.0 / 30.0)
+        elif timestamp_sec < 0.0:
+            timestamp_sec = 0.0
+
+        if angle is None and self._last_seen_timestamp is not None and timestamp_sec <= self._last_seen_timestamp:
+            timestamp_sec = self._last_seen_timestamp + (1.0 / 30.0)
+
+        # 0. Compute velocity and hysteresis state before phase transitions.
+        if angle is not None:
+            dt = 0.0
+            vel = 0.0
+            if self._prev_angle is not None:
+                if self._prev_timestamp is not None and timestamp_sec > self._prev_timestamp:
+                    dt = timestamp_sec - self._prev_timestamp
+                else:
+                    dt = 1.0 / 30.0
+                if dt > 0.0:
+                    vel = (angle - self._prev_angle) / dt
+                    self._velocity_ema = 0.6 * vel + 0.4 * self._velocity_ema
+                else:
+                    self._velocity_ema = 0.0
+            else:
+                self._velocity_ema = 0.0
+
+            if abs(self._velocity_ema) <= t.velocity_threshold_deg_per_sec:
+                self._velocity_near_zero_frames += 1
+                self._negative_velocity_frames = 0
+                self._positive_velocity_frames = 0
+            elif self._velocity_ema < -t.velocity_threshold_deg_per_sec:
+                self._negative_velocity_frames += 1
+                self._positive_velocity_frames = 0
+                self._velocity_near_zero_frames = 0
+            elif self._velocity_ema > t.velocity_threshold_deg_per_sec:
+                self._positive_velocity_frames += 1
+                self._negative_velocity_frames = 0
+                self._velocity_near_zero_frames = 0
+
+            _at_rest_now = (
+                (angle >= t.phase_boundary_angles.rest)
+                if (t.working_phase_direction == WorkingPhaseDirection.ANGLE_DECREASING)
+                else (angle <= t.phase_boundary_angles.rest)
+            )
+            if self._state == CurlState.EXTENDED and _at_rest_now:
+                self._negative_velocity_frames = 0
+                self._positive_velocity_frames = 0
+                self._velocity_near_zero_frames = 0
+
+        # 0b. Cache extended resting position when arm is at rest
+        _rest_thresh = t.phase_boundary_angles.rest
+        _is_dec = (t.working_phase_direction == WorkingPhaseDirection.ANGLE_DECREASING)
+        _at_rest = angle is None or ((angle >= _rest_thresh) if _is_dec else (angle <= _rest_thresh))
+        if self._state == CurlState.EXTENDED and _at_rest:
             if upper_arm_angle is not None:
                 self._last_extended_upper_arm_angle = upper_arm_angle
             if wrist_pos is not None:
@@ -796,18 +1049,27 @@ class CurlStateMachine:
 
         # 2. Handle missing landmark tracking
         if angle is None:
+            if self._last_seen_timestamp is not None:
+                timestamp_sec = self._last_seen_timestamp + (1.0 / 30.0)
+            elif timestamp_sec <= 0.0:
+                timestamp_sec = 0.0
+
             self._missing_frames_counter += 1
-            tracking_lost = False
-            if self._last_seen_timestamp is not None and timestamp_sec > self._last_seen_timestamp:
-                if (timestamp_sec - self._last_seen_timestamp) >= t.max_missing_duration_sec:
-                    tracking_lost = True
-            elif self._missing_frames_counter >= t.max_missing_frames:
-                tracking_lost = True
+            last_seen = self._last_seen_timestamp
+            elapsed_missing = 0.0 if last_seen is None else max(0.0, timestamp_sec - last_seen)
+            tracking_lost = (
+                self._missing_frames_counter >= t.max_missing_frames
+                or (last_seen is not None and elapsed_missing >= t.max_missing_duration_sec)
+            )
 
             if tracking_lost:
-                # Reset active movement if tracking has been lost for too long
                 self.discard_in_progress_rep()
                 self._has_confirmed_extension = False
+                self._missing_frames_counter = 0
+                self._last_seen_timestamp = timestamp_sec
+                self._state = CurlState.EXTENDED
+            else:
+                self._last_seen_timestamp = timestamp_sec
             return self._state, self._rep_count, False
 
         self._missing_frames_counter = 0
@@ -829,8 +1091,10 @@ class CurlStateMachine:
 
         # 3. Check for baseline extension confirmation
         if not self._has_confirmed_extension:
-            req_ext = t.wave_rest_angle if self._wave_detector is not None else t.extension_angle
-            if angle >= req_ext:
+            b = t.phase_boundary_angles
+            is_decreasing = (t.working_phase_direction == WorkingPhaseDirection.ANGLE_DECREASING)
+            req_ext = t.wave_rest_angle if self._wave_detector is not None else b.rest
+            if (angle >= req_ext) if is_decreasing else (angle <= req_ext):
                 self._has_confirmed_extension = True
                 self._state = CurlState.EXTENDED
                 self._phase_start_time = timestamp_sec
@@ -901,7 +1165,11 @@ class CurlStateMachine:
                         )
 
                 # Form Check E: Full ROM check
-                full_rom = rep_min_ang <= t.contraction_angle
+                full_rom = (
+                    (rep_min_ang <= t.phase_boundary_angles.peak)
+                    if (t.working_phase_direction == WorkingPhaseDirection.ANGLE_DECREASING)
+                    else (rep_min_ang >= t.phase_boundary_angles.peak)
+                )
                 if not full_rom:
                     quality_faults.append("INCOMPLETE_ROM")
 
@@ -919,6 +1187,11 @@ class CurlStateMachine:
                     target=t.tempo_target or TempoTarget(),
                     total_rep_duration=rep_duration,
                 )
+                if rep_tempo_status != TempoStatus.ON_PACE:
+                    quality_faults.extend(
+                        advisory for advisory in tempo_advisories if advisory not in quality_faults
+                    )
+                rep_quality = "GOOD" if len(quality_faults) == 0 else "BAD"
 
                 self._last_rep_result = RepResult(
                     rep_number=self._rep_count,
@@ -959,9 +1232,17 @@ class CurlStateMachine:
             self._frames_in_current_rep += 1
             self._min_angle_in_rep = min(self._min_angle_in_rep, angle)
 
-        # 5. State Transitions
+        # 5. State Transitions with hysteresis + directional velocity gating.
+        b = t.phase_boundary_angles
+        is_decreasing = (t.working_phase_direction == WorkingPhaseDirection.ANGLE_DECREASING)
+
         if self._state == CurlState.EXTENDED:
-            if angle < t.curling_angle:
+            arm_has_started_curl = (
+                (angle < b.entering_movement and self._negative_velocity_frames >= 1)
+                if is_decreasing
+                else (angle > b.entering_movement and self._positive_velocity_frames >= 1)
+            )
+            if arm_has_started_curl:
                 self._state = CurlState.CURLING
                 self._frames_in_current_rep = 1
                 self._min_angle_in_rep = angle
@@ -978,6 +1259,7 @@ class CurlStateMachine:
                 self._contraction_start_time = None
                 self._current_phase_duration = 0.0
                 self._max_upper_arm_dev_in_rep = self._current_upper_arm_deviation
+                self._min_angle_before_release = angle
 
                 # Anchor 2D positions from last confirmed extended posture, or current frame
                 if self._last_extended_wrist_pos is not None:
@@ -1044,16 +1326,27 @@ class CurlStateMachine:
                 self._contraction_start_time = None
 
         elif self._state == CurlState.CURLING:
-            if angle <= t.contraction_angle:
+            min_angle_before_release = self._min_angle_in_rep if self._min_angle_in_rep != 180.0 else angle
+            at_peak = (angle <= b.peak) if is_decreasing else (angle >= b.peak)
+            returned_to_rest = (angle >= b.rest) if is_decreasing else (angle <= b.rest)
+            if at_peak:
                 if self._contraction_start_time is None:
                     self._contraction_start_time = timestamp_sec
                 self._contraction_counter += 1
-                hold_elapsed = max(0.0, timestamp_sec - self._contraction_start_time)
+
+                hold_elapsed = 0.0
+                if self._contraction_start_time is not None:
+                    hold_elapsed = max(0.0, timestamp_sec - self._contraction_start_time)
+
                 hold_confirmed = (
-                    hold_elapsed >= t.min_contraction_hold_sec
-                    if (timestamp_sec > self._rep_start_time and t.min_contraction_hold_sec > 0.0)
-                    else (self._contraction_counter >= t.min_contraction_frames)
+                    self._contraction_counter >= t.min_contraction_frames
+                    or (
+                        timestamp_sec > self._rep_start_time
+                        and t.min_contraction_hold_sec > 0.0
+                        and hold_elapsed >= t.min_contraction_hold_sec
+                    )
                 )
+
                 if hold_confirmed:
                     self._state = CurlState.CONTRACTED
                     self._concentric_duration = max(
@@ -1062,33 +1355,164 @@ class CurlStateMachine:
                         - (self._concentric_start_time if self._concentric_start_time is not None else timestamp_sec),
                     )
                     self._phase_start_time = timestamp_sec
-                    self._peak_start_time = timestamp_sec
+                    if self._peak_start_time is None:
+                        self._peak_start_time = timestamp_sec
                     self._contraction_counter = 0
                     self._contraction_start_time = None
                     self._current_phase_duration = 0.0
-            elif angle >= t.extension_angle:
-                # Aborted partial curl: returned to extension without reaching peak contraction
+                    self._min_angle_before_release = min_angle_before_release
+                    self._negative_velocity_frames = 0
+                    self._positive_velocity_frames = 0
+                    self._velocity_near_zero_frames = 0
+            elif returned_to_rest:
+                # Aborted partial curl: returned to extension without reaching peak contraction.
                 self.discard_in_progress_rep()
             else:
                 self._contraction_counter = 0
                 self._contraction_start_time = None
 
         elif self._state == CurlState.CONTRACTED:
-            if angle > t.uncurling_angle:
-                self._state = CurlState.UNCURLING
+            # Keep the peak-hold measurement anchored to the real contraction hold; do not
+            # extend it merely because the arm begins to move down before an uncurl trigger.
+            at_peak = (angle <= b.peak) if is_decreasing else (angle >= b.peak)
+            if at_peak and self._peak_start_time is not None:
                 self._peak_duration = max(
-                    0.0,
-                    timestamp_sec
-                    - (self._peak_start_time if self._peak_start_time is not None else self._phase_start_time),
+                    self._peak_duration,
+                    timestamp_sec - self._peak_start_time,
                 )
+
+            release_trigger_angle = b.leaving_peak
+            if is_decreasing:
+                release_rise = angle - (self._min_angle_in_rep if self._min_angle_in_rep != 180.0 else angle)
+                release_ready = (
+                    (
+                        angle >= release_trigger_angle
+                        and (
+                            self._positive_velocity_frames >= 1
+                            or self._velocity_ema > t.release_velocity_threshold_deg_per_sec
+                        )
+                        and release_rise >= max(t.min_release_rise_deg, 6.0)
+                    )
+                    or (angle >= b.rest)
+                )
+            else:
+                release_drop = (self._min_angle_in_rep if self._min_angle_in_rep != 0.0 else angle) - angle
+                release_ready = (
+                    (
+                        angle <= release_trigger_angle
+                        and (
+                            self._negative_velocity_frames >= 1
+                            or self._velocity_ema < -t.release_velocity_threshold_deg_per_sec
+                        )
+                        and release_drop >= max(t.min_release_rise_deg, 6.0)
+                    )
+                    or (angle <= b.rest)
+                )
+
+            if release_ready:
+                self._state = CurlState.UNCURLING
                 self._phase_start_time = timestamp_sec
-                self._eccentric_start_time = timestamp_sec
+                if self._peak_start_time is not None and self._peak_duration > 0.0:
+                    self._eccentric_start_time = self._peak_start_time + self._peak_duration
+                else:
+                    self._peak_duration = max(
+                        0.0,
+                        timestamp_sec - (
+                            self._peak_start_time if self._peak_start_time is not None else self._phase_start_time
+                        ),
+                    )
+                    self._eccentric_start_time = timestamp_sec
                 self._contraction_counter = 0
                 self._contraction_start_time = None
                 self._current_phase_duration = 0.0
 
+                # If the user is already moving back through the extension threshold in the
+                # same update, finalize the rep immediately instead of leaving the cycle open.
+                passed_rest = (angle >= b.rest) if is_decreasing else (angle <= b.rest)
+                if passed_rest:
+                    self._eccentric_duration = max(
+                        0.0,
+                        timestamp_sec - self._eccentric_start_time,
+                    )
+                    rep_duration = max(0.0, timestamp_sec - self._rep_start_time)
+                    duration_ok = (
+                        rep_duration >= t.min_rep_duration_sec
+                        or self._frames_in_current_rep >= t.min_rep_frames
+                    )
+                    peak_reached = (self._min_angle_in_rep <= b.peak) if is_decreasing else (self._min_angle_in_rep >= b.peak)
+                    if peak_reached and duration_ok:
+                        self._state = CurlState.EXTENDED
+                        self._phase_start_time = timestamp_sec
+                        self._frames_in_current_rep = 0
+                        self._contraction_counter = 0
+                        self._contraction_start_time = None
+                        self._min_angle_in_rep = 180.0
+                        self._max_upper_arm_dev_in_rep = 0.0
+                        self._current_torso_deviation = 0.0
+                        self._max_torso_dev_in_rep = 0.0
+                        self._rep_start_wrist_x = None
+                        self._rep_start_wrist_y = None
+                        self._rep_start_shoulder_x = None
+                        self._rep_start_elbow_pos = None
+                        self._min_wrist_y = None
+                        self._current_wrist_lateral_deviation = 0.0
+                        self._max_wrist_lateral_dev_in_rep = 0.0
+                        self._rep_start_wrist_3d_x = None
+                        self._rep_start_shoulder_3d_x = None
+                        self._rep_start_elbow_3d = None
+                        self._current_wrist_lateral_dev_3d = 0.0
+                        self._max_wrist_lateral_dev_3d_in_rep = 0.0
+                        self._current_elbow_deviation = 0.0
+                        self._max_elbow_dev_in_rep = 0.0
+                        self._current_elbow_dev_3d = 0.0
+                        self._max_elbow_dev_3d_in_rep = 0.0
+                        self._min_wrist_shoulder_dist_in_rep = None
+                        self._velocity_ema = 0.0
+                        self._negative_velocity_frames = 0
+                        self._positive_velocity_frames = 0
+                        self._velocity_near_zero_frames = 0
+                        self._min_angle_before_release = None
+
+                        self._rep_count += 1
+                        rep_completed_this_frame = True
+                        scale_factor = 1.0
+                        quality_faults: List[str] = []
+                        full_rom = peak_reached
+                        if not full_rom:
+                            quality_faults.append("INCOMPLETE_ROM")
+                        self._last_rep_result = RepResult(
+                            rep_number=self._rep_count,
+                            arm=self.side,
+                            start_time=self._rep_start_time,
+                            end_time=timestamp_sec,
+                            duration=rep_duration,
+                            start_angle=self._rep_start_angle,
+                            minimum_angle=self._min_angle_in_rep,
+                            final_angle=angle,
+                            range_of_motion=max(0.0, self._rep_start_angle - self._min_angle_in_rep),
+                            full_rom_achieved=full_rom,
+                            detected_faults=quality_faults,
+                            quality_status="VALID",
+                            counted=True,
+                            quality="GOOD" if not quality_faults else "BAD",
+                            quality_faults=quality_faults,
+                            concentric_duration=self._concentric_duration,
+                            peak_duration=self._peak_duration,
+                            eccentric_duration=self._eccentric_duration,
+                            tempo_status=TempoStatus.ON_PACE.value,
+                            tempo_advisories=[],
+                        )
+                        self._prev_angle = angle
+                        self._prev_timestamp = timestamp_sec
+                        return self._state, self._rep_count, rep_completed_this_frame
+
         elif self._state == CurlState.UNCURLING:
-            if angle >= t.extension_angle:
+            extension_recovered = (
+                (angle >= b.rest and self._positive_velocity_frames >= 1)
+                if is_decreasing
+                else (angle <= b.rest and self._negative_velocity_frames >= 1)
+            )
+            if extension_recovered:
                 self._eccentric_duration = max(
                     0.0,
                     timestamp_sec
@@ -1100,12 +1524,12 @@ class CurlStateMachine:
                 # Must have reached peak contraction and satisfied minimum duration
                 duration_ok = (
                     rep_duration >= t.min_rep_duration_sec
-                    if (timestamp_sec > self._rep_start_time and t.min_rep_duration_sec > 0.0)
-                    else (self._frames_in_current_rep >= t.min_rep_frames)
+                    or self._frames_in_current_rep >= t.min_rep_frames
                 )
+                peak_reached = (self._min_angle_in_rep <= b.peak) if is_decreasing else (self._min_angle_in_rep >= b.peak)
 
                 if (
-                    self._min_angle_in_rep <= t.contraction_angle
+                    peak_reached
                     and duration_ok
                 ):
                     scale_factor = body_scale if (body_scale is not None and body_scale > 0.0) else 1.0
@@ -1114,54 +1538,18 @@ class CurlStateMachine:
                     # STAGE 1: Genuine Repetition Detection Gate
                     # Answers: Did a genuine bicep curl repetition cycle occur?
                     # -------------------------------------------------------------
-                    is_genuine_curl = True
-                    rejection_faults: List[str] = []
-
-                    if t.enable_movement_gate:
-                        # 1. Check wrist vertical trajectory travel (reject horizontal sweeps/flails)
-                        if self._rep_start_wrist_y is not None and self._min_wrist_y is not None:
-                            travel = self._rep_start_wrist_y - self._min_wrist_y
-                            if travel < t.min_wrist_vertical_travel:
-                                is_genuine_curl = False
-                                rejection_faults.append(
-                                    f"INSUFFICIENT_WRIST_VERTICAL_TRAVEL ({travel:.2f} < {t.min_wrist_vertical_travel:.2f})"
-                                )
-
-                        # 2. Check cross-body reach (diagonal reaching across midline to opposite side)
-                        if (
-                            self._rep_start_wrist_3d_x is not None
-                            and self._max_wrist_lateral_dev_3d_in_rep > 0.0
-                        ):
-                            max_cb_3d = t.max_cross_body_lateral_deviation_3d
-                            if self._max_wrist_lateral_dev_3d_in_rep > max_cb_3d:
-                                is_genuine_curl = False
-                                rejection_faults.append(
-                                    f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT / CROSS_BODY_REACH (3D: {self._max_wrist_lateral_dev_3d_in_rep:.2f}m > {max_cb_3d:.2f}m)"
-                                )
-
-                        if self._rep_start_wrist_x is not None:
-                            max_cb_2d = t.max_cross_body_lateral_deviation * scale_factor
-                            if self._max_wrist_lateral_dev_in_rep > max_cb_2d:
-                                is_genuine_curl = False
-                                rejection_faults.append(
-                                    f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT / CROSS_BODY_REACH ({self._max_wrist_lateral_dev_in_rep:.2f} > {max_cb_2d:.2f})"
-                                )
-
-                        # 3. Check minimum wrist-to-shoulder distance (reject hand tapping/touching shoulder)
-                        if self._min_wrist_shoulder_dist_in_rep is not None:
-                            min_allowed_ws = t.min_wrist_shoulder_dist * scale_factor
-                            if self._min_wrist_shoulder_dist_in_rep < min_allowed_ws:
-                                is_genuine_curl = False
-                                rejection_faults.append(
-                                    f"WRIST_TOO_CLOSE_TO_SHOULDER ({self._min_wrist_shoulder_dist_in_rep:.2f} < {min_allowed_ws:.2f})"
-                                )
-
-                        # 4. Check wild non-curl shoulder hoist (extreme flail)
-                        if self._max_upper_arm_dev_in_rep > t.max_wild_swing_deviation_deg:
-                            is_genuine_curl = False
-                            rejection_faults.append(
-                                f"EXCESSIVE_UPPER_ARM_SWING ({self._max_upper_arm_dev_in_rep:.1f}deg > {t.max_wild_swing_deviation_deg:.1f}deg)"
-                            )
+                    val_ctx = RepValidationContext(
+                        start_wrist_y=self._rep_start_wrist_y,
+                        min_wrist_y=self._min_wrist_y,
+                        start_wrist_3d_x=self._rep_start_wrist_3d_x,
+                        max_wrist_lateral_dev_3d=self._max_wrist_lateral_dev_3d_in_rep,
+                        start_wrist_x=self._rep_start_wrist_x,
+                        max_wrist_lateral_dev_2d=self._max_wrist_lateral_dev_in_rep,
+                        min_wrist_shoulder_dist=self._min_wrist_shoulder_dist_in_rep,
+                        max_upper_arm_dev=self._max_upper_arm_dev_in_rep,
+                        scale_factor=scale_factor,
+                    )
+                    is_genuine_curl, rejection_faults = t.validity_rule(val_ctx, t)
 
                     # Evaluate tempo adherence (cadence analytics)
                     rep_tempo_status, tempo_advisories = evaluate_rep_tempo(
@@ -1174,6 +1562,11 @@ class CurlStateMachine:
 
                     self._state = CurlState.EXTENDED
                     self._phase_start_time = timestamp_sec
+                    self._velocity_ema = 0.0
+                    self._negative_velocity_frames = 0
+                    self._positive_velocity_frames = 0
+                    self._velocity_near_zero_frames = 0
+                    self._min_angle_before_release = None
 
                     if not t.use_wave_detector:
                         if is_genuine_curl:
@@ -1234,17 +1627,14 @@ class CurlStateMachine:
                                     )
 
                             # Form Check E: Full ROM check
-                            full_rom = (
-                                self._min_angle_in_rep <= t.contraction_angle + 3.0
-                                and max(self._rep_start_angle, angle) >= t.extension_angle - 5.0
-                            )
+                            full_rom = (self._min_angle_in_rep <= b.peak) if is_decreasing else (self._min_angle_in_rep >= b.peak)
                             if not full_rom:
                                 quality_faults.append("INCOMPLETE_ROM")
 
-                            # Form Check F: Tempo adherence
                             if rep_tempo_status != TempoStatus.ON_PACE:
-                                quality_faults.extend(tempo_advisories)
-
+                                quality_faults.extend(
+                                    advisory for advisory in tempo_advisories if advisory not in quality_faults
+                                )
                             rep_quality = "GOOD" if len(quality_faults) == 0 else "BAD"
 
                             self._last_rep_result = RepResult(
@@ -1256,9 +1646,7 @@ class CurlStateMachine:
                                 start_angle=self._rep_start_angle,
                                 minimum_angle=self._min_angle_in_rep,
                                 final_angle=angle,
-                                range_of_motion=max(
-                                    0.0, max(self._rep_start_angle, angle) - self._min_angle_in_rep
-                                ),
+                                range_of_motion=max(0.0, self._rep_start_angle - self._min_angle_in_rep),
                                 full_rom_achieved=full_rom,
                                 detected_faults=quality_faults,
                                 quality_status="VALID",
@@ -1271,11 +1659,22 @@ class CurlStateMachine:
                                 tempo_status=rep_tempo_status.value,
                                 tempo_advisories=tempo_advisories,
                             )
+                            self._concentric_duration = self._concentric_duration
+                            self._peak_duration = self._peak_duration
+                            self._eccentric_duration = self._eccentric_duration
+                            self._max_upper_arm_dev_in_rep = 0.0
+                            self._max_torso_dev_in_rep = 0.0
+                            self._max_elbow_dev_in_rep = 0.0
+                            self._max_elbow_dev_3d_in_rep = 0.0
+                            self._max_wrist_lateral_dev_in_rep = 0.0
+                            self._max_wrist_lateral_dev_3d_in_rep = 0.0
                         else:
-                            # Rejected invalid / non-curl movement — do not increment rep count
-                            rep_completed_this_frame = False
+                            if rep_tempo_status != TempoStatus.ON_PACE:
+                                rejection_faults.extend(
+                                    advisory for advisory in tempo_advisories if advisory not in rejection_faults
+                                )
                             self._last_rep_result = RepResult(
-                                rep_number=self._rep_count + 1,
+                                rep_number=self._rep_count,
                                 arm=self.side,
                                 start_time=self._rep_start_time,
                                 end_time=timestamp_sec,
@@ -1283,9 +1682,7 @@ class CurlStateMachine:
                                 start_angle=self._rep_start_angle,
                                 minimum_angle=self._min_angle_in_rep,
                                 final_angle=angle,
-                                range_of_motion=max(
-                                    0.0, max(self._rep_start_angle, angle) - self._min_angle_in_rep
-                                ),
+                                range_of_motion=max(0.0, self._rep_start_angle - self._min_angle_in_rep),
                                 full_rom_achieved=False,
                                 detected_faults=rejection_faults,
                                 quality_status="REJECTED",
@@ -1326,8 +1723,13 @@ class CurlStateMachine:
                 self._current_elbow_dev_3d = 0.0
                 self._max_elbow_dev_3d_in_rep = 0.0
                 self._min_wrist_shoulder_dist_in_rep = None
+                self._velocity_ema = 0.0
+                self._negative_velocity_frames = 0
+                self._positive_velocity_frames = 0
+                self._velocity_near_zero_frames = 0
+                self._min_angle_before_release = None
 
-            elif angle <= t.contraction_angle:
+            elif (angle <= b.peak) if is_decreasing else (angle >= b.peak):
                 # Re-curling before reaching bottom extension
                 self._state = CurlState.CONTRACTED
                 self._phase_start_time = timestamp_sec
@@ -1335,6 +1737,8 @@ class CurlStateMachine:
                 self._contraction_counter = 0
                 self._contraction_start_time = None
 
+        self._prev_angle = angle
+        self._prev_timestamp = timestamp_sec
         return self._state, self._rep_count, rep_completed_this_frame
 
     def reset(self, initial_state: CurlState = CurlState.EXTENDED) -> None:

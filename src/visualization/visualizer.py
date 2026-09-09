@@ -11,7 +11,7 @@ import numpy as np
 
 from ..geometry.metrics import SquatObservationMetrics
 from ..pose.landmarks import POSE_CONNECTIONS, PoseResult
-from ..session.models import SessionState, WorkoutSession
+from ..session.models import PostRepFeedback, SessionState, WorkoutSession
 from ..setup.alignment_scorer import AlignmentState
 from ..setup.setup_checker import SetupCondition, SetupFeedback
 from ..setup.side_calibration import (
@@ -894,40 +894,72 @@ class PoseVisualizer:
             cv2.LINE_AA,
         )
 
-        # Arm States
-        l_state = curl_result.left_state.value if curl_result else "IDLE"
-        r_state = curl_result.right_state.value if curl_result else "IDLE"
-        cv2.putText(
-            frame,
-            f"L: {session.left_reps} ({l_state}) | R: {session.right_reps} ({r_state})",
-            (px1 + 12, py1 + 75),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.45,
-            (200, 200, 200),
-            1,
-            cv2.LINE_AA,
-        )
-
-        # Live Tempo & Phase Duration
-        if curl_result:
-            l_dur = curl_result.left_phase_duration
-            r_dur = curl_result.right_phase_duration
-            cue = (
-                curl_result.left_tempo_feedback
-                or curl_result.right_tempo_feedback
-                or ("Pace OK" if curl_result.left_tempo_status == "ON_PACE" else curl_result.left_tempo_status)
-            )
-            tempo_col = (0, 255, 120) if "Slow" not in cue else (0, 215, 255)
+        # Movement States
+        if session.exercise.is_bilateral:
+            b_state = curl_result.state.value if curl_result and hasattr(curl_result, "state") else "IDLE"
             cv2.putText(
                 frame,
-                f"Tempo: L:{l_dur:.1f}s R:{r_dur:.1f}s  |  {cue}",
-                (px1 + 12, py1 + 96),
+                f"State: {b_state}",
+                (px1 + 12, py1 + 75),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.40,
-                tempo_col,
+                0.45,
+                (200, 200, 200),
                 1,
                 cv2.LINE_AA,
             )
+
+            # Live Tempo & Phase Duration
+            if curl_result:
+                dur = getattr(curl_result, "phase_duration", 0.0)
+                tempo_fb = getattr(curl_result, "tempo_feedback", None)
+                tempo_st = getattr(curl_result, "tempo_status", "ON_PACE")
+                cue = tempo_fb or ("Pace OK" if tempo_st == "ON_PACE" else tempo_st)
+                tempo_col = (0, 255, 120) if "Slow" not in cue else (0, 215, 255)
+                cv2.putText(
+                    frame,
+                    f"Tempo: {dur:.1f}s  |  {cue}",
+                    (px1 + 12, py1 + 96),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.40,
+                    tempo_col,
+                    1,
+                    cv2.LINE_AA,
+                )
+        else:
+            # Arm States
+            l_state = curl_result.left_state.value if curl_result else "IDLE"
+            r_state = curl_result.right_state.value if curl_result else "IDLE"
+            cv2.putText(
+                frame,
+                f"L: {session.left_reps} ({l_state}) | R: {session.right_reps} ({r_state})",
+                (px1 + 12, py1 + 75),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.45,
+                (200, 200, 200),
+                1,
+                cv2.LINE_AA,
+            )
+
+            # Live Tempo & Phase Duration
+            if curl_result:
+                l_dur = curl_result.left_phase_duration
+                r_dur = curl_result.right_phase_duration
+                cue = (
+                    curl_result.left_tempo_feedback
+                    or curl_result.right_tempo_feedback
+                    or ("Pace OK" if curl_result.left_tempo_status == "ON_PACE" else curl_result.left_tempo_status)
+                )
+                tempo_col = (0, 255, 120) if "Slow" not in cue else (0, 215, 255)
+                cv2.putText(
+                    frame,
+                    f"Tempo: L:{l_dur:.1f}s R:{r_dur:.1f}s  |  {cue}",
+                    (px1 + 12, py1 + 96),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.40,
+                    tempo_col,
+                    1,
+                    cv2.LINE_AA,
+                )
 
         cv2.putText(
             frame,
@@ -967,7 +999,7 @@ class PoseVisualizer:
             )
 
         # Angles panel below progress bar
-        self.draw_angle_metrics(frame, metrics, curl_result=curl_result, is_recording=is_recording)
+        self.draw_angle_metrics(frame, metrics, curl_result=curl_result, is_recording=is_recording, session=session)
 
     def draw_complete_modal(self, frame: np.ndarray, session: WorkoutSession) -> None:
         """Render set complete celebration banner and workout performance summary."""
@@ -1019,16 +1051,28 @@ class PoseVisualizer:
             cv2.LINE_AA,
         )
 
-        cv2.putText(
-            frame,
-            f"Total Rep Records: Left={session.left_reps}  Right={session.right_reps}",
-            (mx1 + 30, my1 + 130),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.5,
-            (200, 200, 200),
-            1,
-            cv2.LINE_AA,
-        )
+        if session.exercise.is_bilateral:
+            cv2.putText(
+                frame,
+                f"Total Rep Records: {session.completed_reps} Reps",
+                (mx1 + 30, my1 + 130),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.5,
+                (200, 200, 200),
+                1,
+                cv2.LINE_AA,
+            )
+        else:
+            cv2.putText(
+                frame,
+                f"Total Rep Records: Left={session.left_reps}  Right={session.right_reps}",
+                (mx1 + 30, my1 + 130),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.5,
+                (200, 200, 200),
+                1,
+                cv2.LINE_AA,
+            )
 
         # Rep quality breakdown if reps were recorded
         if session.reps:
@@ -1173,6 +1217,7 @@ class PoseVisualizer:
         metrics: Optional[SquatObservationMetrics],
         curl_result: Optional[Any] = None,
         is_recording: bool = False,
+        session: Optional[WorkoutSession] = None,
     ) -> None:
         """Render diagnostic angles and limb stability panel at the bottom right."""
         h, w = frame.shape[:2]
@@ -1202,16 +1247,31 @@ class PoseVisualizer:
         def fmt(val: Optional[float]) -> str:
             return f"{val:.1f} deg" if val is not None else "--"
 
-        l_el = curl_result.left_smoothed_angle if curl_result else (metrics.left_elbow if metrics else None)
-        r_el = curl_result.right_smoothed_angle if curl_result else (metrics.right_elbow if metrics else None)
-        l_dev = curl_result.left_upper_arm_deviation if curl_result else 0.0
-        r_dev = curl_result.right_upper_arm_deviation if curl_result else 0.0
+        is_bilateral = False
+        if session is not None and hasattr(session, "exercise") and session.exercise:
+            is_bilateral = session.exercise.is_bilateral
+        elif curl_result is not None and hasattr(curl_result, "knee_valgus_deviation"):
+            is_bilateral = True
 
-        rows = [
-            f"L Elbow: {fmt(l_el)} (Dev: {l_dev:.1f}d)",
-            f"R Elbow: {fmt(r_el)} (Dev: {r_dev:.1f}d)",
-            f"Torso:   {fmt(metrics.torso if metrics else None)}",
-        ]
+        if is_bilateral:
+            k_angle = curl_result.smoothed_angle if (curl_result and getattr(curl_result, "smoothed_angle", None) is not None) else (metrics.left_knee if metrics else None)
+            valgus = getattr(curl_result, "knee_valgus_deviation", 0.0) if curl_result else 0.0
+            torso_dev = getattr(curl_result, "torso_deviation", 0.0) if curl_result else 0.0
+            rows = [
+                f"Knee:    {fmt(k_angle)} (Valgus: {valgus:.1f}d)",
+                f"Torso:   {fmt(metrics.torso if metrics else None)} (Dev: {torso_dev:.1f}d)",
+            ]
+        else:
+            l_el = curl_result.left_smoothed_angle if curl_result else (metrics.left_elbow if metrics else None)
+            r_el = curl_result.right_smoothed_angle if curl_result else (metrics.right_elbow if metrics else None)
+            l_dev = curl_result.left_upper_arm_deviation if curl_result else 0.0
+            r_dev = curl_result.right_upper_arm_deviation if curl_result else 0.0
+
+            rows = [
+                f"L Elbow: {fmt(l_el)} (Dev: {l_dev:.1f}d)",
+                f"R Elbow: {fmt(r_el)} (Dev: {r_dev:.1f}d)",
+                f"Torso:   {fmt(metrics.torso if metrics else None)}",
+            ]
 
         y_offset = panel_y1 + 42
         for row in rows:
@@ -1348,6 +1408,186 @@ class PoseVisualizer:
                 cv2.LINE_AA,
             )
 
+    def draw_calibration_guide(
+        self,
+        frame: np.ndarray,
+        session: WorkoutSession,
+        curl_result: Optional[Any] = None,
+        metrics: Optional[SquatObservationMetrics] = None,
+    ) -> None:
+        """Render practice rep calibration overlay, progress bar, and user instructions."""
+        h, w = frame.shape[:2]
+
+        # Top Center Calibration Banner
+        bw = int(min(620, w * 0.82))
+        bh = 100
+        bx1 = (w - bw) // 2
+        by1 = 15
+        bx2 = bx1 + bw
+        by2 = by1 + bh
+
+        overlay = frame.copy()
+        cv2.rectangle(overlay, (bx1, by1), (bx2, by2), (25, 20, 15), -1)
+        cv2.addWeighted(overlay, 0.85, frame, 0.15, 0, frame)
+        cv2.rectangle(frame, (bx1, by1), (bx2, by2), (0, 215, 255), 2)  # Gold/Amber border
+
+        cv2.putText(
+            frame,
+            "PRACTICE REP CALIBRATION",
+            (bx1 + 20, by1 + 28),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (0, 215, 255),
+            2,
+            cv2.LINE_AA,
+        )
+
+        cv2.putText(
+            frame,
+            "Do a few slow reps without weight so we can learn your range.",
+            (bx1 + 20, by1 + 54),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.46,
+            (220, 220, 220),
+            1,
+            cv2.LINE_AA,
+        )
+
+        valid_count = (
+            session.practice_calibration.valid_reps_count
+            if session.practice_calibration
+            else 0
+        )
+        target_reps = 3
+        prog_str = f"Valid Practice Reps: {valid_count} / {target_reps}   |   [SPACE] Skip to workout"
+        prog_col = (0, 255, 120) if valid_count > 0 else (170, 170, 170)
+        cv2.putText(
+            frame,
+            prog_str,
+            (bx1 + 20, by1 + 80),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.44,
+            prog_col,
+            1,
+            cv2.LINE_AA,
+        )
+
+        # Draw angles metrics
+        self.draw_angle_metrics(frame, metrics, curl_result=curl_result, session=session)
+
+    def draw_post_rep_popup(
+        self,
+        frame: np.ndarray,
+        feedback: Optional[PostRepFeedback],
+        current_time_sec: float,
+    ) -> None:
+        """Render post-repetition feedback popup with smooth 3-second fade out."""
+        if feedback is None:
+            return
+
+        age = max(0.0, current_time_sec - feedback.completion_timestamp_sec)
+        fade_duration = feedback.fade_duration_sec or 3.0
+        if age >= fade_duration:
+            return
+
+        # Alpha fade: solid for 2.0s, linear decay over final 1.0s
+        solid_duration = max(0.5, fade_duration - 1.0)
+        if age <= solid_duration:
+            alpha = 0.90
+        else:
+            remaining = max(0.0, fade_duration - age)
+            alpha = 0.90 * (remaining / (fade_duration - solid_duration))
+
+        if alpha <= 0.01:
+            return
+
+        h, w = frame.shape[:2]
+        pw = int(min(520, w * 0.75))
+        faults_count = len(feedback.quality_faults)
+        ph = 80 + (faults_count * 24 if faults_count > 0 else 24)
+
+        px1 = (w - pw) // 2
+        py1 = int(h * 0.18)
+        px2 = px1 + pw
+        py2 = py1 + ph
+
+        is_good = feedback.quality == "GOOD"
+        card_bg = (20, 35, 20) if is_good else (20, 20, 45)
+        border_col = (0, 255, 120) if is_good else (40, 80, 240)  # Green or Red/Amber
+
+        overlay = frame.copy()
+        cv2.rectangle(overlay, (px1, py1), (px2, py2), card_bg, -1)
+        cv2.rectangle(overlay, (px1, py1), (px2, py2), border_col, 2)
+
+        prefix = "PRACTICE " if feedback.is_practice else ""
+        if is_good:
+            title_text = f"★ {prefix}REP #{feedback.rep_number}: GOOD FORM! ★"
+            title_col = (0, 255, 120)
+        else:
+            title_text = f"⚠️ {prefix}REP #{feedback.rep_number} FORM FEEDBACK"
+            title_col = (50, 120, 255)
+
+        cv2.putText(
+            overlay,
+            title_text,
+            (px1 + 20, py1 + 28),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.60,
+            title_col,
+            2,
+            cv2.LINE_AA,
+        )
+
+        if is_good:
+            msg = feedback.message or "Controlled tempo & full range of motion."
+            cv2.putText(
+                overlay,
+                msg,
+                (px1 + 20, py1 + 56),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.46,
+                (230, 230, 230),
+                1,
+                cv2.LINE_AA,
+            )
+        else:
+            y_offset = py1 + 54
+            fault_labels = {
+                "EXCESSIVE_ELBOW_DRIFT": "Keep elbow pinned close to body",
+                "EXCESSIVE_UPPER_ARM_SWING": "Avoid swinging upper arm",
+                "INCOMPLETE_ROM": "Lift higher into peak squeeze",
+                "SHALLOW_ROM": "Lift higher into peak squeeze",
+                "LIFT_TOO_FAST": "Slow down during the lifting phase",
+                "FAST_CONCENTRIC": "Slow down during the lifting phase",
+                "DESCENT_TOO_FAST": "Control lowering (lower slowly)",
+                "FAST_ECCENTRIC": "Control lowering (lower slowly)",
+                "NO_PEAK_HOLD": "Pause and squeeze at the top",
+                "BRIEF_PEAK_HOLD": "Pause and squeeze at the top",
+                "TORSO_COMPENSATION": "Stand upright without swaying",
+                "LATERAL_WRIST_FLARE": "Keep wrist aligned with elbow",
+            }
+            display_faults = feedback.quality_faults[:4] if feedback.quality_faults else ["Form fault detected"]
+            for fault in display_faults:
+                matched_label = None
+                for key, label in fault_labels.items():
+                    if key in fault:
+                        matched_label = label
+                        break
+                display_msg = f"• {matched_label or fault}"
+                cv2.putText(
+                    overlay,
+                    display_msg,
+                    (px1 + 20, y_offset),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.44,
+                    (220, 220, 220),
+                    1,
+                    cv2.LINE_AA,
+                )
+                y_offset += 24
+
+        cv2.addWeighted(overlay, alpha, frame, 1.0 - alpha, 0, frame)
+
     def render(
         self,
         frame: np.ndarray,
@@ -1358,6 +1598,7 @@ class PoseVisualizer:
         is_recording: bool = False,
         live_coach_state: Optional[Any] = None,
         last_evaluation: Optional[Any] = None,
+        timestamp_sec: float = 0.0,
     ) -> np.ndarray:
         """Render the complete context-aware interface according to active session state.
 
@@ -1370,6 +1611,7 @@ class PoseVisualizer:
             is_recording: Whether CSV recording is active.
             live_coach_state: Real-time LiveCoachState containing active visual correction cues.
             last_evaluation: RepEvaluation from ML scoring model.
+            timestamp_sec: Current session or video timestamp in seconds.
 
         Returns:
             np.ndarray: Rendered BGR frame.
@@ -1385,6 +1627,7 @@ class PoseVisualizer:
             return canvas
 
         state = session.state
+        now_t = timestamp_sec if timestamp_sec > 0.0 else session.elapsed_time
 
         # SIDE_CALIBRATION Stage: One-time side profile torso calibration
         if state == SessionState.SIDE_CALIBRATION:
@@ -1410,7 +1653,15 @@ class PoseVisualizer:
             if session.setup_feedback:
                 self.draw_setup_guide(canvas, session.setup_feedback, session, pose_result=pose_result)
 
-        # ACTIVE Stage: Full skeleton, Active HUD, angles, and live in-rep coaching cues
+        # CALIBRATION Stage: Practice reps guidance and post-rep feedback
+        elif state == SessionState.CALIBRATION:
+            self.draw_skeleton(canvas, pose_result)
+            self.draw_overlays(canvas, fps, pose_result)
+            self.draw_calibration_guide(canvas, session, curl_result=curl_result, metrics=metrics)
+            if session.latest_post_rep_feedback is not None:
+                self.draw_post_rep_popup(canvas, session.latest_post_rep_feedback, now_t)
+
+        # ACTIVE Stage: Full skeleton, Active HUD, angles, and post-rep fading popup
         elif state == SessionState.ACTIVE:
             self.draw_skeleton(canvas, pose_result)
             self.draw_overlays(canvas, fps, pose_result)
@@ -1422,8 +1673,10 @@ class PoseVisualizer:
                 is_recording=is_recording,
                 last_evaluation=last_evaluation,
             )
-            if live_coach_state is not None:
-                self.draw_live_coach_cues(canvas, live_coach_state, pose_result)
+            # Per B1: Live per-frame mistake warnings (draw_live_coach_cues) are suppressed.
+            # Per B2: Show post-rep feedback popup that fades out over 3 seconds.
+            if session.latest_post_rep_feedback is not None:
+                self.draw_post_rep_popup(canvas, session.latest_post_rep_feedback, now_t)
 
         # TEMPORARILY_INVALID Stage: Pause warning banner
         elif state == SessionState.TEMPORARILY_INVALID:

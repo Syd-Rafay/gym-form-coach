@@ -247,6 +247,12 @@ def parse_args() -> argparse.Namespace:
             "'left_only' / 'right_only' = single arm only"
         ),
     )
+    parser.add_argument(
+        "--skip-practice-calibration",
+        action="store_true",
+        default=False,
+        help="Skip practice-rep calibration stage and proceed directly to active workout with default/profile thresholds",
+    )
     return parser.parse_args()
 
 
@@ -388,17 +394,19 @@ def run_pipeline(args: argparse.Namespace) -> int:
         min_visibility=args.min_detection_confidence,
     )
     curl_tracker = BicepCurlTracker(
-        thresholds=thresholds,
+        config=exercise_config,
         smoothing_alpha=args.smoothing_alpha,
     )
 
     # 3. Initialize session manager (skip side calibration by default for video files or --direct-active)
     require_side_calib = not args.skip_side_calibration and args.video is None and not args.direct_active
+    require_practice_calib = not args.skip_practice_calibration and not args.direct_active
     session_manager = SessionManager(
         config=exercise_config,
         setup_checker=setup_checker,
         tracker=curl_tracker,
         require_side_calibration=require_side_calib,
+        require_practice_calibration=require_practice_calib,
     )
     # Apply the requested rep counting mode (default: simultaneous pairs).
     try:
@@ -450,10 +458,12 @@ def run_pipeline(args: argparse.Namespace) -> int:
             print(f"[INFO] Video opened successfully ({camera.fps:.2f} FPS).")
         else:
             print(f"[INFO] Camera stream opened successfully ({camera.fps:.1f} FPS).")
+            camera.start_capture_thread()
         print("[INFO] Controls:")
         print("  - [1/2/3] Select Grip: 1=Supinated, 2=Neutral (Hammer), 3=Pronated (Reverse)")
         print("  - [+/-] Adjust Target Reps")
-        print("  - [SPACE] Force Start Active Set")
+        print("  - [SPACE] Start Workout / Ready New Set (does NOT skip calibration)")
+        print("  - [k] Skip Practice Calibration (use during CALIBRATION stage)")
         print("  - [s] Reset / Start New Set")
         print("  - [r] Toggle CSV Recording")
         print("  - [q] / ESC Quit")
@@ -468,30 +478,22 @@ def run_pipeline(args: argparse.Namespace) -> int:
         active_res: Optional[CurlTrackingResult] = None
 
         while True:
-            # Sync video playback to real-world wall-clock time so 60fps videos don't play in slow motion
-            if camera.is_video and args.playback_speed > 0 and frame_idx > 0:
-                wall_elapsed = (time.perf_counter() - start_time) * args.playback_speed
-                # If processing lagged behind wall clock, skip ahead to catch up
-                while (frame_idx / camera.fps) < wall_elapsed:
-                    if not camera.grab_frame():
-                        break
-                    frame_idx += 1
 
-            success, frame = camera.read_frame()
-            if not success or frame is None:
-                if camera.is_video:
-                    print("[INFO] Reached end of video file. Session completed.")
-                else:
-                    print("[WARNING] Failed to grab frame from camera stream. Exiting...", file=sys.stderr)
-                break
-
-            frame_idx += 1
             if camera.is_video:
-                # Video-derived timestamps strictly tied to source frame rate for accurate rep telemetry
+                success, frame = camera.read_frame()
+                if not success or frame is None:
+                    print("[INFO] Reached end of video file. Session completed.")
+                    break
+                frame_idx += 1
                 elapsed_sec = (frame_idx - 1) / camera.fps
             else:
-                current_time = time.perf_counter()
-                elapsed_sec = current_time - start_time
+                packet = camera.get_latest_frame()
+                if packet is None:
+                    time.sleep(0.001)
+                    continue
+                frame = packet.frame
+                frame_idx += 1
+                elapsed_sec = packet.timestamp_sec if packet.timestamp_sec > 0.0 else (time.perf_counter() - start_time)
 
             # 1. Pose estimation on current frame
             pose_result = estimator.estimate(frame)
@@ -510,6 +512,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
             active_res = session_manager.active_tracking_result
 
             # State transition notifications
+            just_completed_set = (session.state == SessionState.COMPLETE and prev_session_state == SessionState.ACTIVE)
             if session.state != prev_session_state:
                 print(f"[STATE] Session transitioned -> {session.state.value}")
                 if session.state == SessionState.READY:
@@ -522,7 +525,6 @@ def run_pipeline(args: argparse.Namespace) -> int:
                     print("[STATE] Position recovered. Hold steady to resume active set...")
                 elif session.state == SessionState.COMPLETE:
                     print(f"[STATE] ★ SET COMPLETE! ★ Finished {session.completed_reps} reps in {session.elapsed_time:.1f}s.")
-                prev_session_state = session.state
 
             # Live In-Rep Coach evaluation (Architecture 3)
             live_coach_state = None
@@ -536,8 +538,9 @@ def run_pipeline(args: argparse.Namespace) -> int:
                     right_arm_state=r_st,
                 )
 
-            # Rep notifications & ML Form Evaluation during ACTIVE mode
-            if active_res and prev_session_state != SessionState.COMPLETE:
+            # Rep notifications & ML Form Evaluation during ACTIVE mode.
+            # Only process the final completed rep once when the set transitions from ACTIVE to COMPLETE.
+            if active_res and (session.state == SessionState.ACTIVE or just_completed_set):
                 completed_reps = []
                 if active_res.left_rep_completed and active_res.latest_left_rep:
                     completed_reps.append(active_res.latest_left_rep)
@@ -547,7 +550,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 for rep in completed_reps:
                     faults_str = f" | Faults: {', '.join(rep.quality_faults)}" if rep.quality_faults else ""
                     print(
-                        f"[REP] {rep.arm.capitalize()} Arm Rep #{rep.rep_number} complete! [{rep.quality}] "
+                        f"[REP] {rep.arm.capitalize()} {exercise_config.labeling_format} Rep #{rep.rep_number} complete! [{rep.quality}] "
                         f"(ROM: {rep.range_of_motion:.1f}°, Duration: {rep.duration:.2f}s | "
                         f"Tempo: C:{rep.concentric_duration:.1f}s P:{rep.peak_duration:.1f}s E:{rep.eccentric_duration:.1f}s [{rep.tempo_status}]{faults_str})"
                     )
@@ -601,6 +604,10 @@ def run_pipeline(args: argparse.Namespace) -> int:
                             f"-> Tier: {tier.value} {emoji}"
                         )
 
+            if session.state == SessionState.COMPLETE:
+                print("[INFO] Target rep goal reached; ending playback loop.")
+                break
+
             # 4. If CSV recording is active, log the frame
             if recorder.is_recording:
                 recorder.record_frame(
@@ -619,6 +626,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 is_recording=recorder.is_recording,
                 live_coach_state=live_coach_state,
                 last_evaluation=last_evaluation,
+                timestamp_sec=elapsed_sec,
             )
 
             # 6. Display frame
@@ -662,7 +670,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
             elif key == ord("-") or key == ord("_"):
                 session_manager.set_target_reps(max(1, session_manager.session.target_reps - 1))
                 print(f"[CONFIG] Target reps decreased -> {session_manager.session.target_reps}")
-            elif key == 32:  # SPACEBAR
+            elif key == 32:  # SPACEBAR — does NOT skip calibration; use [k] for that
                 if session.state == SessionState.COMPLETE:
                     session_manager.soft_start(pose_result, angle_metrics, timestamp_sec=elapsed_sec)
                     if session_manager.session.state == SessionState.READY:
@@ -672,12 +680,18 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 elif session.state in (SessionState.SETUP, SessionState.READY):
                     session_manager.start_active_set(timestamp_sec=elapsed_sec)
                     print("[INFO] Active set started manually via SPACE key.")
+            elif key == ord("k") or key == ord("K"):
+                if session.state == SessionState.CALIBRATION:
+                    session_manager.skip_calibration(timestamp_sec=elapsed_sec)
+                    print("[INFO] Practice calibration skipped via [k]. Starting ACTIVE set with nominal thresholds.")
             elif key == ord("s") or key == ord("S"):
                 session_manager.reset()
                 print("[INFO] Session reset! Returning to SETUP stage.")
             elif key == ord("c") or key == ord("C"):
                 session_manager.recalibrate_side()
                 print("[INFO] Side recalibration triggered! Returning to SIDE_CALIBRATION stage.")
+
+            prev_session_state = session.state
 
             # Check if user clicked window 'X' close button
             if cv2.getWindowProperty(window_name, cv2.WND_PROP_VISIBLE) < 1:

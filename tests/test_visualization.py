@@ -270,5 +270,152 @@ class TestPoseVisualizer(unittest.TestCase):
         self.assertGreater(np.sum(rendered), 0)
 
 
+class TestBilateralAndUnilateralHUD(unittest.TestCase):
+    """Test branching of HUD elements between bilateral and unilateral exercises."""
+
+    def setUp(self):
+        self.visualizer = PoseVisualizer()
+        self.frame = np.zeros((480, 640, 3), dtype=np.uint8)
+
+    def test_render_active_hud_bilateral_squat_branch(self):
+        from unittest.mock import patch
+        import cv2
+        from src.exercise.config import build_squat_config
+        from src.exercise.squat_state_machine import SquatState
+        from src.exercise.squat_tracker import SquatTrackingResult
+        from src.geometry.metrics import SquatObservationMetrics
+        from src.session.models import SessionState, WorkoutSession
+
+        config = build_squat_config(target_reps=5)
+        session = WorkoutSession(exercise=config, state=SessionState.ACTIVE, target_reps=5)
+        metrics = SquatObservationMetrics(left_knee=85.0, right_knee=85.0, torso=15.0)
+        squat_res = SquatTrackingResult(
+            state=SquatState.DESCENDING,
+            reps=2,
+            smoothed_angle=85.0,
+            phase_duration=1.2,
+            tempo_feedback="Good Pace",
+            knee_valgus_deviation=2.1,
+            torso_deviation=4.5,
+        )
+
+        with patch.object(cv2, "putText", wraps=cv2.putText) as mock_putText:
+            self.visualizer.draw_active_hud(
+                self.frame,
+                session=session,
+                curl_result=squat_res,
+                metrics=metrics,
+            )
+            drawn_strings = [call.args[1] for call in mock_putText.call_args_list]
+
+        # Exact bilateral string assertions
+        self.assertIn("State: DESCENDING", drawn_strings)
+        self.assertIn("Tempo: 1.2s  |  Good Pace", drawn_strings)
+        self.assertIn("REPS: 0 / 5 (5 remaining)", drawn_strings)
+        self.assertIn("Knee:    85.0 deg (Valgus: 2.1d)", drawn_strings)
+        self.assertIn("Torso:   15.0 deg (Dev: 4.5d)", drawn_strings)
+
+        # Confirm unilateral L/R arm labels are NOT present
+        self.assertFalse(any(s.startswith("L: ") for s in drawn_strings))
+        self.assertFalse(any(" | R: " in s for s in drawn_strings))
+        self.assertFalse(any("L Elbow:" in s for s in drawn_strings))
+        self.assertFalse(any("R Elbow:" in s for s in drawn_strings))
+
+    def test_render_active_hud_unilateral_curl_branch_preserved(self):
+        from unittest.mock import patch
+        import cv2
+        from src.exercise.config import ExerciseConfig
+        from src.exercise.curl_state_machine import CurlState
+        from src.exercise.curl_tracker import CurlTrackingResult
+        from src.geometry.metrics import SquatObservationMetrics
+        from src.session.models import SessionState, WorkoutSession
+
+        config = ExerciseConfig()
+        session = WorkoutSession(exercise=config, state=SessionState.ACTIVE, target_reps=10)
+        session.left_reps = 3
+        session.right_reps = 2
+        metrics = SquatObservationMetrics(left_elbow=75.0, right_elbow=160.0, torso=5.0)
+        curl_res = CurlTrackingResult(
+            left_state=CurlState.CURLING,
+            right_state=CurlState.EXTENDED,
+            left_reps=3,
+            right_reps=2,
+            left_phase_duration=1.1,
+            right_phase_duration=1.5,
+            left_smoothed_angle=75.0,
+            right_smoothed_angle=160.0,
+            left_upper_arm_deviation=3.2,
+            right_upper_arm_deviation=1.8,
+            left_tempo_status="ON_PACE",
+        )
+
+        with patch.object(cv2, "putText", wraps=cv2.putText) as mock_putText:
+            self.visualizer.draw_active_hud(
+                self.frame,
+                session=session,
+                curl_result=curl_res,
+                metrics=metrics,
+            )
+            drawn_strings = [call.args[1] for call in mock_putText.call_args_list]
+
+        # Exact unilateral string assertions
+        self.assertIn("L: 3 (CURLING) | R: 2 (EXTENDED)", drawn_strings)
+        self.assertIn("Tempo: L:1.1s R:1.5s  |  Pace OK", drawn_strings)
+        self.assertIn("L Elbow: 75.0 deg (Dev: 3.2d)", drawn_strings)
+        self.assertIn("R Elbow: 160.0 deg (Dev: 1.8d)", drawn_strings)
+        self.assertIn("Torso:   5.0 deg", drawn_strings)
+
+        # Confirm bilateral State: label is NOT present
+        self.assertFalse(any(s.startswith("State: ") for s in drawn_strings))
+
+    def test_render_complete_modal_bilateral(self):
+        from unittest.mock import patch
+        import cv2
+        from src.exercise.config import build_squat_config
+        from src.exercise.rep_result import RepResult
+        from src.session.models import SessionState, WorkoutSession
+
+        config = build_squat_config(target_reps=5)
+        session = WorkoutSession(exercise=config, state=SessionState.COMPLETE, target_reps=5)
+        session.reps = [
+            RepResult(
+                rep_number=i + 1,
+                arm="bilateral",
+                start_time=0.0,
+                end_time=1.0,
+                duration=1.0,
+                start_angle=160.0,
+                minimum_angle=80.0,
+                final_angle=160.0,
+                range_of_motion=80.0,
+            )
+            for i in range(5)
+        ]
+
+        with patch.object(cv2, "putText", wraps=cv2.putText) as mock_putText:
+            self.visualizer.draw_complete_modal(self.frame, session)
+            drawn_strings = [call.args[1] for call in mock_putText.call_args_list]
+
+        self.assertIn("Total Rep Records: 5 Reps", drawn_strings)
+        self.assertFalse(any("Left=" in s or "Right=" in s for s in drawn_strings))
+
+    def test_render_complete_modal_unilateral_preserved(self):
+        from unittest.mock import patch
+        import cv2
+        from src.exercise.config import ExerciseConfig
+        from src.session.models import SessionState, WorkoutSession
+
+        config = ExerciseConfig()
+        session = WorkoutSession(exercise=config, state=SessionState.COMPLETE, target_reps=10)
+        session.left_reps = 4
+        session.right_reps = 5
+
+        with patch.object(cv2, "putText", wraps=cv2.putText) as mock_putText:
+            self.visualizer.draw_complete_modal(self.frame, session)
+            drawn_strings = [call.args[1] for call in mock_putText.call_args_list]
+
+        self.assertIn("Total Rep Records: Left=4  Right=5", drawn_strings)
+
+
 if __name__ == "__main__":
     unittest.main()

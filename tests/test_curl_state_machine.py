@@ -233,6 +233,23 @@ class TestCurlStateMachine(unittest.TestCase):
 
         self.assertEqual(self.sm.rep_count, 0)
 
+    def test_velocity_aware_peak_release_requires_positive_motion(self):
+        """A jitter spike near the uncurling boundary must not flip CONTRACTED to UNCURLING without actual release velocity."""
+        self.sm.update(155.0, timestamp_sec=0.0)
+        self.sm.update(120.0, timestamp_sec=0.1)
+        self.sm.update(45.0, timestamp_sec=0.2)
+        self.sm.update(40.0, timestamp_sec=0.3)
+        self.assertEqual(self.sm.state, CurlState.CONTRACTED)
+
+        # Small angle increase with near-zero movement should not trigger a premature release.
+        self.sm.update(52.0, timestamp_sec=0.4)
+        self.assertEqual(self.sm.state, CurlState.CONTRACTED)
+
+        # Once motion reverses with sustained positive velocity, the state can release.
+        self.sm.update(72.0, timestamp_sec=0.5)
+        self.sm.update(90.0, timestamp_sec=0.6)
+        self.assertEqual(self.sm.state, CurlState.UNCURLING)
+
     def test_scenario_10_missing_angle_short_dropout(self):
         """Intermittent missing frames (e.g. 3 frames of None) should not drop rep tracking."""
         self.sm.update(155.0)

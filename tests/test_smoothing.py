@@ -58,6 +58,19 @@ class TestAngleSmoothingFilter(unittest.TestCase):
         f.reset()
         self.assertIsNone(f.current_value)
 
+    def test_dual_path_detector_preserves_peak_minima(self):
+        f = AngleSmoothingFilter(alpha=0.65, median_window=1)
+
+        smoothed_values = []
+        detector_values = []
+        for value in [100.0, 95.0, 90.0, 80.0]:
+            smoothed, detector = f.filter_pair(value)
+            smoothed_values.append(smoothed)
+            detector_values.append(detector)
+
+        self.assertLess(detector_values[-1], smoothed_values[-1])
+        self.assertLess(abs(detector_values[-1] - 80.0), abs(smoothed_values[-1] - 80.0))
+
 
 if __name__ == "__main__":
     unittest.main()
