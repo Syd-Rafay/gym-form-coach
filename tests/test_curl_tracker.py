@@ -119,5 +119,43 @@ class TestBicepCurlTracker(unittest.TestCase):
         self.assertEqual(tracker.left_state, CurlState.EXTENDED)
 
 
+    def test_detector_vs_smoothed_rep_counting_disagreement(self):
+        """Verify detector path catches a fast sharp peak that the smoothed path misses."""
+        from src.exercise.curl_state_machine import CurlStateMachine
+
+        thresholds = CurlThresholds(
+            extension_angle=140.0,
+            curling_angle=125.0,
+            contraction_angle=50.0,
+            uncurling_angle=65.0,
+            min_contraction_frames=1,
+            min_rep_frames=2,
+        )
+
+        # Tracker using default smoothing (alpha=0.65, median_window=3)
+        tracker = BicepCurlTracker(thresholds=thresholds, smoothing_alpha=0.65, median_window=3)
+        # Standalone state machine receiving smoothed angles directly
+        sm_smoothed_only = CurlStateMachine(thresholds=thresholds)
+
+        # Fast curl trajectory with sharp 1-frame contraction peak at 42.0 deg
+        angles = [155.0, 155.0, 155.0, 120.0, 80.0, 42.0, 75.0, 120.0, 150.0, 155.0]
+
+        for i, a in enumerate(angles):
+            t_sec = i * 0.1
+            res = tracker.update(a, a, timestamp_sec=t_sec)
+            sm_smoothed_only.update(res.left_smoothed_angle, timestamp_sec=t_sec)
+
+        # The smoothed path never dropped below 50 deg (smoothed minimum ~77.9 deg)
+        # so the smoothed-only state machine missed the rep:
+        self.assertEqual(sm_smoothed_only.rep_count, 0)
+        self.assertNotEqual(sm_smoothed_only.state, CurlState.EXTENDED)
+
+        # The detector path captured the contraction peak (minimum ~46.2 deg <= 50 deg)
+        # and correctly completed and counted the rep:
+        self.assertEqual(tracker.left_reps, 1)
+        self.assertEqual(tracker.right_reps, 1)
+        self.assertEqual(tracker.left_state, CurlState.EXTENDED)
+
+
 if __name__ == "__main__":
     unittest.main()
