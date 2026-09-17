@@ -16,7 +16,10 @@ Controls:
 
 import argparse
 import json
+import os
+import queue
 import sys
+import threading
 import time
 import traceback
 from typing import Optional
@@ -32,7 +35,7 @@ from src.exercise import (
     TempoTarget,
 )
 from src.geometry import extract_squat_angles
-from src.pose import PoseEstimator
+from src.pose import PoseEstimator, PoseResult
 from src.recording import AngleRecorder
 from src.session import SessionManager, SessionState
 from src.session.models import RepCountingMode
@@ -256,6 +259,44 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+class PoseInferenceWorker:
+    """Decoupled worker that computes pose estimation on captured frames asynchronously.
+
+    Ensures that every captured frame is processed without discarding computed results
+    due to temporary inference delays, while allowing the camera and display loops to run
+    at full frame rate.
+    """
+
+    def __init__(self, camera: Camera, estimator: PoseEstimator) -> None:
+        self.camera = camera
+        self.estimator = estimator
+        self.results_queue: "queue.Queue[PoseResult]" = queue.Queue()
+        self._stop_event = threading.Event()
+        self._worker_thread: Optional[threading.Thread] = None
+
+    def start(self) -> None:
+        self._stop_event.clear()
+        self._worker_thread = threading.Thread(target=self._run, daemon=True)
+        self._worker_thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._worker_thread is not None and self._worker_thread.is_alive():
+            self._worker_thread.join(timeout=1.0)
+
+    def _run(self) -> None:
+        while not self._stop_event.is_set():
+            packet = self.camera.get_queued_frame(block=True, timeout=0.05)
+            if packet is None:
+                continue
+            pose_result = self.estimator.estimate(
+                packet.frame,
+                timestamp_sec=packet.timestamp_sec,
+                frame_index=packet.frame_index,
+            )
+            self.results_queue.put(pose_result)
+
+
 def run_pipeline(args: argparse.Namespace) -> int:
     """Run the live camera capture, calibration, session lifecycle, and visualization loop.
 
@@ -453,12 +494,14 @@ def run_pipeline(args: argparse.Namespace) -> int:
                     file=sys.stderr,
                 )
             return 1
-
+        inference_worker: Optional[PoseInferenceWorker] = None
         if camera.is_video:
             print(f"[INFO] Video opened successfully ({camera.fps:.2f} FPS).")
         else:
             print(f"[INFO] Camera stream opened successfully ({camera.fps:.1f} FPS).")
             camera.start_capture_thread()
+            inference_worker = PoseInferenceWorker(camera, estimator)
+            inference_worker.start()
         print("[INFO] Controls:")
         print("  - [1/2/3] Select Grip: 1=Supinated, 2=Neutral (Hammer), 3=Pronated (Reverse)")
         print("  - [+/-] Adjust Target Reps")
@@ -476,6 +519,11 @@ def run_pipeline(args: argparse.Namespace) -> int:
         frame_idx = 0
         prev_session_state: Optional[SessionState] = None
         active_res: Optional[CurlTrackingResult] = None
+        session = session_manager.session
+        pose_result = PoseResult(has_pose=False, landmarks=[])
+        angle_metrics = {}
+        live_coach_state = None
+        elapsed_sec = 0.0
 
         while True:
 
@@ -486,151 +534,183 @@ def run_pipeline(args: argparse.Namespace) -> int:
                     break
                 frame_idx += 1
                 elapsed_sec = (frame_idx - 1) / camera.fps
+                pose_result = estimator.estimate(
+                    frame,
+                    timestamp_sec=elapsed_sec,
+                    frame_index=frame_idx,
+                )
+                incoming_results = [pose_result]
+                display_frame = frame
             else:
-                packet = camera.get_latest_frame()
-                if packet is None:
+                incoming_results = []
+                assert inference_worker is not None
+                while True:
+                    try:
+                        res = inference_worker.results_queue.get_nowait()
+                        incoming_results.append(res)
+                    except queue.Empty:
+                        break
+
+                display_packet = camera.get_latest_frame(timeout=0.01)
+                if display_packet is None and not incoming_results:
                     time.sleep(0.001)
                     continue
-                frame = packet.frame
-                frame_idx += 1
-                elapsed_sec = packet.timestamp_sec if packet.timestamp_sec > 0.0 else (time.perf_counter() - start_time)
-
-            # 1. Pose estimation on current frame
-            pose_result = estimator.estimate(frame)
-
-            # 2. Extract observable joint angles
-            angle_metrics = extract_squat_angles(
-                pose_result, min_visibility=args.min_detection_confidence
-            )
-
-            # 3. Update Session Manager lifecycle
-            session = session_manager.update(
-                pose=pose_result,
-                metrics=angle_metrics,
-                timestamp_sec=elapsed_sec,
-            )
-            active_res = session_manager.active_tracking_result
-
-            # State transition notifications
-            just_completed_set = (session.state == SessionState.COMPLETE and prev_session_state == SessionState.ACTIVE)
-            if session.state != prev_session_state:
-                print(f"[STATE] Session transitioned -> {session.state.value}")
-                if session.state == SessionState.READY:
-                    print("[STATE] Position held! Begin curling or press SPACE to start active set.")
-                elif session.state == SessionState.ACTIVE:
-                    print(f"[STATE] Active set in progress! Target: {session.target_reps} reps.")
-                elif session.state == SessionState.TEMPORARILY_INVALID:
-                    print("[STATE] Tracking lost/paused! Move back into camera frame to resume.")
-                elif session.state == SessionState.RECOVERY:
-                    print("[STATE] Position recovered. Hold steady to resume active set...")
-                elif session.state == SessionState.COMPLETE:
-                    print(f"[STATE] ★ SET COMPLETE! ★ Finished {session.completed_reps} reps in {session.elapsed_time:.1f}s.")
-
-            # Live In-Rep Coach evaluation (Architecture 3)
-            live_coach_state = None
-            if session.state == SessionState.ACTIVE and active_res:
-                l_st = active_res.left_state.value if active_res.left_state else "EXTENDED"
-                r_st = active_res.right_state.value if active_res.right_state else "EXTENDED"
-                live_coach_state = live_coach.evaluate_frame(
-                    metrics=angle_metrics,
-                    timestamp_sec=elapsed_sec,
-                    left_arm_state=l_st,
-                    right_arm_state=r_st,
-                )
-
-            # Rep notifications & ML Form Evaluation during ACTIVE mode.
-            # Only process the final completed rep once when the set transitions from ACTIVE to COMPLETE.
-            if active_res and (session.state == SessionState.ACTIVE or just_completed_set):
-                completed_reps = []
-                if active_res.left_rep_completed and active_res.latest_left_rep:
-                    completed_reps.append(active_res.latest_left_rep)
-                if active_res.right_rep_completed and active_res.latest_right_rep:
-                    completed_reps.append(active_res.latest_right_rep)
-
-                for rep in completed_reps:
-                    faults_str = f" | Faults: {', '.join(rep.quality_faults)}" if rep.quality_faults else ""
-                    print(
-                        f"[REP] {rep.arm.capitalize()} {exercise_config.labeling_format} Rep #{rep.rep_number} complete! [{rep.quality}] "
-                        f"(ROM: {rep.range_of_motion:.1f}°, Duration: {rep.duration:.2f}s | "
-                        f"Tempo: C:{rep.concentric_duration:.1f}s P:{rep.peak_duration:.1f}s E:{rep.eccentric_duration:.1f}s [{rep.tempo_status}]{faults_str})"
+                display_frame = display_packet.frame if display_packet is not None else None
+                if display_packet is not None:
+                    elapsed_sec = (
+                        display_packet.timestamp_sec
+                        if display_packet.timestamp_sec >= 0.0
+                        else (time.perf_counter() - start_time)
                     )
 
-                    # Architecture 1 Form Evaluation
-                    if prof_data is not None:
-                        score = 100.0
-                        for fault in rep.quality_faults:
-                            if "ELBOW_DRIFT" in fault:
-                                score -= 15.0
-                            elif "SWING" in fault:
-                                score -= 20.0
-                            elif "TORSO" in fault:
-                                score -= 20.0
-                            elif "INCOMPLETE_ROM" in fault:
-                                score -= 25.0
-                            else:
-                                score -= 10.0
-                        pred_score = float(max(20.0, min(100.0, score)))
-                        tier = RepTier.from_score(pred_score)
-                        last_evaluation = RepEvaluation(score=round(pred_score, 1), tier=tier)
-                    elif score_model is not None:
-                        feat_dict = {
-                            "minimum_angle": float(rep.minimum_angle),
-                            "range_of_motion": float(rep.range_of_motion),
-                            "concentric_duration": float(rep.concentric_duration),
-                            "eccentric_duration": float(rep.eccentric_duration),
-                            "peak_duration": float(rep.peak_duration),
-                            "max_upper_arm_dev": float(getattr(rep, "max_upper_arm_dev_in_rep", 8.0) or 8.0),
-                            "max_elbow_dev": float(getattr(rep, "max_elbow_dev_in_rep", 0.05) or 0.05),
-                            "max_torso_dev": float(getattr(rep, "max_torso_dev_in_rep", 5.0) or 5.0),
-                            "max_wrist_lateral_dev": float(getattr(rep, "max_wrist_lateral_dev_in_rep", 0.05) or 0.05),
-                        }
-                        pred_score = float(np.clip(score_model.predict(pd.DataFrame([feat_dict]))[0], 0.0, 100.0))
-                        tier = RepTier.from_score(pred_score)
-                        last_evaluation = RepEvaluation(score=round(pred_score, 1), tier=tier)
+            for res in incoming_results:
+                pose_result = res
+                if pose_result.frame_index is not None:
+                    res_frame_idx = pose_result.frame_index
+                else:
+                    frame_idx += 1
+                    res_frame_idx = frame_idx
 
-                    if last_evaluation is not None:
-                        tier = last_evaluation.tier
-                        pred_score = last_evaluation.score
-                        tier_emojis = {
-                            "EXCELLENT": "🏆",
-                            "GOOD": "✅",
-                            "FAIR": "⚠️",
-                            "POOR": "❌",
-                            "INVALID": "🚫",
-                        }
-                        emoji = tier_emojis.get(tier.value, "")
+                res_elapsed_sec = (
+                    pose_result.timestamp_sec
+                    if pose_result.timestamp_sec is not None and pose_result.timestamp_sec >= 0.0
+                    else elapsed_sec
+                )
+
+                # 2. Extract observable joint angles
+                angle_metrics = extract_squat_angles(
+                    pose_result, min_visibility=args.min_detection_confidence
+                )
+
+                # 3. Update Session Manager lifecycle
+                session = session_manager.update(
+                    pose=pose_result,
+                    metrics=angle_metrics,
+                    timestamp_sec=res_elapsed_sec,
+                )
+                active_res = session_manager.active_tracking_result
+
+                # State transition notifications
+                just_completed_set = (session.state == SessionState.COMPLETE and prev_session_state == SessionState.ACTIVE)
+                if session.state != prev_session_state:
+                    print(f"[STATE] Session transitioned -> {session.state.value}")
+                    if session.state == SessionState.READY:
+                        print("[STATE] Position held! Begin curling or press SPACE to start active set.")
+                    elif session.state == SessionState.ACTIVE:
+                        print(f"[STATE] Active set in progress! Target: {session.target_reps} reps.")
+                    elif session.state == SessionState.TEMPORARILY_INVALID:
+                        print("[STATE] Tracking lost/paused! Move back into camera frame to resume.")
+                    elif session.state == SessionState.RECOVERY:
+                        print("[STATE] Position recovered. Hold steady to resume active set...")
+                    elif session.state == SessionState.COMPLETE:
+                        print(f"[STATE] ★ SET COMPLETE! ★ Finished {session.completed_reps} reps in {session.elapsed_time:.1f}s.")
+
+                # Live In-Rep Coach evaluation (Architecture 3)
+                live_coach_state = None
+                if session.state == SessionState.ACTIVE and active_res:
+                    l_st = active_res.left_state.value if active_res.left_state else "EXTENDED"
+                    r_st = active_res.right_state.value if active_res.right_state else "EXTENDED"
+                    live_coach_state = live_coach.evaluate_frame(
+                        metrics=angle_metrics,
+                        timestamp_sec=res_elapsed_sec,
+                        left_arm_state=l_st,
+                        right_arm_state=r_st,
+                    )
+
+                # Rep notifications & ML Form Evaluation during ACTIVE mode.
+                # Only process the final completed rep once when the set transitions from ACTIVE to COMPLETE.
+                if active_res and (session.state == SessionState.ACTIVE or just_completed_set):
+                    completed_reps = []
+                    if active_res.left_rep_completed and active_res.latest_left_rep:
+                        completed_reps.append(active_res.latest_left_rep)
+                    if active_res.right_rep_completed and active_res.latest_right_rep:
+                        completed_reps.append(active_res.latest_right_rep)
+
+                    for rep in completed_reps:
+                        faults_str = f" | Faults: {', '.join(rep.quality_faults)}" if rep.quality_faults else ""
                         print(
-                            f"[AI FORM SCORE] Rep #{rep.rep_number}: {pred_score:.0f}/100 "
-                            f"-> Tier: {tier.value} {emoji}"
+                            f"[REP] {rep.arm.capitalize()} {exercise_config.labeling_format} Rep #{rep.rep_number} complete! [{rep.quality}] "
+                            f"(ROM: {rep.range_of_motion:.1f}°, Duration: {rep.duration:.2f}s | "
+                            f"Tempo: C:{rep.concentric_duration:.1f}s P:{rep.peak_duration:.1f}s E:{rep.eccentric_duration:.1f}s [{rep.tempo_status}]{faults_str})"
                         )
+
+                        # Architecture 1 Form Evaluation
+                        if prof_data is not None:
+                            score = 100.0
+                            for fault in rep.quality_faults:
+                                if "ELBOW_DRIFT" in fault:
+                                    score -= 15.0
+                                elif "SWING" in fault:
+                                    score -= 20.0
+                                elif "TORSO" in fault:
+                                    score -= 20.0
+                                elif "INCOMPLETE_ROM" in fault:
+                                    score -= 25.0
+                                else:
+                                    score -= 10.0
+                            pred_score = float(max(20.0, min(100.0, score)))
+                            tier = RepTier.from_score(pred_score)
+                            last_evaluation = RepEvaluation(score=round(pred_score, 1), tier=tier)
+                        elif score_model is not None:
+                            feat_dict = {
+                                "minimum_angle": float(rep.minimum_angle),
+                                "range_of_motion": float(rep.range_of_motion),
+                                "concentric_duration": float(rep.concentric_duration),
+                                "eccentric_duration": float(rep.eccentric_duration),
+                                "peak_duration": float(rep.peak_duration),
+                                "max_upper_arm_dev": float(getattr(rep, "max_upper_arm_dev_in_rep", 8.0) or 8.0),
+                                "max_elbow_dev": float(getattr(rep, "max_elbow_dev_in_rep", 0.05) or 0.05),
+                                "max_torso_dev": float(getattr(rep, "max_torso_dev_in_rep", 5.0) or 5.0),
+                                "max_wrist_lateral_dev": float(getattr(rep, "max_wrist_lateral_dev_in_rep", 0.05) or 0.05),
+                            }
+                            pred_score = float(np.clip(score_model.predict(pd.DataFrame([feat_dict]))[0], 0.0, 100.0))
+                            tier = RepTier.from_score(pred_score)
+                            last_evaluation = RepEvaluation(score=round(pred_score, 1), tier=tier)
+
+                        if last_evaluation is not None:
+                            tier = last_evaluation.tier
+                            pred_score = last_evaluation.score
+                            tier_emojis = {
+                                "EXCELLENT": "🏆",
+                                "GOOD": "✅",
+                                "FAIR": "⚠️",
+                                "POOR": "❌",
+                                "INVALID": "🚫",
+                            }
+                            emoji = tier_emojis.get(tier.value, "")
+                            print(
+                                f"[AI FORM SCORE] Rep #{rep.rep_number}: {pred_score:.0f}/100 "
+                                f"-> Tier: {tier.value} {emoji}"
+                            )
+
+                # 4. If CSV recording is active, log the frame
+                if recorder.is_recording:
+                    recorder.record_frame(
+                        frame_idx=res_frame_idx,
+                        timestamp_sec=res_elapsed_sec,
+                        metrics=angle_metrics,
+                    )
 
             if session.state == SessionState.COMPLETE:
                 print("[INFO] Target rep goal reached; ending playback loop.")
                 break
 
-            # 4. If CSV recording is active, log the frame
-            if recorder.is_recording:
-                recorder.record_frame(
-                    frame_idx=frame_idx,
-                    timestamp_sec=elapsed_sec,
+            if display_frame is not None:
+                # 5. Render context-aware UI
+                rendered_frame = visualizer.render(
+                    frame=display_frame,
+                    pose_result=pose_result,
+                    session=session,
                     metrics=angle_metrics,
+                    curl_result=active_res,
+                    is_recording=recorder.is_recording,
+                    live_coach_state=live_coach_state,
+                    last_evaluation=last_evaluation,
+                    timestamp_sec=elapsed_sec,
                 )
 
-            # 5. Render context-aware UI
-            rendered_frame = visualizer.render(
-                frame=frame,
-                pose_result=pose_result,
-                session=session,
-                metrics=angle_metrics,
-                curl_result=active_res,
-                is_recording=recorder.is_recording,
-                live_coach_state=live_coach_state,
-                last_evaluation=last_evaluation,
-                timestamp_sec=elapsed_sec,
-            )
-
-            # 6. Display frame
-            visualizer.show(window_name, rendered_frame)
+                # 6. Display frame
+                visualizer.show(window_name, rendered_frame)
 
             # 7. Check keyboard input and frame pacing
             if camera.is_video:
@@ -709,6 +789,8 @@ def run_pipeline(args: argparse.Namespace) -> int:
         return 1
     finally:
         print("[INFO] Cleaning up and releasing resources...")
+        if inference_worker is not None:
+            inference_worker.stop()
         if recorder.is_recording:
             saved_path = recorder.stop()
             print(f"[INFO] Finalized CSV recording -> {saved_path}")

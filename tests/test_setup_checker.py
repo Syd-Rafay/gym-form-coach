@@ -169,6 +169,31 @@ class TestSetupChecker(unittest.TestCase):
         self.assertGreater(result.recommended_elbow_y_tolerance, 0.0)
         self.assertGreaterEqual(result.confidence, 0.0)
 
+    def test_profile_noise_handles_fluctuating_landmark_visibility(self):
+        """Verify profile_noise does not crash when landmarks drop in and out between frames."""
+        pose = create_mock_pose()
+
+        # Frame 1: 3 metrics present
+        m1 = SquatObservationMetrics(left_elbow=150.0, right_elbow=150.0, torso=10.0)
+        p1 = self.checker.profile_noise(pose, m1)
+        self.assertEqual(p1.sample_count, 1)
+
+        # Frame 2: right_elbow drops to None (2 metrics) - previously raised ValueError broadcast mismatch (2,) (3,)
+        m2 = SquatObservationMetrics(left_elbow=152.0, right_elbow=None, torso=11.0)
+        p2 = self.checker.profile_noise(pose, m2)
+        self.assertGreaterEqual(p2.sample_count, 1)
+        self.assertGreater(p2.mean_abs_deviation_deg, 0.0)
+
+        # Frame 3: only right_elbow present (1 metric)
+        m3 = SquatObservationMetrics(left_elbow=None, right_elbow=149.0, torso=None)
+        p3 = self.checker.profile_noise(pose, m3)
+        self.assertGreaterEqual(p3.sample_count, 2)
+
+        # Frame 4: all metrics restored
+        m4 = SquatObservationMetrics(left_elbow=151.0, right_elbow=150.0, torso=10.5)
+        p4 = self.checker.profile_noise(pose, m4)
+        self.assertGreaterEqual(p4.sample_count, 3)
+
 
 if __name__ == "__main__":
     unittest.main()

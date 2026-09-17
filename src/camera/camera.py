@@ -55,7 +55,7 @@ class Camera:
         self._rotation_code: Optional[int] = None
         self._capture_thread: Optional[threading.Thread] = None
         self._capture_stop_event = threading.Event()
-        self._capture_queue: "queue.Queue[FramePacket]" = queue.Queue(maxsize=2)
+        self._capture_queue: "queue.Queue[FramePacket]" = queue.Queue(maxsize=120)
         self._latest_packet: Optional[FramePacket] = None
         self._packet_lock = threading.Lock()
         self._frame_index = 0
@@ -277,22 +277,30 @@ class Camera:
             self._record_capture_sample(time.monotonic())
             self._enqueue_packet(packet)
 
-    def get_latest_frame(self) -> Optional[FramePacket]:
-        """Return the newest packet captured by the background thread, if any."""
-        latest_packet: Optional[FramePacket] = None
-        while True:
-            try:
-                latest_packet = self._capture_queue.get_nowait()
-            except queue.Empty:
-                break
+    def get_latest_frame(self, timeout: Optional[float] = 0.5) -> Optional[FramePacket]:
+        """Return the newest packet captured by the background thread, if any.
 
-        if latest_packet is not None:
+        This call is non-destructive to the sequential inference queue, allowing the
+        display loop to render real-time frames without dropping inference frames.
+        """
+        deadline = time.monotonic() + (timeout if timeout is not None else 0.0)
+        while True:
             with self._packet_lock:
-                self._latest_packet = latest_packet
+                if self._latest_packet is not None:
+                    return self._latest_packet
+            if timeout is None or time.monotonic() >= deadline:
+                break
+            time.sleep(0.001)
 
         with self._packet_lock:
-            packet = self._latest_packet
-        return packet
+            return self._latest_packet
+
+    def get_queued_frame(self, block: bool = True, timeout: Optional[float] = None) -> Optional[FramePacket]:
+        """Retrieve the next sequential FramePacket from the capture queue in FIFO order."""
+        try:
+            return self._capture_queue.get(block=block, timeout=timeout)
+        except queue.Empty:
+            return None
 
     def stop_capture_thread(self) -> None:
         """Stop the background capture thread and release the camera resource."""

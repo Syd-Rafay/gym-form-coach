@@ -186,7 +186,8 @@ class SetupChecker:
         self._is_confirmed_ready: bool = False
         self._missing_pose_count: int = 0
         self._noise_history: Deque[Tuple[float, float, float, float]] = deque(maxlen=60)
-        self._last_noise_sample: Optional[Tuple[float, float, float]] = None
+        self._last_noise_dict: Dict[str, float] = {}
+        self._last_noise_sample: Optional[Tuple[float, ...]] = None
         self._last_noise_profile: NoiseProfile = NoiseProfile()
 
     @property
@@ -218,6 +219,7 @@ class SetupChecker:
         self._is_confirmed_ready = False
         self._missing_pose_count = 0
         self._noise_history.clear()
+        self._last_noise_dict.clear()
         self._last_noise_sample = None
         self._last_noise_profile = NoiseProfile()
 
@@ -230,23 +232,27 @@ class SetupChecker:
         if pose is None or metrics is None:
             return self._last_noise_profile
 
-        current_sample: List[float] = []
-        for value in (metrics.left_elbow, metrics.right_elbow, metrics.torso):
+        current_dict: Dict[str, float] = {}
+        for name, value in (
+            ("left_elbow", metrics.left_elbow),
+            ("right_elbow", metrics.right_elbow),
+            ("torso", metrics.torso),
+        ):
             if value is None:
                 continue
             numeric = float(value)
             if math.isnan(numeric) or math.isinf(numeric):
                 continue
-            current_sample.append(numeric)
+            current_dict[name] = numeric
 
-        if not current_sample:
+        if not current_dict:
             return self._last_noise_profile
 
-        values = np.asarray(current_sample, dtype=float)
+        values = np.asarray(list(current_dict.values()), dtype=float)
         mean_value = float(np.mean(values))
-        if self._last_noise_sample is None:
-            self._last_noise_sample = tuple(current_sample)
-            zero_delta = np.zeros_like(values)
+        if not self._last_noise_dict:
+            self._last_noise_dict = dict(current_dict)
+            self._last_noise_sample = tuple(current_dict.values())
             profile = NoiseProfile(
                 mean_abs_deviation_deg=0.0,
                 std_deg=0.0,
@@ -258,10 +264,15 @@ class SetupChecker:
             self._last_noise_profile = profile
             return profile
 
-        prev = np.asarray(self._last_noise_sample, dtype=float)
-        self._last_noise_sample = tuple(current_sample)
+        common_keys = [k for k in current_dict if k in self._last_noise_dict]
+        if common_keys:
+            delta = np.asarray([abs(current_dict[k] - self._last_noise_dict[k]) for k in common_keys], dtype=float)
+        else:
+            delta = np.zeros(len(current_dict), dtype=float)
 
-        delta = np.abs(values - prev)
+        self._last_noise_dict.update(current_dict)
+        self._last_noise_sample = tuple(current_dict.values())
+
         noise_deg = float(np.mean(delta))
         peak_noise = float(np.max(delta))
         motion_floor = max(1.0, noise_deg * 1.75, peak_noise * 0.5)

@@ -82,6 +82,8 @@ class PoseResult:
     has_pose: bool
     landmarks: List[Landmark] = field(default_factory=list)
     world_landmarks: List[Landmark] = field(default_factory=list)
+    timestamp_sec: Optional[float] = None
+    frame_index: Optional[int] = None
 
     @property
     def has_world_landmarks(self) -> bool:

@@ -40,17 +40,24 @@ class PoseEstimator:
             min_tracking_confidence=min_tracking_confidence,
         )
 
-    def estimate(self, frame_bgr: np.ndarray) -> PoseResult:
+    def estimate(
+        self,
+        frame_bgr: np.ndarray,
+        timestamp_sec: Optional[float] = None,
+        frame_index: Optional[int] = None,
+    ) -> PoseResult:
         """Process a BGR frame and return custom PoseResult.
 
         Args:
             frame_bgr: Input BGR image from OpenCV.
+            timestamp_sec: Optional source capture timestamp in seconds.
+            frame_index: Optional source capture frame index.
 
         Returns:
             PoseResult: Custom decoupled pose landmark results.
         """
         if frame_bgr is None or frame_bgr.size == 0:
-            return PoseResult(has_pose=False, landmarks=[])
+            return PoseResult(has_pose=False, landmarks=[], timestamp_sec=timestamp_sec, frame_index=frame_index)
 
         # MediaPipe requires RGB format
         frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
@@ -59,7 +66,7 @@ class PoseEstimator:
         results = self._pose.process(frame_rgb)
 
         if not results.pose_landmarks or not results.pose_landmarks.landmark:
-            return PoseResult(has_pose=False, landmarks=[])
+            return PoseResult(has_pose=False, landmarks=[], timestamp_sec=timestamp_sec, frame_index=frame_index)
 
         landmarks = []
         for idx, mp_lm in enumerate(results.pose_landmarks.landmark):
@@ -90,7 +97,13 @@ class PoseEstimator:
                     )
                 )
 
-        return PoseResult(has_pose=True, landmarks=landmarks, world_landmarks=world_landmarks)
+        return PoseResult(
+            has_pose=True,
+            landmarks=landmarks,
+            world_landmarks=world_landmarks,
+            timestamp_sec=timestamp_sec,
+            frame_index=frame_index,
+        )
 
     def close(self) -> None:
         """Release MediaPipe Pose resources."""
