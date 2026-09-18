@@ -63,6 +63,7 @@ class Camera:
         self._capture_started_monotonic: Optional[float] = None
         self._capture_frames_seen: int = 0
         self._dropped_frames_count: int = 0
+        self._last_drop_warn_sec: float = 0.0
         self._capture_fps: float = 0.0
 
     @property
@@ -198,6 +199,14 @@ class Camera:
             except queue.Empty:
                 pass
             self._dropped_frames_count += 1
+            now = time.monotonic()
+            if now - self._last_drop_warn_sec >= 1.0:
+                print(
+                    f"[WARN] Camera: capture queue full (dropped {self._dropped_frames_count} frames total). "
+                    "Inference pipeline is slower than camera frame acquisition.",
+                    flush=True,
+                )
+                self._last_drop_warn_sec = now
             self._capture_queue.put_nowait(packet)
 
         with self._packet_lock:

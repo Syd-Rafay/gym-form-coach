@@ -89,6 +89,8 @@ class RepValidationContext:
     start_wrist_x: Optional[float] = None
     max_wrist_lateral_dev_2d: float = 0.0
     min_wrist_shoulder_dist: Optional[float] = None
+    min_wrist_contra_shoulder_dist: Optional[float] = None
+    max_midline_crossing_ratio: float = 0.0
     max_upper_arm_dev: float = 0.0
 
     # --- Squat kinematics (new) ---
@@ -136,7 +138,7 @@ class WristRisesValidityRule(RepValidityRule):
 
         # 2. Cross-body reach (diagonal reaching across midline)
         if ctx.start_wrist_3d_x is not None and ctx.max_wrist_lateral_dev_3d > 0.0:
-            max_cb_3d = getattr(thresholds, "max_cross_body_lateral_deviation_3d", 0.25)
+            max_cb_3d = getattr(thresholds, "max_cross_body_lateral_deviation_3d", 0.20)
             if ctx.max_wrist_lateral_dev_3d > max_cb_3d:
                 is_genuine = False
                 rejection_faults.append(
@@ -151,7 +153,7 @@ class WristRisesValidityRule(RepValidityRule):
                     f"EXCESSIVE_LATERAL_WRIST_DISPLACEMENT / CROSS_BODY_REACH ({ctx.max_wrist_lateral_dev_2d:.2f} > {max_cb_2d:.2f})"
                 )
 
-        # 3. Minimum wrist-to-shoulder distance (reject hand tapping shoulder)
+        # 3. Minimum wrist-to-shoulder distance (reject hand tapping ipsilateral shoulder)
         if ctx.min_wrist_shoulder_dist is not None:
             min_ws = getattr(thresholds, "min_wrist_shoulder_dist", 0.07) * ctx.scale_factor
             if ctx.min_wrist_shoulder_dist < min_ws:
@@ -159,6 +161,23 @@ class WristRisesValidityRule(RepValidityRule):
                 rejection_faults.append(
                     f"WRIST_TOO_CLOSE_TO_SHOULDER ({ctx.min_wrist_shoulder_dist:.2f} < {min_ws:.2f})"
                 )
+
+        # 3b. Minimum wrist-to-opposite-shoulder distance (reject hand touching opposite shoulder)
+        if ctx.min_wrist_contra_shoulder_dist is not None:
+            min_contra_ws = getattr(thresholds, "min_wrist_contra_shoulder_dist", 0.12) * ctx.scale_factor
+            if ctx.min_wrist_contra_shoulder_dist < min_contra_ws:
+                is_genuine = False
+                rejection_faults.append(
+                    f"CROSS_BODY_OPPOSITE_SHOULDER_TOUCH / EXCESSIVE_LATERAL_WRIST_DISPLACEMENT ({ctx.min_wrist_contra_shoulder_dist:.2f} < {min_contra_ws:.2f})"
+                )
+
+        # 3c. Body midline crossing along inter-shoulder axis
+        max_midline = getattr(thresholds, "max_midline_crossing_ratio", 0.50)
+        if ctx.max_midline_crossing_ratio > max_midline:
+            is_genuine = False
+            rejection_faults.append(
+                f"CROSS_BODY_MIDLINE_CROSSING / EXCESSIVE_LATERAL_WRIST_DISPLACEMENT ({ctx.max_midline_crossing_ratio:.2f} > {max_midline:.2f})"
+            )
 
         # 4. Wild non-curl shoulder hoist (extreme flail)
         max_swing = getattr(thresholds, "max_wild_swing_deviation_deg", 42.0)

@@ -342,8 +342,10 @@ class CurlThresholds:
         # 7. Core rep detection / movement gate parameters
         min_wrist_vertical_travel: float = 0.08,
         max_cross_body_lateral_deviation: float = 0.20,
-        max_cross_body_lateral_deviation_3d: float = 0.25,
+        max_cross_body_lateral_deviation_3d: float = 0.20,
         min_wrist_shoulder_dist: float = 0.07,
+        min_wrist_contra_shoulder_dist: float = 0.12,
+        max_midline_crossing_ratio: float = 0.50,
         max_wild_swing_deviation_deg: float = 42.0,
         enable_movement_gate: bool = True,
         # 8. Wave-detector settings
@@ -437,6 +439,8 @@ class CurlThresholds:
         self.max_cross_body_lateral_deviation: float = max_cross_body_lateral_deviation
         self.max_cross_body_lateral_deviation_3d: float = max_cross_body_lateral_deviation_3d
         self.min_wrist_shoulder_dist: float = min_wrist_shoulder_dist
+        self.min_wrist_contra_shoulder_dist: float = min_wrist_contra_shoulder_dist
+        self.max_midline_crossing_ratio: float = max_midline_crossing_ratio
         self.max_wild_swing_deviation_deg: float = max_wild_swing_deviation_deg
         self.enable_movement_gate: bool = enable_movement_gate
 
@@ -624,6 +628,8 @@ class CurlStateMachine:
         self._current_elbow_dev_3d: float = 0.0
         self._max_elbow_dev_3d_in_rep: float = 0.0
         self._min_wrist_shoulder_dist_in_rep: Optional[float] = None
+        self._min_wrist_contra_shoulder_dist_in_rep: Optional[float] = None
+        self._max_midline_crossing_ratio_in_rep: float = 0.0
 
         # Torso stability state
         self._baseline_torso_angle: Optional[float] = None
@@ -809,6 +815,8 @@ class CurlStateMachine:
         body_scale: Optional[float] = None,
         shoulder_pos: Optional[Tuple[float, float]] = None,
         shoulder_3d_x: Optional[float] = None,
+        contra_shoulder_pos: Optional[Tuple[float, float]] = None,
+        contra_shoulder_3d_x: Optional[float] = None,
         elbow_pos: Optional[Tuple[float, float]] = None,
         elbow_3d: Optional[Tuple[float, float, float]] = None,
         torso_angle: Optional[float] = None,
@@ -961,6 +969,25 @@ class CurlStateMachine:
                     else:
                         self._min_wrist_shoulder_dist_in_rep = min(
                             self._min_wrist_shoulder_dist_in_rep, dist_ws
+                        )
+
+            if contra_shoulder_pos is not None:
+                dist_cws = math.hypot(wx - contra_shoulder_pos[0], wy - contra_shoulder_pos[1])
+                if self._state != CurlState.EXTENDED:
+                    if self._min_wrist_contra_shoulder_dist_in_rep is None:
+                        self._min_wrist_contra_shoulder_dist_in_rep = dist_cws
+                    else:
+                        self._min_wrist_contra_shoulder_dist_in_rep = min(
+                            self._min_wrist_contra_shoulder_dist_in_rep, dist_cws
+                        )
+
+            if shoulder_pos is not None and contra_shoulder_pos is not None:
+                dx_body = contra_shoulder_pos[0] - shoulder_pos[0]
+                if abs(dx_body) > 0.05:
+                    ratio = (wx - shoulder_pos[0]) / dx_body
+                    if self._state != CurlState.EXTENDED:
+                        self._max_midline_crossing_ratio_in_rep = max(
+                            self._max_midline_crossing_ratio_in_rep, ratio
                         )
 
         if elbow_pos is not None:
@@ -1546,6 +1573,8 @@ class CurlStateMachine:
                         start_wrist_x=self._rep_start_wrist_x,
                         max_wrist_lateral_dev_2d=self._max_wrist_lateral_dev_in_rep,
                         min_wrist_shoulder_dist=self._min_wrist_shoulder_dist_in_rep,
+                        min_wrist_contra_shoulder_dist=self._min_wrist_contra_shoulder_dist_in_rep,
+                        max_midline_crossing_ratio=self._max_midline_crossing_ratio_in_rep,
                         max_upper_arm_dev=self._max_upper_arm_dev_in_rep,
                         scale_factor=scale_factor,
                     )
@@ -1723,6 +1752,8 @@ class CurlStateMachine:
                 self._current_elbow_dev_3d = 0.0
                 self._max_elbow_dev_3d_in_rep = 0.0
                 self._min_wrist_shoulder_dist_in_rep = None
+                self._min_wrist_contra_shoulder_dist_in_rep = None
+                self._max_midline_crossing_ratio_in_rep = 0.0
                 self._velocity_ema = 0.0
                 self._negative_velocity_frames = 0
                 self._positive_velocity_frames = 0
@@ -1780,6 +1811,8 @@ class CurlStateMachine:
         self._current_elbow_dev_3d = 0.0
         self._max_elbow_dev_3d_in_rep = 0.0
         self._min_wrist_shoulder_dist_in_rep = None
+        self._min_wrist_contra_shoulder_dist_in_rep = None
+        self._max_midline_crossing_ratio_in_rep = 0.0
         self._baseline_torso_angle = None
         self._current_torso_deviation = 0.0
         self._max_torso_dev_in_rep = 0.0

@@ -40,18 +40,23 @@ def main() -> None:
 
     start = time.monotonic()
     rep_count_pose: PoseResult = PoseResult(has_pose=False, landmarks=[])
+    display_pose: Optional[PoseResult] = None
     last_log = start
 
     while True:
         now = time.monotonic()
 
+        # Display path: peek newest available before draining, or fallback to popped results
+        newest = inference_worker.peek_newest()
+        if newest is not None:
+            display_pose = newest
+
         # Rep-counting path: drain ALL queued results in FIFO order (zero drops).
         results = inference_worker.pop_all_ordered()
         if results:
             rep_count_pose = results[-1]
-
-        # Display path: always the newest available (non-destructive peek).
-        display_pose = inference_worker.peek_newest()
+            if display_pose is None:
+                display_pose = results[-1]
 
         # Sample latest camera frame for lag reference.
         display_packet = camera.get_latest_frame(timeout=0.005)
