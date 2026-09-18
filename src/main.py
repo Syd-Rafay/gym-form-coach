@@ -15,6 +15,7 @@ Controls:
 """
 
 import argparse
+import collections
 import json
 import os
 import queue
@@ -22,7 +23,7 @@ import sys
 import threading
 import time
 import traceback
-from typing import Optional
+from typing import Optional, List
 import cv2
 
 from src.camera import Camera
@@ -262,17 +263,77 @@ def parse_args() -> argparse.Namespace:
 class PoseInferenceWorker:
     """Decoupled worker that computes pose estimation on captured frames asynchronously.
 
-    Ensures that every captured frame is processed without discarding computed results
-    due to temporary inference delays, while allowing the camera and display loops to run
-    at full frame rate.
+    Two-path design:
+    - Rep-counting path: pop_oldest() drains results in strict FIFO order.
+      Under normal load (inference roughly keeping pace with capture) zero results
+      are ever dropped. Under sustained overload the deque overflows and oldest
+      results are evicted — this is logged as a warning.
+    - Display path: peek_newest() reads the most recent available result without
+      consuming it, so display always shows the freshest skeleton with no lag.
+
+    Inference runs on every captured frame — no pre-inference drops.
     """
+
+    # Deque capacity: 600 results = 20 seconds at 30 fps. Overflow only occurs
+    # when the main loop stalls for >20 s, which is not a normal operating condition.
+    _RESULTS_MAXLEN: int = 600
 
     def __init__(self, camera: Camera, estimator: PoseEstimator) -> None:
         self.camera = camera
         self.estimator = estimator
-        self.results_queue: "queue.Queue[PoseResult]" = queue.Queue()
+        # Shared deque: worker appends right, rep-counting pops left,
+        # display peeks right — all protected by _results_lock.
+        self._results: "collections.deque[PoseResult]" = collections.deque(
+            maxlen=self._RESULTS_MAXLEN
+        )
+        self._results_lock = threading.Lock()
+        self._overflow_count: int = 0
+        self._last_overflow_warn_sec: float = 0.0
         self._stop_event = threading.Event()
         self._worker_thread: Optional[threading.Thread] = None
+
+        # Backward-compatible alias so existing code that uses
+        # inference_worker.results_queue.get_nowait() keeps working.
+        self.results_queue = _DequeQueueShim(self)
+
+    # ------------------------------------------------------------------
+    # Public two-path API
+    # ------------------------------------------------------------------
+
+    def pop_oldest(self) -> Optional["PoseResult"]:
+        """Remove and return the oldest inference result (rep-counting path).
+
+        Returns None if no result is currently available.
+        """
+        with self._results_lock:
+            if self._results:
+                return self._results.popleft()
+            return None
+
+    def pop_all_ordered(self) -> "List[PoseResult]":
+        """Remove and return all currently queued results in FIFO order.
+
+        Used by the main loop to drain the rep-counting backlog each iteration.
+        """
+        with self._results_lock:
+            results = list(self._results)
+            self._results.clear()
+            return results
+
+    def peek_newest(self) -> Optional["PoseResult"]:
+        """Return the most recent inference result without consuming it (display path).
+
+        Returns None if no result is available yet.
+        """
+        with self._results_lock:
+            if self._results:
+                return self._results[-1]
+            return None
+
+    def pending_count(self) -> int:
+        """Return the number of results queued but not yet consumed by rep-counting."""
+        with self._results_lock:
+            return len(self._results)
 
     def start(self) -> None:
         self._stop_event.clear()
@@ -286,31 +347,53 @@ class PoseInferenceWorker:
 
     def _run(self) -> None:
         while not self._stop_event.is_set():
-            # Block until at least one captured frame is available.
+            # Block until a captured frame is available — inference runs on EVERY frame.
             packet = self.camera.get_queued_frame(block=True, timeout=0.05)
             if packet is None:
                 continue
-
-            # Drain any additional frames that queued up while the previous
-            # inference call was running. Keep only the newest one — discarding
-            # intermediate frames prevents the capture queue from growing to its
-            # 120-frame cap and making inference perpetually 4+ seconds stale.
-            # Rep-counting is unaffected: every inference *result* still goes
-            # into results_queue in strict FIFO order; what we skip here are
-            # pre-inference raw frames the smoother/state-machine would never
-            # have seen anyway at real inference throughput.
-            while True:
-                next_packet = self.camera.get_queued_frame(block=False)
-                if next_packet is None:
-                    break
-                packet = next_packet  # discard older, keep newest
 
             pose_result = self.estimator.estimate(
                 packet.frame,
                 timestamp_sec=packet.timestamp_sec,
                 frame_index=packet.frame_index,
             )
-            self.results_queue.put(pose_result)
+
+            with self._results_lock:
+                if len(self._results) >= self._RESULTS_MAXLEN:
+                    # Deque is full — the oldest result will be evicted by maxlen.
+                    # This only happens under severe sustained overload.
+                    self._overflow_count += 1
+                    now = time.monotonic()
+                    if now - self._last_overflow_warn_sec >= 1.0:
+                        print(
+                            f"[WARN] PoseInferenceWorker: results buffer full "
+                            f"(overflowed {self._overflow_count}x total). "
+                            "Inference is significantly slower than capture — "
+                            "rep-counting may miss frames. "
+                            "Consider reducing capture FPS or using a faster machine.",
+                            flush=True,
+                        )
+                        self._last_overflow_warn_sec = now
+                self._results.append(pose_result)
+
+
+class _DequeQueueShim:
+    """Thin shim that exposes a queue.Queue-like get_nowait() interface over
+    PoseInferenceWorker's internal deque, so existing code paths that call
+    inference_worker.results_queue.get_nowait() continue to work unchanged.
+
+    This is intentionally minimal — only get_nowait() is implemented.
+    New code should use pop_oldest() / pop_all_ordered() / peek_newest() directly.
+    """
+
+    def __init__(self, worker: "PoseInferenceWorker") -> None:
+        self._worker = worker
+
+    def get_nowait(self) -> "PoseResult":
+        result = self._worker.pop_oldest()
+        if result is None:
+            raise queue.Empty
+        return result
 
 
 def run_pipeline(args: argparse.Namespace) -> int:
@@ -558,14 +641,11 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 incoming_results = [pose_result]
                 display_frame = frame
             else:
-                incoming_results = []
                 assert inference_worker is not None
-                while True:
-                    try:
-                        res = inference_worker.results_queue.get_nowait()
-                        incoming_results.append(res)
-                    except queue.Empty:
-                        break
+                # Rep-counting path: drain every queued result in FIFO order.
+                # pop_all_ordered() removes them all from the deque atomically;
+                # none are ever skipped under normal load.
+                incoming_results = inference_worker.pop_all_ordered()
 
                 display_packet = camera.get_latest_frame(timeout=0.01)
                 if display_packet is None and not incoming_results:
@@ -605,6 +685,15 @@ def run_pipeline(args: argparse.Namespace) -> int:
                     timestamp_sec=res_elapsed_sec,
                 )
                 active_res = session_manager.active_tracking_result
+
+            # Display path: after processing all rep-counting results, update
+            # pose_result to the newest available skeleton so the visualizer
+            # always shows the freshest overlay rather than the last item in the
+            # rep-counting batch (which may itself be stale if the deque had backlog).
+            if inference_worker is not None:
+                newest = inference_worker.peek_newest()
+                if newest is not None:
+                    pose_result = newest
 
                 # State transition notifications
                 just_completed_set = (session.state == SessionState.COMPLETE and prev_session_state == SessionState.ACTIVE)

@@ -1,14 +1,12 @@
 """Synthetic back-pressure and ordering tests for the decoupled capture/inference pipeline.
 
 Verifies that when pose inference falls behind camera frame acquisition:
-1. The inference worker skips stale frames, always processing the newest available.
-2. Under backpressure, fewer results are produced than frames captured (no unbounded lag).
-3. PoseResults emerge in strictly monotonic chronological order (Ordering).
-4. Each PoseResult retains a timestamp from a real captured frame (Timestamp fidelity).
-5. Display polling via camera.get_latest_frame() is non-destructive to queued inference frames.
+1. Rep-counting path (pop_all_ordered) sees EVERY frame with zero drops — the core invariant.
+2. PoseResults emerge in strictly monotonic chronological order (Ordering).
+3. Each PoseResult retains a timestamp from a real captured frame (Timestamp fidelity).
+4. Display polling via camera.get_latest_frame() is non-destructive to queued inference frames.
 """
 
-import queue
 import time
 import unittest
 from unittest.mock import MagicMock
@@ -75,34 +73,31 @@ class TestCaptureInferenceBackpressure(unittest.TestCase):
                 sent_timestamps[i] = ts
                 camera._enqueue_packet(packet)
 
-            # 2. Allow worker to process the backlog (well above nominal 20 * 15ms = 300ms)
+            # 2. Allow worker to process all frames.
+            # Worst case: 20 frames * 15ms inference = 300ms. Allow 3x margin.
             drained_results = []
-            start_drain_time = time.monotonic()
-            timeout_sec = 2.0
-
-            while True:
-                if time.monotonic() - start_drain_time > timeout_sec:
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline:
+                batch = worker.pop_all_ordered()
+                drained_results.extend(batch)
+                if len(drained_results) >= num_burst_frames:
                     break
-                try:
-                    res = worker.results_queue.get(timeout=0.05)
-                    drained_results.append(res)
-                except queue.Empty:
-                    # If queue has been empty for 100ms after getting at least one result,
-                    # the worker has finished processing the burst.
-                    if drained_results and (time.monotonic() - start_drain_time > 0.3):
-                        break
+                time.sleep(0.020)
+            drained_results.extend(worker.pop_all_ordered())  # final drain
 
-            # 3. Assert: fewer results than frames (skip-ahead under backpressure is working)
+            # 3. Assert: EXACTLY N results — zero drops under the two-path design.
+            # (Round 3 had "fewer than N" because it dropped pre-inference frames.
+            #  Round 4 infers on every frame; rep-counting must see all of them.)
             self.assertGreater(
                 len(drained_results),
                 0,
                 "Worker produced 0 results — inference worker not functioning.",
             )
-            self.assertLess(
+            self.assertEqual(
                 len(drained_results),
                 num_burst_frames,
-                f"Expected fewer than {num_burst_frames} results (stale-frame skipping), "
-                f"got {len(drained_results)} — worker may be processing every frame (lag risk).",
+                f"Rep-counting path received {len(drained_results)} results for "
+                f"{num_burst_frames} frames — expected exactly {num_burst_frames} (zero drops).",
             )
 
             # 4. Assert Ordering: timestamps must be strictly monotonic
@@ -125,22 +120,10 @@ class TestCaptureInferenceBackpressure(unittest.TestCase):
                     f"Timestamp {res.timestamp_sec} not from any sent packet — fabricated!",
                 )
 
-            # 6. Assert newest frame is represented: the last result's timestamp should be
-            # from one of the final few sent frames (not stuck processing early frames only)
-            newest_sent_ts = base_timestamp + (num_burst_frames * frame_interval)
-            last_result_ts = drained_results[-1].timestamp_sec
-            # The last result must be within 5 frames of the newest sent timestamp
-            max_acceptable_lag_sec = 5 * frame_interval
-            self.assertGreater(
-                last_result_ts,
-                newest_sent_ts - max_acceptable_lag_sec,
-                f"Last result timestamp {last_result_ts:.4f} is more than 5 frames behind "
-                f"newest sent {newest_sent_ts:.4f} — worker is not skipping to newest frame.",
-            )
-
         finally:
             worker.stop()
             camera.release()
+
 
     def test_display_polling_is_non_destructive_during_backpressure(self):
         """Verify that get_latest_frame() for UI display does NOT drain or drop queued inference frames.

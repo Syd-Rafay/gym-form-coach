@@ -1,22 +1,22 @@
-"""Diagnostic: measure display lag introduced by Phase 0 capture/inference decoupling.
+"""Diagnostic: measure display lag for the two-path capture/inference pipeline.
 
 Logs once per second:
-  - inference_worker.results_queue depth (backlog)
-  - gap_sec between time.monotonic() 'now' and pose_result.timestamp_sec
+  - inference_worker pending_count (rep-counting backlog depth)
   - capture_queue depth
+  - rep_lag_s: staleness of last rep-counting result vs. current camera frame
+  - disp_lag_s: staleness of display skeleton (peek_newest) vs. current camera frame
+  - rc_drained: rep-counting results drained this second
 
 Run: .venv/bin/python -m src.diag_lag
-Press 'q' or ESC to quit after ~15 seconds.
+Press 'q' or ESC to quit after ~20 seconds.
 """
 
-import queue
 import sys
-import threading
 import time
 
 import cv2
 
-from src.camera.camera import Camera, FramePacket
+from src.camera.camera import Camera
 from src.pose.estimator import PoseEstimator
 from src.pose.landmarks import PoseResult
 from src.main import PoseInferenceWorker
@@ -34,50 +34,53 @@ def main() -> None:
     inference_worker = PoseInferenceWorker(camera, estimator)
     inference_worker.start()
 
-    print("[DIAG] Running 15-second diagnostic. Move your arms normally. Press q/ESC to stop early.\n")
-    print(f"{'Time(s)':>7}  {'RQ_depth':>8}  {'CQ_depth':>8}  {'lag_sec':>9}  {'frames_drained':>14}")
-    print("-" * 60)
+    print("[DIAG] Running 20-second diagnostic. Move your arms normally. Press q/ESC to stop early.\n")
+    print(f"{'Time(s)':>7}  {'RQ_pend':>7}  {'CQ_depth':>8}  {'rep_lag_s':>9}  {'disp_lag_s':>10}  {'rc_drained':>10}")
+    print("-" * 70)
 
     start = time.monotonic()
-    pose_result: PoseResult = PoseResult(has_pose=False, landmarks=[])
+    rep_count_pose: PoseResult = PoseResult(has_pose=False, landmarks=[])
     last_log = start
-    incoming_results = []
 
     while True:
         now = time.monotonic()
 
-        # Drain ALL available inference results (same as main loop)
-        incoming_results = []
-        while True:
-            try:
-                res = inference_worker.results_queue.get_nowait()
-                incoming_results.append(res)
-            except queue.Empty:
-                break
+        # Rep-counting path: drain ALL queued results in FIFO order (zero drops).
+        results = inference_worker.pop_all_ordered()
+        if results:
+            rep_count_pose = results[-1]
 
-        if incoming_results:
-            pose_result = incoming_results[-1]  # last = newest processed (same as main loop)
+        # Display path: always the newest available (non-destructive peek).
+        display_pose = inference_worker.peek_newest()
 
-        # Sample latest display frame (just for timing reference — not rendered)
+        # Sample latest camera frame for lag reference.
         display_packet = camera.get_latest_frame(timeout=0.005)
         display_ts = display_packet.timestamp_sec if display_packet is not None else None
 
-        # Log once per second
         if now - last_log >= 1.0:
-            rq_depth = inference_worker.results_queue.qsize()
+            rq_pending = inference_worker.pending_count()
             cq_depth = camera._capture_queue.qsize()
             elapsed = now - start
 
-            if pose_result.timestamp_sec is not None and display_ts is not None:
-                # Gap between latest displayed/camera frame and the pose result being used for overlay
-                lag_sec = display_ts - pose_result.timestamp_sec
-            elif pose_result.timestamp_sec is not None:
-                lag_sec = now - pose_result.timestamp_sec
+            # Rep-counting lag: staleness of last FIFO-processed result.
+            if rep_count_pose.timestamp_sec is not None and display_ts is not None:
+                rep_lag = display_ts - rep_count_pose.timestamp_sec
+            elif rep_count_pose.timestamp_sec is not None:
+                rep_lag = now - rep_count_pose.timestamp_sec
             else:
-                lag_sec = float("nan")
+                rep_lag = float("nan")
+
+            # Display lag: staleness of the skeleton the visualizer would draw.
+            if display_pose is not None and display_pose.timestamp_sec is not None and display_ts is not None:
+                disp_lag = display_ts - display_pose.timestamp_sec
+            elif display_pose is not None and display_pose.timestamp_sec is not None:
+                disp_lag = now - display_pose.timestamp_sec
+            else:
+                disp_lag = float("nan")
 
             print(
-                f"{elapsed:>7.1f}  {rq_depth:>8d}  {cq_depth:>8d}  {lag_sec:>9.3f}  {len(incoming_results):>14d}"
+                f"{elapsed:>7.1f}  {rq_pending:>7d}  {cq_depth:>8d}  "
+                f"{rep_lag:>9.3f}  {disp_lag:>10.3f}  {len(results):>10d}"
             )
             last_log = now
 
@@ -85,8 +88,7 @@ def main() -> None:
         if key in (ord("q"), 27):
             break
 
-        elapsed_total = now - start
-        if elapsed_total >= 20.0:
+        if now - start >= 20.0:
             break
 
         time.sleep(0.002)
@@ -96,10 +98,12 @@ def main() -> None:
     cv2.destroyAllWindows()
 
     print("\n[DIAG] Done.")
-    print("Interpretation:")
-    print("  - If RQ_depth grows over time -> results queue backing up; the theory is confirmed.")
-    print("  - If lag_sec grows over time -> display skeleton is showing stale pose data.")
-    print("  - If RQ_depth stays near 0 and lag_sec stays near 0 -> something else causing lag.")
+    print("Columns:")
+    print("  RQ_pend    = rep-counting deque depth (results awaiting session_manager)")
+    print("  CQ_depth   = capture queue depth (frames awaiting inference)")
+    print("  rep_lag_s  = staleness of last rep-counting result vs. current camera frame")
+    print("  disp_lag_s = staleness of display skeleton vs. current camera frame (~0 expected)")
+    print("  rc_drained = rep-counting results drained this second")
 
 
 if __name__ == "__main__":
