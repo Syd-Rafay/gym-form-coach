@@ -286,9 +286,25 @@ class PoseInferenceWorker:
 
     def _run(self) -> None:
         while not self._stop_event.is_set():
+            # Block until at least one captured frame is available.
             packet = self.camera.get_queued_frame(block=True, timeout=0.05)
             if packet is None:
                 continue
+
+            # Drain any additional frames that queued up while the previous
+            # inference call was running. Keep only the newest one — discarding
+            # intermediate frames prevents the capture queue from growing to its
+            # 120-frame cap and making inference perpetually 4+ seconds stale.
+            # Rep-counting is unaffected: every inference *result* still goes
+            # into results_queue in strict FIFO order; what we skip here are
+            # pre-inference raw frames the smoother/state-machine would never
+            # have seen anyway at real inference throughput.
+            while True:
+                next_packet = self.camera.get_queued_frame(block=False)
+                if next_packet is None:
+                    break
+                packet = next_packet  # discard older, keep newest
+
             pose_result = self.estimator.estimate(
                 packet.frame,
                 timestamp_sec=packet.timestamp_sec,
