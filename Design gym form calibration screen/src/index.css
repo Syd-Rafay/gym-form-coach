@@ -1,0 +1,3 @@
+@import '@figma/astraui/styles.css';
+@import './styles/global.css';
+@import 'tailwindcss';

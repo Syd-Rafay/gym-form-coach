@@ -1,0 +1,23 @@
+@import '@figma/astraui/styles.css';
+@import 'tailwindcss';
+
+:root {
+  /* Gym-form-coach design system tokens */
+  --coach-green: #00e676;
+  --coach-green-hover: #00c853;
+  --coach-amber: #ffb300;
+  --coach-red: #ff5252;
+
+  /* Surfaces */
+  /* UI/data screen — dark navy canvas for browsing/settings screens */
+  --coach-bg: #0f1117;
+  --coach-surface: rgba(18, 18, 18, 0.92);
+  --coach-surface-elevated: rgba(26, 26, 26, 0.97);
+  --coach-border: rgba(255, 255, 255, 0.08);
+
+  /* Display typography — sport numerals, outside AstraUI's UI text scale */
+  --coach-rep-display-size: 68px;
+  --coach-rep-display-weight: 700;
+  --coach-rep-display-lh: 1;
+  --coach-font: 'Instrument Sans', system-ui, sans-serif;
+}

@@ -1,0 +1,10 @@
+{
+  "description": "Track your gym progress with visual trends and session history, empowering fitness enthusiasts to analyze performance and stay motivated.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

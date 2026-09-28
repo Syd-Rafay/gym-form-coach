@@ -1,0 +1,10 @@
+{
+  "description": "This app guides users through proper camera positioning before workouts, ensuring optimal framing for effective exercise coaching and feedback.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

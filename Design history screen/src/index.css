@@ -1,0 +1,13 @@
+@import 'tailwindcss';
+@import '@figma/astraui/styles.css';
+
+:root {
+  --coach-green: #00E676;
+  --coach-amber: #FFB300;
+  /* UI/data screen — dark navy canvas for browsing/settings screens */
+  --coach-bg: #0f1117;
+}
+
+html {
+  color-scheme: dark;
+}

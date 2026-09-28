@@ -1,0 +1,10 @@
+{
+  "description": "Enhance your workout with real-time AI coaching that tracks form and reps, providing instant feedback for optimal performance and injury prevention.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

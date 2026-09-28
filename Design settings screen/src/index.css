@@ -1,0 +1,16 @@
+@import 'tailwindcss';
+@import '@figma/astraui/styles.css';
+
+:root {
+  /* UI/data screen — dark navy canvas for browsing/settings screens */
+  --coach-bg: #0f1117;
+  --coach-green: #00E676;
+  --coach-amber: #FFB300;
+}
+
+/* Scoped Badge color overrides — rewires AstraUI's --success/--warning tokens
+   within calibration badge wrappers only, leaving global kit tokens untouched */
+.coach-status-badge {
+  --success: var(--coach-green);
+  --warning: var(--coach-amber);
+}

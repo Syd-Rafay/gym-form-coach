@@ -1,0 +1,10 @@
+{
+  "description": "Tracks gym workout sets by displaying rep counts, quality breakdowns, and set duration with a clear, motivational interface for fitness enthusiasts.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

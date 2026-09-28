@@ -1,0 +1,49 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap');
+@import 'tailwindcss';
+
+:root {
+  /* ── Accent color tokens — must match every other screen ── */
+  --coach-green: #00E676;
+  --coach-amber: #FFB300;
+  --coach-red:   #FF453A;
+  /* Camera/workout screen — true black background for live camera feed */
+  --coach-bg:    #0A0A0A;
+}
+
+@theme {
+  --font-display: 'Barlow Condensed', sans-serif;
+  --font-body: 'Inter', sans-serif;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.9; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(1.2); }
+}
+
+@keyframes pulse-ring {
+  0%, 100% { opacity: 0.15; transform: scale(1); }
+  50% { opacity: 0.05; transform: scale(1.4); }
+}
+
+@keyframes live-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+@keyframes scan-line {
+  0% { transform: translateY(0); opacity: 0.06; }
+  50% { opacity: 0.12; }
+  100% { transform: translateY(844px); opacity: 0.06; }
+}
+
+@keyframes rep-flash {
+  0% { opacity: 1; }
+  30% { opacity: 0.35; }
+  100% { opacity: 1; }
+}
+
+.joint-dot { animation: pulse-dot 2s ease-in-out infinite; }
+.joint-ring { animation: pulse-ring 2s ease-in-out infinite; }
+.live-dot { animation: live-blink 1.4s ease-in-out infinite; }
+.scan { animation: scan-line 4s linear infinite; }
+.rep-flash { animation: rep-flash 0.28s ease-out; }

@@ -1,0 +1,68 @@
+/* Gym Form Coach — shared design system tokens */
+/* Edit these variables to restyle the entire app */
+
+:root {
+  /* ── Accent colors (must match HUD screen exactly) ── */
+  --coach-green: #00E676;
+  --coach-amber: #FFB300;
+  /* Camera/workout screen — true black background for live camera feed */
+  --coach-bg: #0A0A0A;
+
+  /* ── Camera overlay ── */
+  --coach-overlay-bg: rgba(0, 0, 0, 0.45);
+  --coach-silhouette: rgba(255, 255, 255, 0.12);
+  --coach-silhouette-aligned: rgba(0, 230, 118, 0.30);
+
+  /* ── Progress ring ── */
+  --coach-ring-track: rgba(255, 255, 255, 0.15);
+  --coach-ring-fill: var(--coach-green);
+  --coach-ring-bg: rgba(0, 0, 0, 0.55);
+
+  /* ── Status badge ── */
+  --coach-status-text: #ffffff;
+  --coach-status-bg-adjusting: rgba(255, 179, 0, 0.18);
+  --coach-status-border-adjusting: rgba(255, 179, 0, 0.45);
+  --coach-status-bg-aligned: rgba(0, 230, 118, 0.18);
+  --coach-status-border-aligned: rgba(0, 230, 118, 0.45);
+
+  /* ── Instruction card ── */
+  --coach-card-bg: rgba(0, 0, 0, 0.62);
+  --coach-card-border: rgba(255, 255, 255, 0.10);
+  --coach-card-text: rgba(255, 255, 255, 0.75);
+
+  /* ── Spacing scale (base-4) ── */
+  --space-xs: 4px;
+  --space-sm: 6px;
+  --space-md: 8px;
+  --space-lg: 12px;
+  --space-xl: 16px;
+  --space-2xl: 24px;
+  --space-3xl: 32px;
+  --space-4xl: 48px;
+
+  /* ── Border radius ── */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  /* ── Typography ── */
+  /* Font faces are provided by @figma/astraui/styles.css (Instrument Sans) */
+  --font-sans: 'Instrument Sans', system-ui, sans-serif;
+
+  /* Size scale */
+  --text-title: 24px;
+  --text-heading: 20px;
+  --text-label: 16px;
+  --text-label-sm: 14px;
+  --text-caption: 12px;
+
+  /* Weights */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* ── Thin overlay line style ── */
+  --coach-line-color: rgba(255, 255, 255, 0.08);
+  --coach-line-width: 1px;
+}
