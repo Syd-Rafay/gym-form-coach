@@ -1,7 +1,10 @@
 """Session manager orchestrating the exercise lifecycle, calibration, and rep counting."""
 
 import copy
-from typing import Any, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, List, Optional, Tuple, Union
+
+if TYPE_CHECKING:
+    from ..recording.recorder import AngleRecorder
 
 from ..exercise.config import (
     CurlGripVariation,
@@ -134,6 +137,10 @@ class SessionManager:
 
         self._active_tracking_result: Optional[Union[CurlTrackingResult, SquatTrackingResult]] = None
 
+        # Stage 2: optional recorder integration (attach via attach_recorder())
+        self._recorder: Optional["AngleRecorder"] = None
+        self._current_frame_idx: int = 0
+
     def _initialize_tracker(self) -> Union[BicepCurlTracker, SquatTracker]:
         """Construct the appropriate exercise tracker based on bilateral configuration."""
         if self.config.is_bilateral:
@@ -262,6 +269,35 @@ class SessionManager:
         """Update repetition counting aggregation mode."""
         self.session.counting_mode = mode
 
+    def attach_recorder(self, recorder: "AngleRecorder") -> None:
+        """Attach an AngleRecorder for auto start/stop and per-frame recording.
+
+        Args:
+            recorder: AngleRecorder instance to attach.
+        """
+        self._recorder = recorder
+
+    @property
+    def current_rep_number(self) -> Optional[int]:
+        """Return the 1-based rep number currently in progress, or None if between reps.
+
+        During an ACTIVE curl set the 'in-progress rep' is whichever arm (left/right)
+        is NOT in the EXTENDED resting state.  We use the tracker's own arm state
+        rather than session.completed_reps so the rep number reflects the frame's true
+        position within the movement cycle.
+        """
+        if self.session.state != SessionState.ACTIVE:
+            return None
+        if not hasattr(self.tracker, "left_state") or not hasattr(self.tracker, "right_state"):
+            return None
+        from ..exercise.curl_state_machine import CurlState
+        l_state = self.tracker.left_state
+        r_state = self.tracker.right_state
+        if l_state != CurlState.EXTENDED or r_state != CurlState.EXTENDED:
+            # At least one arm is mid-rep; the rep number is completed_reps + 1
+            return self.session.completed_reps + 1
+        return None
+
     def start_active_set(self, timestamp_sec: float = 0.0) -> None:
         """Transition to ACTIVE, starting the repetition countdown.
 
@@ -292,6 +328,9 @@ class SessionManager:
             self._consecutive_invalid_frames = 0
             self._consecutive_recovery_frames = 0
             self._total_invalid_frames = 0
+            # Stage 2: auto-start recorder on ACTIVE transition
+            if self._recorder is not None and not self._recorder.is_recording:
+                self._recorder.start()
 
     def start_calibration_set(self, timestamp_sec: float = 0.0) -> None:
         """Transition to CALIBRATION stage for practice reps."""
@@ -510,6 +549,7 @@ class SessionManager:
         pose: Optional[PoseResult],
         metrics: Optional[SquatObservationMetrics],
         timestamp_sec: float = 0.0,
+        frame_idx: Optional[int] = None,
     ) -> WorkoutSession:
         """Process a single video frame through the active session state.
 
@@ -517,10 +557,18 @@ class SessionManager:
             pose: Standardized pose detection landmarks.
             metrics: Calculated joint angle metrics.
             timestamp_sec: Frame timestamp in seconds.
+            frame_idx: Optional frame index for recording. If None, uses internal counter.
 
         Returns:
             WorkoutSession: Updated session model containing current status.
         """
+        # Resolve frame index
+        if frame_idx is None:
+            self._current_frame_idx += 1
+            effective_frame_idx = self._current_frame_idx
+        else:
+            self._current_frame_idx = frame_idx
+            effective_frame_idx = frame_idx
         # 1. SIDE_CALIBRATION Stage (One-time sagittal torso posture capture)
         if self.session.state == SessionState.SIDE_CALIBRATION:
             side_feedback = self.side_checker.check(pose, metrics, timestamp_sec=timestamp_sec)
@@ -869,7 +917,8 @@ class SessionManager:
 
                     # Synchronize rep counts and generate post-rep feedback popup
                     if res.left_rep_completed and res.latest_left_rep is not None:
-                        self.session.left_reps += 1
+                        if res.left_counted:
+                            self.session.left_reps += 1
                         self.session.reps.append(res.latest_left_rep)
                         self.session.latest_post_rep_feedback = PostRepFeedback(
                             rep_number=self.session.completed_reps,
@@ -879,9 +928,27 @@ class SessionManager:
                             completion_timestamp_sec=timestamp_sec,
                             is_practice=False,
                         )
+                        # Stage 2: record rep boundary for completed left rep
+                        if self._recorder is not None and self._recorder.is_recording:
+                            left_rep = res.latest_left_rep
+                            boundary_rep_num = left_rep.rep_number
+                            start_f = self._recorder.get_rep_start_frame(boundary_rep_num) or effective_frame_idx
+                            self._recorder.record_rep_boundary(
+                                rep_number=boundary_rep_num,
+                                start_frame=start_f,
+                                end_frame=effective_frame_idx,
+                                start_time_sec=left_rep.start_time if hasattr(left_rep, "start_time") else timestamp_sec,
+                                end_time_sec=left_rep.end_time if hasattr(left_rep, "end_time") else timestamp_sec,
+                                duration_sec=left_rep.duration if hasattr(left_rep, "duration") else None,
+                                arm="left",
+                                quality=left_rep.quality,
+                                quality_status=left_rep.quality_status,
+                                quality_faults=list(left_rep.quality_faults),
+                            )
 
                     if res.right_rep_completed and res.latest_right_rep is not None:
-                        self.session.right_reps += 1
+                        if res.right_counted:
+                            self.session.right_reps += 1
                         self.session.reps.append(res.latest_right_rep)
                         self.session.latest_post_rep_feedback = PostRepFeedback(
                             rep_number=self.session.completed_reps,
@@ -891,11 +958,47 @@ class SessionManager:
                             completion_timestamp_sec=timestamp_sec,
                             is_practice=False,
                         )
+                        # Stage 2: record rep boundary for completed right rep
+                        if self._recorder is not None and self._recorder.is_recording:
+                            right_rep = res.latest_right_rep
+                            boundary_rep_num = right_rep.rep_number
+                            start_f = self._recorder.get_rep_start_frame(boundary_rep_num) or effective_frame_idx
+                            self._recorder.record_rep_boundary(
+                                rep_number=boundary_rep_num,
+                                start_frame=start_f,
+                                end_frame=effective_frame_idx,
+                                start_time_sec=right_rep.start_time if hasattr(right_rep, "start_time") else timestamp_sec,
+                                end_time_sec=right_rep.end_time if hasattr(right_rep, "end_time") else timestamp_sec,
+                                duration_sec=right_rep.duration if hasattr(right_rep, "duration") else None,
+                                arm="right",
+                                quality=right_rep.quality,
+                                quality_status=right_rep.quality_status,
+                                quality_faults=list(right_rep.quality_faults),
+                            )
 
                 # Check set completion
                 if self.session.completed_reps >= self.session.target_reps:
                     self.session.state = SessionState.COMPLETE
                     self.session.end_time = timestamp_sec
+                    # Stage 2: auto-stop recorder on COMPLETE transition
+                    if self._recorder is not None and self._recorder.is_recording:
+                        self._recorder.stop()
+
+                # Stage 2: record current frame if actively recording
+                elif self._recorder is not None and self._recorder.is_recording and metrics is not None:
+                    exercise_name = self.config.exercise_name if hasattr(self.config, "exercise_name") else "bicep_curl"
+                    variation_str = ""
+                    if hasattr(self.config, "selected_variation") and self.config.selected_variation is not None:
+                        variation_str = self.config.selected_variation.value if hasattr(self.config.selected_variation, "value") else str(self.config.selected_variation)
+                    self._recorder.record_frame(
+                        frame_idx=effective_frame_idx,
+                        timestamp_sec=timestamp_sec,
+                        metrics=metrics,
+                        exercise=exercise_name,
+                        session_id=self.session.session_id,
+                        rep_number=self.current_rep_number,
+                        arm_variation=variation_str,
+                    )
 
         # 6. TEMPORARILY_INVALID Stage
         elif self.session.state == SessionState.TEMPORARILY_INVALID:
@@ -945,6 +1048,7 @@ class SessionManager:
                 self.session.elapsed_time = self.session.end_time - self.session.start_time
 
         return self.session
+
 
     def soft_start(
         self,

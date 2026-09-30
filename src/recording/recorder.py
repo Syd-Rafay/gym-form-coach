@@ -4,11 +4,44 @@ Allows recording time-series angle metrics (knees, hips, torso) to structured CS
 """
 
 import csv
+from dataclasses import dataclass, field
 from datetime import datetime
 import os
-from typing import Optional, TextIO, Tuple
+from typing import Any, Dict, List, Optional, TextIO, Tuple
+import uuid
 
 from ..geometry.metrics import SquatObservationMetrics
+
+
+@dataclass
+class RepBoundary:
+    """Repetition frame and temporal boundary record."""
+
+    rep_number: int
+    arm: str
+    start_frame: int
+    end_frame: int
+    start_time_sec: float
+    end_time_sec: float
+    duration_sec: float
+    quality: str = "GOOD"
+    quality_status: str = "VALID"
+    quality_faults: List[str] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert rep boundary to dictionary representation."""
+        return {
+            "rep_number": self.rep_number,
+            "arm": self.arm,
+            "start_frame": self.start_frame,
+            "end_frame": self.end_frame,
+            "start_time_sec": round(self.start_time_sec, 3),
+            "end_time_sec": round(self.end_time_sec, 3),
+            "duration_sec": round(self.duration_sec, 3),
+            "quality": self.quality,
+            "quality_status": self.quality_status,
+            "quality_faults": ";".join(self.quality_faults) if self.quality_faults else "",
+        }
 
 
 class AngleRecorder:
@@ -36,26 +69,51 @@ class AngleRecorder:
         "left_shoulder_y",
         "right_shoulder_x",
         "right_shoulder_y",
+        "exercise",
+        "session_id",
+        "arm_variation",
+        "rep_number",
+    ]
+
+    REP_CSV_HEADERS = [
+        "rep_number",
+        "arm",
+        "start_frame",
+        "end_frame",
+        "start_time_sec",
+        "end_time_sec",
+        "duration_sec",
+        "quality",
+        "quality_status",
+        "quality_faults",
     ]
 
     def __init__(
         self,
         output_dir: str = "data",
         default_prefix: str = "curl_angles",
+        session_id: Optional[str] = None,
     ) -> None:
         """Initialize recorder with output directory and naming prefix.
 
         Args:
             output_dir: Directory where CSV files are saved.
             default_prefix: Filename prefix for auto-generated filenames.
+            session_id: Optional session identifier.
         """
         self.output_dir = output_dir
         self.default_prefix = default_prefix
+        self.session_id: str = session_id or f"session_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         self._is_recording: bool = False
         self._current_filepath: Optional[str] = None
         self._file: Optional[TextIO] = None
         self._writer: Optional[csv.writer] = None
         self._frames_recorded: int = 0
+        self._last_recorded_frame_idx: Optional[int] = None
+        self.rep_boundaries: List[RepBoundary] = []
+        self._rep_start_frames: Dict[int, int] = {}
+        self._rep_last_frames: Dict[int, int] = {}
+        self._frame_timestamp_map: Dict[int, float] = {}
 
     @property
     def is_recording(self) -> bool:
@@ -71,6 +129,72 @@ class AngleRecorder:
     def frames_recorded(self) -> int:
         """Return number of frames recorded in the current session."""
         return self._frames_recorded
+
+    def get_rep_start_frame(self, rep_number: int) -> Optional[int]:
+        """Return the first frame observed for the given rep number."""
+        return self._rep_start_frames.get(rep_number)
+
+    def find_frame_for_timestamp(self, target_ts: float) -> Optional[int]:
+        """Find the frame index closest to the given timestamp."""
+        if not self._frame_timestamp_map:
+            return None
+        return min(
+            self._frame_timestamp_map.keys(),
+            key=lambda f: abs(self._frame_timestamp_map[f] - target_ts),
+        )
+
+    def record_rep_boundary(
+        self,
+        rep_number: int,
+        start_frame: int,
+        end_frame: int,
+        start_time_sec: float,
+        end_time_sec: float,
+        duration_sec: Optional[float] = None,
+        arm: str = "bilateral",
+        quality: str = "GOOD",
+        quality_status: str = "VALID",
+        quality_faults: Optional[List[str]] = None,
+    ) -> RepBoundary:
+        """Register a completed repetition boundary in memory.
+
+        Args:
+            rep_number: Integer rep sequence number.
+            start_frame: Frame index when rep flexion began.
+            end_frame: Frame index when rep completed.
+            start_time_sec: Timestamp in seconds of rep start.
+            end_time_sec: Timestamp in seconds of rep completion.
+            duration_sec: Optional duration in seconds.
+            arm: Arm identifier ("left", "right", "bilateral").
+            quality: Execution quality ("GOOD" or "BAD").
+            quality_status: Status label ("VALID" or "REJECTED").
+            quality_faults: Optional list of identified technique faults.
+
+        Returns:
+            RepBoundary: Created or updated boundary record.
+        """
+        dur = duration_sec if duration_sec is not None else max(0.0, end_time_sec - start_time_sec)
+        boundary = RepBoundary(
+            rep_number=rep_number,
+            arm=arm,
+            start_frame=start_frame,
+            end_frame=end_frame,
+            start_time_sec=start_time_sec,
+            end_time_sec=end_time_sec,
+            duration_sec=dur,
+            quality=quality,
+            quality_status=quality_status,
+            quality_faults=list(quality_faults or []),
+        )
+        existing_idx = next(
+            (i for i, b in enumerate(self.rep_boundaries) if b.rep_number == rep_number and b.arm == arm),
+            None,
+        )
+        if existing_idx is not None:
+            self.rep_boundaries[existing_idx] = boundary
+        else:
+            self.rep_boundaries.append(boundary)
+        return boundary
 
     def start(self, filepath: Optional[str] = None) -> str:
         """Start a new recording session.
@@ -104,6 +228,11 @@ class AngleRecorder:
         self._current_filepath = target_path
         self._is_recording = True
         self._frames_recorded = 0
+        self._last_recorded_frame_idx = None
+        self.rep_boundaries = []
+        self._rep_start_frames = {}
+        self._rep_last_frames = {}
+        self._frame_timestamp_map = {}
 
         return target_path
 
@@ -112,6 +241,10 @@ class AngleRecorder:
         frame_idx: int,
         timestamp_sec: float,
         metrics: SquatObservationMetrics,
+        exercise: str = "bicep_curl",
+        session_id: Optional[str] = None,
+        rep_number: Optional[int] = None,
+        arm_variation: Optional[str] = None,
     ) -> None:
         """Record a single frame's metrics into the active CSV file.
 
@@ -119,9 +252,25 @@ class AngleRecorder:
             frame_idx: Frame sequence index (integer).
             timestamp_sec: Elapsed or wall-clock timestamp in seconds.
             metrics: Calculated joint angle metrics.
+            exercise: Name of exercise being performed (default: "bicep_curl").
+            session_id: Optional session identifier.
+            rep_number: Integer rep number in progress (or None if between reps).
+            arm_variation: Grip variation or arm identifier.
         """
         if not self._is_recording or self._writer is None or self._file is None:
             return
+
+        # Ensure frame deduplication
+        if frame_idx is not None and frame_idx == self._last_recorded_frame_idx:
+            return
+
+        self._frame_timestamp_map[frame_idx] = timestamp_sec
+
+        # Track observed rep frame bounds
+        if rep_number is not None:
+            if rep_number not in self._rep_start_frames:
+                self._rep_start_frames[rep_number] = frame_idx
+            self._rep_last_frames[rep_number] = frame_idx
 
         def _fmt(val: Optional[float]) -> str:
             return f"{val:.2f}" if val is not None else ""
@@ -130,6 +279,10 @@ class AngleRecorder:
         left_sh_y = metrics.left_shoulder_pos[1] if metrics.left_shoulder_pos is not None else None
         right_sh_x = metrics.right_shoulder_pos[0] if metrics.right_shoulder_pos is not None else None
         right_sh_y = metrics.right_shoulder_pos[1] if metrics.right_shoulder_pos is not None else None
+
+        effective_session_id = session_id or self.session_id
+        effective_variation = arm_variation or ""
+        effective_rep_str = str(rep_number) if rep_number is not None else ""
 
         row = [
             f"{timestamp_sec:.3f}",
@@ -153,10 +306,15 @@ class AngleRecorder:
             _fmt(left_sh_y),
             _fmt(right_sh_x),
             _fmt(right_sh_y),
+            exercise,
+            effective_session_id,
+            effective_variation,
+            effective_rep_str,
         ]
 
         self._writer.writerow(row)
         self._frames_recorded += 1
+        self._last_recorded_frame_idx = frame_idx
 
         # Flush periodically to ensure data is preserved
         if self._frames_recorded % 30 == 0:
@@ -164,6 +322,8 @@ class AngleRecorder:
 
     def stop(self) -> Optional[str]:
         """Stop the active recording session and close the file.
+
+        Writes a companion reps summary CSV if rep boundaries were captured.
 
         Returns:
             Optional[str]: Path to the saved CSV file, or None if was not recording.
@@ -177,9 +337,36 @@ class AngleRecorder:
             self._file.close()
             self._file = None
 
+        # Write companion reps summary CSV if rep boundaries were captured
+        if saved_path and self.rep_boundaries:
+            reps_path = saved_path.replace(".csv", "_reps.csv")
+            try:
+                parent_dir = os.path.dirname(reps_path)
+                if parent_dir:
+                    os.makedirs(parent_dir, exist_ok=True)
+                with open(reps_path, mode="w", newline="", encoding="utf-8") as rf:
+                    writer = csv.writer(rf)
+                    writer.writerow(self.REP_CSV_HEADERS)
+                    for b in self.rep_boundaries:
+                        writer.writerow([
+                            str(b.rep_number),
+                            b.arm,
+                            str(b.start_frame),
+                            str(b.end_frame),
+                            f"{b.start_time_sec:.3f}",
+                            f"{b.end_time_sec:.3f}",
+                            f"{b.duration_sec:.3f}",
+                            b.quality,
+                            b.quality_status,
+                            ";".join(b.quality_faults),
+                        ])
+            except Exception as e:
+                print(f"[WARN] Failed to write companion reps CSV: {e}")
+
         self._writer = None
         self._is_recording = False
         self._current_filepath = None
+        self._last_recorded_frame_idx = None
         return saved_path
 
     def toggle(self, filepath: Optional[str] = None) -> Tuple[bool, Optional[str]]:
@@ -205,3 +392,4 @@ class AngleRecorder:
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         """Context manager exit releasing open files."""
         self.stop()
+

@@ -1,6 +1,8 @@
+from datetime import datetime
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, List, Optional
+import uuid
 
 from ..exercise.config import ExerciseConfig, GripVerificationResult
 from ..exercise.curl_state_machine import CurlThresholds
@@ -98,6 +100,9 @@ class WorkoutSession:
     side_baseline: Optional[SideCalibrationBaseline] = None
     practice_calibration: Optional[PracticeRepCalibration] = None
     latest_post_rep_feedback: Optional[PostRepFeedback] = None
+    session_id: str = field(
+        default_factory=lambda: f"session_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    )
 
     @property
     def completed_reps(self) -> int:
