@@ -9,6 +9,7 @@ from datetime import datetime
 import os
 from typing import Any, Dict, List, Optional, TextIO, Tuple
 import uuid
+import warnings
 
 from ..geometry.metrics import SquatObservationMetrics
 
@@ -93,17 +94,27 @@ class AngleRecorder:
         output_dir: str = "data",
         default_prefix: str = "curl_angles",
         session_id: Optional[str] = None,
+        auto_filter: bool = True,
+        filter_cutoff_hz: float = 6.0,
+        filter_order: int = 4,
     ) -> None:
-        """Initialize recorder with output directory and naming prefix.
+        """Initialize recorder with output directory, naming prefix, and filtering options.
 
         Args:
             output_dir: Directory where CSV files are saved.
             default_prefix: Filename prefix for auto-generated filenames.
             session_id: Optional session identifier.
+            auto_filter: Whether to automatically generate a _filtered.csv on stop.
+            filter_cutoff_hz: Low-pass cutoff frequency in Hz for offline filtering.
+            filter_order: Butterworth filter order for offline filtering.
         """
         self.output_dir = output_dir
         self.default_prefix = default_prefix
         self.session_id: str = session_id or f"session_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        self.auto_filter: bool = auto_filter
+        self.filter_cutoff_hz: float = filter_cutoff_hz
+        self.filter_order: int = filter_order
+        self._last_filtered_filepath: Optional[str] = None
         self._is_recording: bool = False
         self._current_filepath: Optional[str] = None
         self._file: Optional[TextIO] = None
@@ -124,6 +135,11 @@ class AngleRecorder:
     def current_filepath(self) -> Optional[str]:
         """Return current recording filepath if active, else None."""
         return self._current_filepath
+
+    @property
+    def last_filtered_filepath(self) -> Optional[str]:
+        """Return path to the last generated companion filtered CSV, if any."""
+        return self._last_filtered_filepath
 
     @property
     def frames_recorded(self) -> int:
@@ -320,13 +336,18 @@ class AngleRecorder:
         if self._frames_recorded % 30 == 0:
             self._file.flush()
 
-    def stop(self) -> Optional[str]:
+    def stop(self, filter_output: Optional[bool] = None) -> Optional[str]:
         """Stop the active recording session and close the file.
 
-        Writes a companion reps summary CSV if rep boundaries were captured.
+        Writes a companion reps summary CSV if rep boundaries were captured,
+        and optionally writes a companion zero-phase Butterworth filtered CSV.
+
+        Args:
+            filter_output: Whether to generate a companion _filtered.csv.
+                           Defaults to self.auto_filter.
 
         Returns:
-            Optional[str]: Path to the saved CSV file, or None if was not recording.
+            Optional[str]: Path to the saved raw CSV file, or None if was not recording.
         """
         if not self._is_recording:
             return None
@@ -362,6 +383,20 @@ class AngleRecorder:
                         ])
             except Exception as e:
                 print(f"[WARN] Failed to write companion reps CSV: {e}")
+
+        # Stage 3: Generate companion zero-phase filtered CSV
+        should_filter = self.auto_filter if filter_output is None else filter_output
+        self._last_filtered_filepath = None
+        if should_filter and saved_path and os.path.isfile(saved_path) and self._frames_recorded > 0:
+            try:
+                from .filter import filter_csv
+                self._last_filtered_filepath = filter_csv(
+                    input_path=saved_path,
+                    cutoff_hz=self.filter_cutoff_hz,
+                    order=self.filter_order,
+                )
+            except Exception as e:
+                warnings.warn(f"[AngleRecorder] Failed to generate filtered CSV: {e}", stacklevel=2)
 
         self._writer = None
         self._is_recording = False

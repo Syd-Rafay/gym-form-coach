@@ -23,7 +23,7 @@ import sys
 import threading
 import time
 import traceback
-from typing import Optional, List
+from typing import Optional, List, Sequence
 import cv2
 
 from src.camera import Camera
@@ -49,7 +49,7 @@ import numpy as np
 import pandas as pd
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     """Parse command-line arguments for the workout session application."""
     parser = argparse.ArgumentParser(
         description="Gym Form Coach - Guided Exercise Session & Bicep Curl Counter"
@@ -120,16 +120,23 @@ def parse_args() -> argparse.Namespace:
         help="Target number of repetitions for the session (default: 10)",
     )
     parser.add_argument(
+        "--model-complexity",
+        type=int,
+        choices=[0, 1, 2],
+        default=None,
+        help="MediaPipe model complexity (0=lite, 1=full, 2=heavy; default: 2 for --video, 1 for live webcam)",
+    )
+    parser.add_argument(
         "--min-detection-confidence",
         type=float,
-        default=0.5,
-        help="Minimum confidence value ([0.0, 1.0]) for pose detection (default: 0.5)",
+        default=None,
+        help="Minimum confidence value ([0.0, 1.0]) for pose detection (default: 0.7 for --video, 0.5 for live webcam)",
     )
     parser.add_argument(
         "--min-tracking-confidence",
         type=float,
-        default=0.5,
-        help="Minimum confidence value ([0.0, 1.0]) for pose tracking (default: 0.5)",
+        default=None,
+        help="Minimum confidence value ([0.0, 1.0]) for pose tracking (default: 0.7 for --video, 0.5 for live webcam)",
     )
     parser.add_argument(
         "--smoothing-alpha",
@@ -252,12 +259,48 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--filter-csv",
+        action="store_true",
+        default=True,
+        help="Automatically generate a companion zero-phase Butterworth filtered CSV alongside raw recordings (default: True)",
+    )
+    parser.add_argument(
+        "--no-filter-csv",
+        action="store_false",
+        dest="filter_csv",
+        help="Disable automatic post-recording Butterworth filtering",
+    )
+    parser.add_argument(
+        "--filter-cutoff",
+        type=float,
+        default=6.0,
+        help="Cutoff frequency in Hz for offline Butterworth filter (default: 6.0)",
+    )
+    parser.add_argument(
+        "--filter-order",
+        type=int,
+        default=4,
+        help="Filter order for offline Butterworth filter (default: 4)",
+    )
+    parser.add_argument(
         "--skip-practice-calibration",
         action="store_true",
         default=False,
         help="Skip practice-rep calibration stage and proceed directly to active workout with default/profile thresholds",
     )
-    return parser.parse_args()
+
+    args = parser.parse_args(argv)
+
+    # Resolve offline (--video) vs live webcam defaults
+    is_offline = args.video is not None
+    if args.model_complexity is None:
+        args.model_complexity = 2 if is_offline else 1
+    if args.min_detection_confidence is None:
+        args.min_detection_confidence = 0.7 if is_offline else 0.5
+    if args.min_tracking_confidence is None:
+        args.min_tracking_confidence = 0.7 if is_offline else 0.5
+
+    return args
 
 
 class PoseInferenceWorker:
@@ -414,11 +457,16 @@ def run_pipeline(args: argparse.Namespace) -> int:
         target_fps=args.fps,
     )
     estimator = PoseEstimator(
+        model_complexity=args.model_complexity,
         min_detection_confidence=args.min_detection_confidence,
         min_tracking_confidence=args.min_tracking_confidence,
     )
     visualizer = PoseVisualizer()
-    recorder = AngleRecorder()
+    recorder = AngleRecorder(
+        auto_filter=args.filter_csv,
+        filter_cutoff_hz=args.filter_cutoff,
+        filter_order=args.filter_order,
+    )
 
     # 1. Parse exercise variation & configuration
     initial_variation = CurlGripVariation.from_string(args.variation)
@@ -620,6 +668,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
         active_res: Optional[CurlTrackingResult] = None
         session = session_manager.session
         pose_result = PoseResult(has_pose=False, landmarks=[])
+        _last_display_pose: Optional[PoseResult] = None  # cached skeleton for display path
         angle_metrics = {}
         live_coach_state = None
         elapsed_sec = 0.0
@@ -630,6 +679,11 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 success, frame = camera.read_frame()
                 if not success or frame is None:
                     print("[INFO] Reached end of video file. Session completed.")
+                    if recorder.is_recording:
+                        saved_path = recorder.stop()
+                        print(f"[INFO] Finalized CSV recording at video EOF -> {saved_path}")
+                        if recorder.last_filtered_filepath:
+                            print(f"[INFO] Generated companion filtered CSV -> {recorder.last_filtered_filepath}")
                     break
                 frame_idx += 1
                 elapsed_sec = (frame_idx - 1) / camera.fps
@@ -690,10 +744,14 @@ def run_pipeline(args: argparse.Namespace) -> int:
             # pose_result to the newest available skeleton so the visualizer
             # always shows the freshest overlay rather than the last item in the
             # rep-counting batch (which may itself be stale if the deque had backlog).
+            # Cache the last valid display pose so peek_newest() returning None
+            # (queue momentarily empty) doesn't silently fall back to stale rep data.
             if inference_worker is not None:
                 newest = inference_worker.peek_newest()
                 if newest is not None:
-                    pose_result = newest
+                    _last_display_pose = newest
+                if _last_display_pose is not None:
+                    pose_result = _last_display_pose
 
                 # State transition notifications
                 just_completed_set = (session.state == SessionState.COMPLETE and prev_session_state == SessionState.ACTIVE)
@@ -899,6 +957,8 @@ def run_pipeline(args: argparse.Namespace) -> int:
         if recorder.is_recording:
             saved_path = recorder.stop()
             print(f"[INFO] Finalized CSV recording -> {saved_path}")
+            if recorder.last_filtered_filepath:
+                print(f"[INFO] Generated companion filtered CSV -> {recorder.last_filtered_filepath}")
         camera.release()
         estimator.close()
         visualizer.destroy_windows()
