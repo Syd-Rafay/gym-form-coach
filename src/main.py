@@ -288,6 +288,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         default=False,
         help="Skip practice-rep calibration stage and proceed directly to active workout with default/profile thresholds",
     )
+    parser.add_argument(
+        "--headless",
+        action="store_true",
+        default=False,
+        help="Run without displaying OpenCV GUI window (unattended / batch processing)",
+    )
 
     args = parser.parse_args(argv)
 
@@ -602,6 +608,9 @@ def run_pipeline(args: argparse.Namespace) -> int:
     except (ValueError, AttributeError):
         pass  # Unknown mode — fall back to model default
 
+    # Attach recorder to session manager for lifecycle-bound rep boundaries and frame recording
+    session_manager.attach_recorder(recorder)
+
     # 4. Initialize ML Coach (Architecture 1 Score Model & Architecture 3 Live In-Rep Coach)
     live_coach = LiveFormCoach()
     score_model = None
@@ -613,6 +622,10 @@ def run_pipeline(args: argparse.Namespace) -> int:
         except Exception as err:
             print(f"[WARNING] Failed to load ML score model: {err}")
     last_evaluation: Optional[RepEvaluation] = None
+
+    if args.auto_record or args.record_csv is not None:
+        rec_path = recorder.start(filepath=args.record_csv)
+        print(f"[INFO] Recording started. Saving angles to: {rec_path}")
 
     if args.direct_active:
         session_manager.start_active_set(timestamp_sec=0.0)
@@ -658,9 +671,6 @@ def run_pipeline(args: argparse.Namespace) -> int:
         print("  - [r] Toggle CSV Recording")
         print("  - [q] / ESC Quit")
 
-        if args.auto_record:
-            rec_path = recorder.start(filepath=args.record_csv)
-            print(f"[INFO] Auto-recording started. Saving angles to: {rec_path}")
 
         start_time = time.perf_counter()
         frame_idx = 0
@@ -846,8 +856,8 @@ def run_pipeline(args: argparse.Namespace) -> int:
                                 f"-> Tier: {tier.value} {emoji}"
                             )
 
-                # 4. If CSV recording is active, log the frame
-                if recorder.is_recording:
+                # 4. If CSV recording is active and session_manager is not handling frames, log the frame
+                if recorder.is_recording and session_manager._recorder is None:
                     recorder.record_frame(
                         frame_idx=res_frame_idx,
                         timestamp_sec=res_elapsed_sec,
@@ -858,7 +868,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 print("[INFO] Target rep goal reached; ending playback loop.")
                 break
 
-            if display_frame is not None:
+            if display_frame is not None and not getattr(args, "headless", False):
                 # 5. Render context-aware UI
                 rendered_frame = visualizer.render(
                     frame=display_frame,
@@ -875,71 +885,70 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 # 6. Display frame
                 visualizer.show(window_name, rendered_frame)
 
-            # 7. Check keyboard input and frame pacing
-            if camera.is_video:
-                if args.playback_speed <= 0:
-                    delay_ms = 1
-                else:
-                    target_time = frame_idx / (camera.fps * args.playback_speed)
-                    actual_elapsed = time.perf_counter() - start_time
-                    remaining_ms = int((target_time - actual_elapsed) * 1000)
-                    delay_ms = max(1, remaining_ms)
-            else:
-                delay_ms = 1
-
-            key = cv2.waitKey(delay_ms) & 0xFF
-            if key == ord("q") or key == 27:
-                print("[INFO] Quit requested by user.")
-                break
-            elif key == ord("r") or key == ord("R"):
-                # Toggle recording
-                new_state, path = recorder.toggle(filepath=args.record_csv)
-                if new_state:
-                    print(f"[INFO] Started CSV recording -> {path}")
-                else:
-                    print(f"[INFO] Stopped CSV recording. Saved {recorder.frames_recorded} frames -> {path}")
-            elif key == ord("1"):
-                session_manager.select_variation(CurlGripVariation.SUPINATED)
-                print(f"[CONFIG] Variation set to: {session_manager.config.variation_display_name}")
-            elif key == ord("2"):
-                session_manager.select_variation(CurlGripVariation.NEUTRAL)
-                print(f"[CONFIG] Variation set to: {session_manager.config.variation_display_name}")
-            elif key == ord("3"):
-                session_manager.select_variation(CurlGripVariation.PRONATED)
-                print(f"[CONFIG] Variation set to: {session_manager.config.variation_display_name}")
-            elif key == ord("+") or key == ord("="):
-                session_manager.set_target_reps(session_manager.session.target_reps + 1)
-                print(f"[CONFIG] Target reps increased -> {session_manager.session.target_reps}")
-            elif key == ord("-") or key == ord("_"):
-                session_manager.set_target_reps(max(1, session_manager.session.target_reps - 1))
-                print(f"[CONFIG] Target reps decreased -> {session_manager.session.target_reps}")
-            elif key == 32:  # SPACEBAR — does NOT skip calibration; use [k] for that
-                if session.state == SessionState.COMPLETE:
-                    session_manager.soft_start(pose_result, angle_metrics, timestamp_sec=elapsed_sec)
-                    if session_manager.session.state == SessionState.READY:
-                        print("[INFO] New set ready! Returning directly to READY stage.")
+            # 7. Check keyboard input and frame pacing (interactive mode only)
+            if not getattr(args, "headless", False):
+                if camera.is_video:
+                    if args.playback_speed <= 0:
+                        delay_ms = 1
                     else:
-                        print("[INFO] Posture not aligned; returning to SETUP stage for re-approval.")
-                elif session.state in (SessionState.SETUP, SessionState.READY):
-                    session_manager.start_active_set(timestamp_sec=elapsed_sec)
-                    print("[INFO] Active set started manually via SPACE key.")
-            elif key == ord("k") or key == ord("K"):
-                if session.state == SessionState.CALIBRATION:
-                    session_manager.skip_calibration(timestamp_sec=elapsed_sec)
-                    print("[INFO] Practice calibration skipped via [k]. Starting ACTIVE set with nominal thresholds.")
-            elif key == ord("s") or key == ord("S"):
-                session_manager.reset()
-                print("[INFO] Session reset! Returning to SETUP stage.")
-            elif key == ord("c") or key == ord("C"):
-                session_manager.recalibrate_side()
-                print("[INFO] Side recalibration triggered! Returning to SIDE_CALIBRATION stage.")
+                        target_time = frame_idx / (camera.fps * args.playback_speed)
+                        actual_elapsed = time.perf_counter() - start_time
+                        remaining_ms = int((target_time - actual_elapsed) * 1000)
+                        delay_ms = max(1, remaining_ms)
+                else:
+                    delay_ms = 1
 
-            prev_session_state = session.state
+                key = cv2.waitKey(delay_ms) & 0xFF
+                if key == ord("q") or key == 27:
+                    print("[INFO] Quit requested by user.")
+                    break
+                elif key == ord("r") or key == ord("R"):
+                    # Toggle recording
+                    new_state, path = recorder.toggle(filepath=args.record_csv)
+                    if new_state:
+                        print(f"[INFO] Started CSV recording -> {path}")
+                    else:
+                        print(f"[INFO] Stopped CSV recording. Saved {recorder.frames_recorded} frames -> {path}")
+                elif key == ord("1"):
+                    session_manager.select_variation(CurlGripVariation.SUPINATED)
+                    print(f"[CONFIG] Variation set to: {session_manager.config.variation_display_name}")
+                elif key == ord("2"):
+                    session_manager.select_variation(CurlGripVariation.NEUTRAL)
+                    print(f"[CONFIG] Variation set to: {session_manager.config.variation_display_name}")
+                elif key == ord("3"):
+                    session_manager.select_variation(CurlGripVariation.PRONATED)
+                    print(f"[CONFIG] Variation set to: {session_manager.config.variation_display_name}")
+                elif key == ord("+") or key == ord("="):
+                    session_manager.set_target_reps(session_manager.session.target_reps + 1)
+                    print(f"[CONFIG] Target reps increased -> {session_manager.session.target_reps}")
+                elif key == ord("-") or key == ord("_"):
+                    session_manager.set_target_reps(max(1, session_manager.session.target_reps - 1))
+                    print(f"[CONFIG] Target reps decreased -> {session_manager.session.target_reps}")
+                elif key == 32:  # SPACEBAR — does NOT skip calibration; use [k] for that
+                    if session.state == SessionState.COMPLETE:
+                        session_manager.soft_start(pose_result, angle_metrics, timestamp_sec=elapsed_sec)
+                        if session_manager.session.state == SessionState.READY:
+                            print("[INFO] New set ready! Returning directly to READY stage.")
+                        else:
+                            print("[INFO] Posture not aligned; returning to SETUP stage for re-approval.")
+                    elif session.state in (SessionState.SETUP, SessionState.READY):
+                        session_manager.start_active_set(timestamp_sec=elapsed_sec)
+                        print("[INFO] Active set started manually via SPACE key.")
+                elif key == ord("k") or key == ord("K"):
+                    if session.state == SessionState.CALIBRATION:
+                        session_manager.skip_calibration(timestamp_sec=elapsed_sec)
+                        print("[INFO] Practice calibration skipped via [k]. Starting ACTIVE set with nominal thresholds.")
+                elif key == ord("s") or key == ord("S"):
+                    session_manager.reset()
+                    print("[INFO] Session reset! Returning to SETUP stage.")
+                elif key == ord("c") or key == ord("C"):
+                    session_manager.recalibrate_side()
+                    print("[INFO] Side recalibration triggered! Returning to SIDE_CALIBRATION stage.")
 
-            # Check if user clicked window 'X' close button
-            if cv2.getWindowProperty(window_name, cv2.WND_PROP_VISIBLE) < 1:
-                print("[INFO] Window closed by user.")
-                break
+                # Check if user clicked window 'X' close button
+                if cv2.getWindowProperty(window_name, cv2.WND_PROP_VISIBLE) < 1:
+                    print("[INFO] Window closed by user.")
+                    break
 
         return 0
 
