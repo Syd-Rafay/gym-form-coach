@@ -24,6 +24,18 @@ class AngleRecorder:
         "torso",
         "left_elbow",
         "right_elbow",
+        "left_upper_arm",
+        "right_upper_arm",
+        "left_upper_arm_dev",
+        "right_upper_arm_dev",
+        "left_wrist_lateral_dev",
+        "right_wrist_lateral_dev",
+        "torso_dev",
+        "shoulder_tilt",
+        "left_shoulder_x",
+        "left_shoulder_y",
+        "right_shoulder_x",
+        "right_shoulder_y",
     ]
 
     def __init__(
@@ -114,6 +126,11 @@ class AngleRecorder:
         def _fmt(val: Optional[float]) -> str:
             return f"{val:.2f}" if val is not None else ""
 
+        left_sh_x = metrics.left_shoulder_pos[0] if metrics.left_shoulder_pos is not None else None
+        left_sh_y = metrics.left_shoulder_pos[1] if metrics.left_shoulder_pos is not None else None
+        right_sh_x = metrics.right_shoulder_pos[0] if metrics.right_shoulder_pos is not None else None
+        right_sh_y = metrics.right_shoulder_pos[1] if metrics.right_shoulder_pos is not None else None
+
         row = [
             f"{timestamp_sec:.3f}",
             str(frame_idx),
@@ -124,6 +141,18 @@ class AngleRecorder:
             _fmt(metrics.torso),
             _fmt(metrics.left_elbow),
             _fmt(metrics.right_elbow),
+            _fmt(metrics.left_upper_arm),
+            _fmt(metrics.right_upper_arm),
+            _fmt(metrics.left_upper_arm_dev),
+            _fmt(metrics.right_upper_arm_dev),
+            _fmt(metrics.left_wrist_lateral_dev),
+            _fmt(metrics.right_wrist_lateral_dev),
+            _fmt(metrics.torso_dev),
+            _fmt(metrics.shoulder_tilt),
+            _fmt(left_sh_x),
+            _fmt(left_sh_y),
+            _fmt(right_sh_x),
+            _fmt(right_sh_y),
         ]
 
         self._writer.writerow(row)

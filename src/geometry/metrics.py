@@ -1,5 +1,6 @@
 """Data structures and extractors for live joint angle observation."""
 
+import math
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
@@ -44,6 +45,14 @@ class SquatObservationMetrics:
     left_elbow_3d: Optional[Tuple[float, float, float]] = None
     right_elbow_3d: Optional[Tuple[float, float, float]] = None
     body_scale: Optional[float] = None
+    # Stage 1 widened raw metrics
+    left_upper_arm_dev: Optional[float] = None
+    right_upper_arm_dev: Optional[float] = None
+    left_wrist_lateral_dev: Optional[float] = None
+    right_wrist_lateral_dev: Optional[float] = None
+    torso_dev: Optional[float] = None
+    shoulder_tilt: Optional[float] = None
+    shoulder_height_diff: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert metrics to a dictionary representation."""
@@ -72,7 +81,18 @@ class SquatObservationMetrics:
             "left_elbow_3d": self.left_elbow_3d,
             "right_elbow_3d": self.right_elbow_3d,
             "body_scale": self.body_scale,
+            "left_upper_arm_dev": self.left_upper_arm_dev,
+            "right_upper_arm_dev": self.right_upper_arm_dev,
+            "left_wrist_lateral_dev": self.left_wrist_lateral_dev,
+            "right_wrist_lateral_dev": self.right_wrist_lateral_dev,
+            "torso_dev": self.torso_dev,
+            "shoulder_tilt": self.shoulder_tilt,
+            "shoulder_height_diff": self.shoulder_height_diff,
         }
+
+
+# Canonical alias decoupling generic observation metrics from historical exercise name
+ObservationMetrics = SquatObservationMetrics
 
 
 def extract_squat_angles(
@@ -151,6 +171,31 @@ def extract_squat_angles(
     else:
         primary_torso = right_torso
 
+    # Stage 1: Raw per-frame upper arm angle deviation from vertical (0.0° = vertically aligned hanging arm)
+    left_upper_arm_dev = abs(left_upper_arm) if left_upper_arm is not None else None
+    right_upper_arm_dev = abs(right_upper_arm) if right_upper_arm is not None else None
+
+    # Stage 1: Raw per-frame wrist lateral offset from corresponding shoulder in normalized coordinates
+    left_wrist_lateral_dev = None
+    if left_wrist_pos is not None and left_shoulder_pos is not None:
+        left_wrist_lateral_dev = abs(left_wrist_pos[0] - left_shoulder_pos[0])
+
+    right_wrist_lateral_dev = None
+    if right_wrist_pos is not None and right_shoulder_pos is not None:
+        right_wrist_lateral_dev = abs(right_wrist_pos[0] - right_shoulder_pos[0])
+
+    # Stage 1: Raw per-frame torso deviation from vertical (0.0° = perfectly upright torso)
+    torso_dev = abs(primary_torso) if primary_torso is not None else None
+
+    # Stage 1: Raw per-frame shoulder tilt in degrees and height difference
+    shoulder_tilt = None
+    shoulder_height_diff = None
+    if left_shoulder_pos is not None and right_shoulder_pos is not None:
+        dy = abs(left_shoulder_pos[1] - right_shoulder_pos[1])
+        dx = max(0.05, abs(left_shoulder_pos[0] - right_shoulder_pos[0]))
+        shoulder_tilt = math.degrees(math.atan2(dy, dx))
+        shoulder_height_diff = dy
+
     return SquatObservationMetrics(
         left_knee=left_knee,
         right_knee=right_knee,
@@ -176,5 +221,15 @@ def extract_squat_angles(
         left_elbow_3d=left_elbow_3d,
         right_elbow_3d=right_elbow_3d,
         body_scale=body_scale,
+        left_upper_arm_dev=left_upper_arm_dev,
+        right_upper_arm_dev=right_upper_arm_dev,
+        left_wrist_lateral_dev=left_wrist_lateral_dev,
+        right_wrist_lateral_dev=right_wrist_lateral_dev,
+        torso_dev=torso_dev,
+        shoulder_tilt=shoulder_tilt,
+        shoulder_height_diff=shoulder_height_diff,
     )
+
+
+extract_observation_metrics = extract_squat_angles
 
