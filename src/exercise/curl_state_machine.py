@@ -1220,28 +1220,84 @@ class CurlStateMachine:
                     )
                 rep_quality = "GOOD" if len(quality_faults) == 0 else "BAD"
 
-                self._last_rep_result = RepResult(
-                    rep_number=self._rep_count,
-                    arm=self.side,
-                    start_time=rep_start_t,
-                    end_time=rep_end_t,
-                    duration=rep_duration,
-                    start_angle=rep_start_ang,
-                    minimum_angle=rep_min_ang,
-                    final_angle=angle,
-                    range_of_motion=max(0.0, rep_start_ang - rep_min_ang),
-                    full_rom_achieved=full_rom,
-                    detected_faults=quality_faults,
-                    quality_status="VALID",
-                    counted=True,
-                    quality=rep_quality,
-                    quality_faults=quality_faults,
-                    concentric_duration=wave_con,
-                    peak_duration=wave_peak,
-                    eccentric_duration=wave_ecc,
-                    tempo_status=rep_tempo_status.value,
-                    tempo_advisories=tempo_advisories,
+                # -----------------------------------------------------------
+                # STAGE 1 (Wave path): Genuine Repetition Detection Gate
+                # Run the same shared validity rule as the non-wave path so
+                # cross-body checks (and any future rule additions) apply
+                # equally regardless of which detector is active.
+                # -----------------------------------------------------------
+                wave_val_ctx = RepValidationContext(
+                    start_wrist_y=self._rep_start_wrist_y,
+                    min_wrist_y=self._min_wrist_y,
+                    start_wrist_3d_x=self._rep_start_wrist_3d_x,
+                    max_wrist_lateral_dev_3d=self._max_wrist_lateral_dev_3d_in_rep,
+                    start_wrist_x=self._rep_start_wrist_x,
+                    max_wrist_lateral_dev_2d=self._max_wrist_lateral_dev_in_rep,
+                    min_wrist_shoulder_dist=self._min_wrist_shoulder_dist_in_rep,
+                    min_wrist_contra_shoulder_dist=self._min_wrist_contra_shoulder_dist_in_rep,
+                    max_midline_crossing_ratio=self._max_midline_crossing_ratio_in_rep,
+                    max_upper_arm_dev=self._max_upper_arm_dev_in_rep,
+                    scale_factor=scale_factor,
                 )
+                is_genuine_wave, rejection_faults_wave = t.validity_rule(wave_val_ctx, t)
+
+                # Reset per-rep cross-body accumulators now that they've been read
+                self._min_wrist_contra_shoulder_dist_in_rep = None
+                self._max_midline_crossing_ratio_in_rep = 0.0
+
+                if not is_genuine_wave:
+                    # Rep cycle completed but motion was not a genuine curl — undo count
+                    self._rep_count -= 1
+                    if rep_tempo_status != TempoStatus.ON_PACE:
+                        rejection_faults_wave.extend(
+                            advisory for advisory in tempo_advisories
+                            if advisory not in rejection_faults_wave
+                        )
+                    self._last_rep_result = RepResult(
+                        rep_number=self._rep_count,
+                        arm=self.side,
+                        start_time=rep_start_t,
+                        end_time=rep_end_t,
+                        duration=rep_duration,
+                        start_angle=rep_start_ang,
+                        minimum_angle=rep_min_ang,
+                        final_angle=angle,
+                        range_of_motion=max(0.0, rep_start_ang - rep_min_ang),
+                        full_rom_achieved=False,
+                        detected_faults=rejection_faults_wave,
+                        quality_status="REJECTED",
+                        counted=False,
+                        quality="BAD",
+                        quality_faults=rejection_faults_wave,
+                        concentric_duration=wave_con,
+                        peak_duration=wave_peak,
+                        eccentric_duration=wave_ecc,
+                        tempo_status=rep_tempo_status.value,
+                        tempo_advisories=tempo_advisories,
+                    )
+                else:
+                    self._last_rep_result = RepResult(
+                        rep_number=self._rep_count,
+                        arm=self.side,
+                        start_time=rep_start_t,
+                        end_time=rep_end_t,
+                        duration=rep_duration,
+                        start_angle=rep_start_ang,
+                        minimum_angle=rep_min_ang,
+                        final_angle=angle,
+                        range_of_motion=max(0.0, rep_start_ang - rep_min_ang),
+                        full_rom_achieved=full_rom,
+                        detected_faults=quality_faults,
+                        quality_status="VALID",
+                        counted=True,
+                        quality=rep_quality,
+                        quality_faults=quality_faults,
+                        concentric_duration=wave_con,
+                        peak_duration=wave_peak,
+                        eccentric_duration=wave_ecc,
+                        tempo_status=rep_tempo_status.value,
+                        tempo_advisories=tempo_advisories,
+                    )
                 self._concentric_duration = wave_con
                 self._peak_duration = wave_peak
                 self._eccentric_duration = wave_ecc
