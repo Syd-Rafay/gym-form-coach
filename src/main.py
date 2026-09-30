@@ -26,6 +26,11 @@ import traceback
 from typing import Optional, List, Sequence
 import cv2
 
+# Ensure repository root is on sys.path if invoked directly
+repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if repo_root not in sys.path:
+    sys.path.insert(0, repo_root)
+
 from src.camera import Camera
 from src.exercise import (
     BicepCurlTracker,
