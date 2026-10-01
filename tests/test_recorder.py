@@ -117,6 +117,92 @@ class TestAngleRecorder(unittest.TestCase):
         self.assertFalse(rec.is_recording)
         self.assertTrue(os.path.exists(custom_csv))
 
+    def test_start_frame_uses_timestamp_not_stale_arm_dict(self):
+        """Regression: start_frame for each arm's rep must correspond to THAT arm's
+        RepResult.start_time, not a stale entry keyed only by rep_number integer.
+
+        Previously, _rep_start_frames[rep_number] was shared across arms, so if
+        right-arm rep 1 started first (frame 10), left-arm rep 1's lookup would
+        return frame 10 instead of its own start frame (frame 80).
+
+        The fix: start_frame is derived from find_frame_for_timestamp(rep.start_time),
+        which looks up _frame_timestamp_map — correctly per-arm because each arm's
+        RepResult carries its own arm-specific start_time timestamp.
+        """
+        recorder = AngleRecorder(output_dir=self.test_dir)
+        recorder.start()
+
+        # Simulate timeline: right arm starts rep 1 early (frames 10-50),
+        # then left arm starts rep 1 later (frames 80-120).
+        # Both carry rep_number=1, which was the collision scenario.
+
+        m = SquatObservationMetrics()
+
+        # Pre-rep frames (both arms at rest, rep_number=None)
+        for fi in range(1, 10):
+            recorder.record_frame(frame_idx=fi, timestamp_sec=fi * 0.033, metrics=m)
+
+        # Right-arm rep 1: frames 10–50, timestamps 0.330–1.650s
+        for fi in range(10, 51):
+            recorder.record_frame(frame_idx=fi, timestamp_sec=fi * 0.033, metrics=m,
+                                  rep_number=1)
+
+        # Between-rep gap
+        for fi in range(51, 80):
+            recorder.record_frame(frame_idx=fi, timestamp_sec=fi * 0.033, metrics=m)
+
+        # Left-arm rep 1: frames 80–120, timestamps 2.640–3.960s
+        for fi in range(80, 121):
+            recorder.record_frame(frame_idx=fi, timestamp_sec=fi * 0.033, metrics=m,
+                                  rep_number=1)
+
+        # Simulate right-arm rep 1 boundary call
+        # RepResult.start_time = 0.330 (frame 10), end_time = 1.650 (frame 50)
+        right_start_f = recorder.find_frame_for_timestamp(0.330)  # expect frame 10
+        recorder.record_rep_boundary(
+            rep_number=1,
+            start_frame=right_start_f or 50,
+            end_frame=50,
+            start_time_sec=0.330,
+            end_time_sec=1.650,
+            duration_sec=1.320,
+            arm="right",
+        )
+
+        # Simulate left-arm rep 1 boundary call
+        # RepResult.start_time = 2.640 (frame 80), end_time = 3.960 (frame 120)
+        left_start_f = recorder.find_frame_for_timestamp(2.640)   # expect frame 80
+        recorder.record_rep_boundary(
+            rep_number=1,
+            start_frame=left_start_f or 120,
+            end_frame=120,
+            start_time_sec=2.640,
+            end_time_sec=3.960,
+            duration_sec=1.320,
+            arm="left",
+        )
+
+        recorder.stop()
+
+        # Verify: each arm's recorded start_frame matches its OWN start_time
+        right_boundary = next(b for b in recorder.rep_boundaries if b.arm == "right")
+        left_boundary  = next(b for b in recorder.rep_boundaries if b.arm == "left")
+
+        self.assertEqual(right_boundary.start_frame, 10,
+            f"right/rep1 start_frame should be 10 (ts=0.330s), got {right_boundary.start_frame}")
+        self.assertEqual(left_boundary.start_frame, 80,
+            f"left/rep1 start_frame should be 80 (ts=2.640s), got {left_boundary.start_frame}")
+
+        # Also verify internal consistency: frame span must be compatible with duration
+        # at 1/0.033 ≈ 30.3 fps. span/fps ≈ duration.
+        fps = 1.0 / 0.033
+        for b in [right_boundary, left_boundary]:
+            span = b.end_frame - b.start_frame
+            implied_dur = span / fps
+            self.assertAlmostEqual(implied_dur, b.duration_sec, delta=0.15,
+                msg=f"{b.arm}/rep{b.rep_number}: frame span {span} implies {implied_dur:.3f}s "
+                    f"but duration_sec={b.duration_sec:.3f}s — internal contradiction")
+
 
 if __name__ == "__main__":
     unittest.main()

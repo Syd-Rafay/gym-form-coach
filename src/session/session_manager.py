@@ -932,7 +932,14 @@ class SessionManager:
                         if self._recorder is not None and self._recorder.is_recording:
                             left_rep = res.latest_left_rep
                             boundary_rep_num = left_rep.rep_number
-                            start_f = self._recorder.get_rep_start_frame(boundary_rep_num) or effective_frame_idx
+                            # Use the RepResult's own start_time to find the closest
+                            # recorded frame for this arm's rep — avoids the arm-agnostic
+                            # _rep_start_frames[rep_number] key collision bug where left
+                            # and right arms share the same integer rep_number values.
+                            start_f = (
+                                self._recorder.find_frame_for_timestamp(left_rep.start_time)
+                                or effective_frame_idx
+                            )
                             self._recorder.record_rep_boundary(
                                 rep_number=boundary_rep_num,
                                 start_frame=start_f,
@@ -962,7 +969,13 @@ class SessionManager:
                         if self._recorder is not None and self._recorder.is_recording:
                             right_rep = res.latest_right_rep
                             boundary_rep_num = right_rep.rep_number
-                            start_f = self._recorder.get_rep_start_frame(boundary_rep_num) or effective_frame_idx
+                            # Use the RepResult's own start_time to find the closest
+                            # recorded frame for this arm's rep — avoids the arm-agnostic
+                            # _rep_start_frames[rep_number] key collision bug.
+                            start_f = (
+                                self._recorder.find_frame_for_timestamp(right_rep.start_time)
+                                or effective_frame_idx
+                            )
                             self._recorder.record_rep_boundary(
                                 rep_number=boundary_rep_num,
                                 start_frame=start_f,

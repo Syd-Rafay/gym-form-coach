@@ -122,8 +122,6 @@ class AngleRecorder:
         self._frames_recorded: int = 0
         self._last_recorded_frame_idx: Optional[int] = None
         self.rep_boundaries: List[RepBoundary] = []
-        self._rep_start_frames: Dict[int, int] = {}
-        self._rep_last_frames: Dict[int, int] = {}
         self._frame_timestamp_map: Dict[int, float] = {}
 
     @property
@@ -145,10 +143,6 @@ class AngleRecorder:
     def frames_recorded(self) -> int:
         """Return number of frames recorded in the current session."""
         return self._frames_recorded
-
-    def get_rep_start_frame(self, rep_number: int) -> Optional[int]:
-        """Return the first frame observed for the given rep number."""
-        return self._rep_start_frames.get(rep_number)
 
     def find_frame_for_timestamp(self, target_ts: float) -> Optional[int]:
         """Find the frame index closest to the given timestamp."""
@@ -246,8 +240,6 @@ class AngleRecorder:
         self._frames_recorded = 0
         self._last_recorded_frame_idx = None
         self.rep_boundaries = []
-        self._rep_start_frames = {}
-        self._rep_last_frames = {}
         self._frame_timestamp_map = {}
 
         return target_path
@@ -280,13 +272,9 @@ class AngleRecorder:
         if frame_idx is not None and frame_idx == self._last_recorded_frame_idx:
             return
 
+        # Populate frame→timestamp map; used by find_frame_for_timestamp()
+        # to convert RepResult.start_time into a frame index for rep boundary logging.
         self._frame_timestamp_map[frame_idx] = timestamp_sec
-
-        # Track observed rep frame bounds
-        if rep_number is not None:
-            if rep_number not in self._rep_start_frames:
-                self._rep_start_frames[rep_number] = frame_idx
-            self._rep_last_frames[rep_number] = frame_idx
 
         def _fmt(val: Optional[float]) -> str:
             return f"{val:.2f}" if val is not None else ""
