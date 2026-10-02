@@ -196,11 +196,27 @@ class AngleRecorder:
             quality_status=quality_status,
             quality_faults=list(quality_faults or []),
         )
+        # Deduplicate by (start_time_sec, arm) with a ±0.5 s tolerance to
+        # guard against double-fires from the same rep event.  Using start-time
+        # instead of rep_number avoids the collision that occurred when every
+        # validity-rejected rep was assigned rep_number=0 in live mode.
+        _DEDUP_WINDOW_SEC: float = 0.5
         existing_idx = next(
-            (i for i, b in enumerate(self.rep_boundaries) if b.rep_number == rep_number and b.arm == arm),
+            (
+                i
+                for i, b in enumerate(self.rep_boundaries)
+                if b.arm == arm and abs(b.start_time_sec - start_time_sec) < _DEDUP_WINDOW_SEC
+            ),
             None,
         )
         if existing_idx is not None:
+            existing = self.rep_boundaries[existing_idx]
+            warnings.warn(
+                f"record_rep_boundary: dedup collision on arm='{arm}' "
+                f"start_time={start_time_sec:.3f}s (existing rep_number={existing.rep_number}, "
+                f"new rep_number={rep_number}). Keeping new boundary.",
+                stacklevel=2,
+            )
             self.rep_boundaries[existing_idx] = boundary
         else:
             self.rep_boundaries.append(boundary)

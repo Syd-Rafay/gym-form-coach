@@ -235,6 +235,7 @@ data/*.mov
 data/*.mp4
 data/*.avi
 data/*.csv
+data/training_videos/*.mov
 
 # ML artifacts
 *.joblib

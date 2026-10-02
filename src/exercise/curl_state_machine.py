@@ -354,6 +354,8 @@ class CurlThresholds:
         wave_peak_angle: float = 80.0,
         wave_confirm_rise_deg: float = 15.0,
         wave_rest_angle: float = 120.0,
+        # 9. Batch/offline mode flag
+        enforce_validity_rejection: bool = True,
     ) -> None:
         # Working phase direction (defaults to ANGLE_DECREASING for curl)
         self.working_phase_direction: WorkingPhaseDirection = (
@@ -450,6 +452,11 @@ class CurlThresholds:
         self.wave_peak_angle: float = wave_peak_angle
         self.wave_confirm_rise_deg: float = wave_confirm_rise_deg
         self.wave_rest_angle: float = wave_rest_angle
+
+        # Batch/offline mode: when False, validity-rule failures preserve the
+        # rep_number (no count undo) and use quality_status="HEURISTIC_REJECT".
+        # Set to True (default) to preserve live interactive behaviour.
+        self.enforce_validity_rejection: bool = enforce_validity_rejection
 
         # Validate direction-aware threshold hierarchy and timing constraints
         self.phase_boundary_angles.validate(self.working_phase_direction)
@@ -1246,8 +1253,17 @@ class CurlStateMachine:
                 self._max_midline_crossing_ratio_in_rep = 0.0
 
                 if not is_genuine_wave:
-                    # Rep cycle completed but motion was not a genuine curl — undo count
-                    self._rep_count -= 1
+                    if t.enforce_validity_rejection:
+                        # Live mode: undo the rep count — this motion doesn't count.
+                        self._rep_count -= 1
+                        _wave_rej_status = "REJECTED"
+                        _wave_counted = False
+                    else:
+                        # Batch/offline mode: keep the monotonically-increasing rep_number
+                        # so every detected cycle becomes its own dataset row.  The
+                        # heuristic faults are preserved as metadata.
+                        _wave_rej_status = "HEURISTIC_REJECT"
+                        _wave_counted = False
                     if rep_tempo_status != TempoStatus.ON_PACE:
                         rejection_faults_wave.extend(
                             advisory for advisory in tempo_advisories
@@ -1265,8 +1281,8 @@ class CurlStateMachine:
                         range_of_motion=max(0.0, rep_start_ang - rep_min_ang),
                         full_rom_achieved=False,
                         detected_faults=rejection_faults_wave,
-                        quality_status="REJECTED",
-                        counted=False,
+                        quality_status=_wave_rej_status,
+                        counted=_wave_counted,
                         quality="BAD",
                         quality_faults=rejection_faults_wave,
                         concentric_duration=wave_con,
@@ -1758,6 +1774,15 @@ class CurlStateMachine:
                                 rejection_faults.extend(
                                     advisory for advisory in tempo_advisories if advisory not in rejection_faults
                                 )
+                            _nonwave_rej_status = (
+                                "REJECTED" if t.enforce_validity_rejection else "HEURISTIC_REJECT"
+                            )
+                            if not t.enforce_validity_rejection:
+                                # Batch mode: assign a unique sequential rep_number even for
+                                # heuristic-rejected reps so every detected cycle is a
+                                # distinct row in the dataset.
+                                self._rep_count += 1
+                                rep_completed_this_frame = True
                             self._last_rep_result = RepResult(
                                 rep_number=self._rep_count,
                                 arm=self.side,
@@ -1770,7 +1795,7 @@ class CurlStateMachine:
                                 range_of_motion=max(0.0, self._rep_start_angle - self._min_angle_in_rep),
                                 full_rom_achieved=False,
                                 detected_faults=rejection_faults,
-                                quality_status="REJECTED",
+                                quality_status=_nonwave_rej_status,
                                 counted=False,
                                 quality="BAD",
                                 quality_faults=rejection_faults,

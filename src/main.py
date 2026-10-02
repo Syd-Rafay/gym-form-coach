@@ -299,6 +299,17 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         default=False,
         help="Run without displaying OpenCV GUI window (unattended / batch processing)",
     )
+    parser.add_argument(
+        "--batch-mode",
+        action="store_true",
+        default=False,
+        dest="batch_mode",
+        help=(
+            "Batch/offline extraction mode: validity-rule failures are recorded as "
+            "HEURISTIC_REJECT rows instead of being dropped, ensuring every detected "
+            "rep cycle becomes a unique dataset row. Does NOT affect the live path."
+        ),
+    )
 
     args = parser.parse_args(argv)
 
@@ -500,6 +511,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
         max_missing_duration_sec=args.max_missing_duration,
         tempo_target=tempo_target,
         use_wave_detector=args.wave_detector,
+        enforce_validity_rejection=not args.batch_mode,
     )
 
     # Automatically load personal biomechanical profile if available

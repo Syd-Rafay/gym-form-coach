@@ -141,6 +141,7 @@ def batch_process_videos(
             "--record-csv", raw_csv_path,
             "--filter-cutoff", str(filter_cutoff),
             "--filter-order", str(filter_order),
+            "--batch-mode",   # bypass validity-rejection; every detected cycle gets a unique rep_number
         ]
         if headless:
             pipeline_args.append("--headless")
