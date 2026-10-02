@@ -196,11 +196,11 @@ class AngleRecorder:
             quality_status=quality_status,
             quality_faults=list(quality_faults or []),
         )
-        # Deduplicate by (start_time_sec, arm) with a ±0.5 s tolerance to
+        # Deduplicate by (start_time_sec, arm) with a ±0.2 s tolerance to
         # guard against double-fires from the same rep event.  Using start-time
         # instead of rep_number avoids the collision that occurred when every
         # validity-rejected rep was assigned rep_number=0 in live mode.
-        _DEDUP_WINDOW_SEC: float = 0.5
+        _DEDUP_WINDOW_SEC: float = 0.2
         existing_idx = next(
             (
                 i
