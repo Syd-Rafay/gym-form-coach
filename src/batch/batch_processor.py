@@ -170,7 +170,9 @@ def batch_process_videos(
             all_rep_records.extend(rep_records)
 
         valid_count = sum(1 for r in rep_records if r.get("quality_status") == "VALID")
-        rejected_count = sum(1 for r in rep_records if r.get("quality_status") == "REJECTED")
+        rejected_count = sum(
+            1 for r in rep_records if r.get("quality_status") in ("REJECTED", "HEURISTIC_REJECT")
+        )
 
         print(
             f"[BATCH {idx}/{len(video_paths)}] Completed in {v_duration:.1f}s -> "
