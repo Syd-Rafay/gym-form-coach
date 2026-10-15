@@ -1,0 +1,9 @@
+filename,label
+testing_curls2.mov,good
+testing_curls.mov,good
+my_curls.mov,good
+without_weights.mov,good
+without_weights2.mov,good
+elbow_flared.mov,elbow
+swing1.mov,hip_swing
+swing2.mov,hip_swing

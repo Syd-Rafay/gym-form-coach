@@ -1,0 +1,22 @@
+{
+  "timestamp": "2026-10-11T22:11:36.675840",
+  "total_wall_time_sec": 103.47,
+  "total_videos_found": 1,
+  "total_reps_extracted": 20,
+  "final_csv": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/data/testing/test7/testing_curl_output7/curls_dataset_reps.csv",
+  "videos": [
+    {
+      "video_name": "swing1.mov",
+      "video_path": "data/testing/test7/testing_curl_input7/swing1.mov",
+      "assigned_label": "unlabeled",
+      "processing_time_sec": 103.44,
+      "reps_count": 20,
+      "valid_reps": 0,
+      "rejected_reps": 20,
+      "success": true,
+      "raw_csv": "data/testing/test7/testing_curl_output7/intermediate/swing1/angles.csv",
+      "filtered_csv": "data/testing/test7/testing_curl_output7/intermediate/swing1/angles_filtered.csv",
+      "reps_csv": "data/testing/test7/testing_curl_output7/intermediate/swing1/angles_reps.csv"
+    }
+  ]
+}

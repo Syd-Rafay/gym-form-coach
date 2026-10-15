@@ -1,0 +1,22 @@
+{
+  "timestamp": "2026-10-07T17:47:46.939531",
+  "total_wall_time_sec": 570.62,
+  "total_videos_found": 1,
+  "total_reps_extracted": 56,
+  "final_csv": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/data/spine_shoulder_output_recovered/curls_dataset_reps.csv",
+  "videos": [
+    {
+      "video_name": "spine_shoulder.mov",
+      "video_path": "data/spine_shoulder_input/spine_shoulder.mov",
+      "assigned_label": "spine_shoulder",
+      "processing_time_sec": 570.46,
+      "reps_count": 56,
+      "valid_reps": 5,
+      "rejected_reps": 51,
+      "success": true,
+      "raw_csv": "data/spine_shoulder_output_recovered/intermediate/spine_shoulder/angles.csv",
+      "filtered_csv": "data/spine_shoulder_output_recovered/intermediate/spine_shoulder/angles_filtered.csv",
+      "reps_csv": "data/spine_shoulder_output_recovered/intermediate/spine_shoulder/angles_reps.csv"
+    }
+  ]
+}

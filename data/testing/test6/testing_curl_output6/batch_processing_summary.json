@@ -1,0 +1,22 @@
+{
+  "timestamp": "2026-10-11T22:09:41.693459",
+  "total_wall_time_sec": 129.78,
+  "total_videos_found": 1,
+  "total_reps_extracted": 20,
+  "final_csv": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/data/testing/test6/testing_curl_output6/curls_dataset_reps.csv",
+  "videos": [
+    {
+      "video_name": "elbow_flared.mov",
+      "video_path": "data/testing/test6/testing_curl_input6/elbow_flared.mov",
+      "assigned_label": "unlabeled",
+      "processing_time_sec": 129.75,
+      "reps_count": 20,
+      "valid_reps": 0,
+      "rejected_reps": 20,
+      "success": true,
+      "raw_csv": "data/testing/test6/testing_curl_output6/intermediate/elbow_flared/angles.csv",
+      "filtered_csv": "data/testing/test6/testing_curl_output6/intermediate/elbow_flared/angles_filtered.csv",
+      "reps_csv": "data/testing/test6/testing_curl_output6/intermediate/elbow_flared/angles_reps.csv"
+    }
+  ]
+}

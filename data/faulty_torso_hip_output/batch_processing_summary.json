@@ -1,0 +1,22 @@
+{
+  "timestamp": "2026-10-06T22:01:22.602787",
+  "total_wall_time_sec": 493.88,
+  "total_videos_found": 1,
+  "total_reps_extracted": 57,
+  "final_csv": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/data/faulty_torso_hip_output/curls_dataset_reps.csv",
+  "videos": [
+    {
+      "video_name": "faulty_torso_hip.mov",
+      "video_path": "data/faulty_torso_hip_input/faulty_torso_hip.mov",
+      "assigned_label": "hip_swing",
+      "processing_time_sec": 493.75,
+      "reps_count": 57,
+      "valid_reps": 0,
+      "rejected_reps": 57,
+      "success": true,
+      "raw_csv": "data/faulty_torso_hip_output/intermediate/faulty_torso_hip/angles.csv",
+      "filtered_csv": "data/faulty_torso_hip_output/intermediate/faulty_torso_hip/angles_filtered.csv",
+      "reps_csv": "data/faulty_torso_hip_output/intermediate/faulty_torso_hip/angles_reps.csv"
+    }
+  ]
+}

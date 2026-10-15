@@ -1,0 +1,22 @@
+{
+  "timestamp": "2026-10-11T21:20:13.203947",
+  "total_wall_time_sec": 237.06,
+  "total_videos_found": 1,
+  "total_reps_extracted": 20,
+  "final_csv": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/data/testing/test4/testing_curl_output4/curls_dataset_reps.csv",
+  "videos": [
+    {
+      "video_name": "without_weights.mov",
+      "video_path": "data/testing/test4/testing_curl_input4/without_weights.mov",
+      "assigned_label": "unlabeled",
+      "processing_time_sec": 237.02,
+      "reps_count": 20,
+      "valid_reps": 0,
+      "rejected_reps": 20,
+      "success": true,
+      "raw_csv": "data/testing/test4/testing_curl_output4/intermediate/without_weights/angles.csv",
+      "filtered_csv": "data/testing/test4/testing_curl_output4/intermediate/without_weights/angles_filtered.csv",
+      "reps_csv": "data/testing/test4/testing_curl_output4/intermediate/without_weights/angles_reps.csv"
+    }
+  ]
+}

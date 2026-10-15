@@ -246,3 +246,12 @@ data/training_videos/*.mov
 # Generated logs/results
 *.log
 .agents /skills/research_first/SKILL.md
+
+# Video files (global)
+*.mov
+*.MOV
+*.mp4
+*.MP4
+*.m4v
+*.avi
+*.mkv
