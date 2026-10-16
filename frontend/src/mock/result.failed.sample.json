@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "status": "failed",
+  "video_filename": "corrupted_or_empty.mp4",
+  "scope_note": null,
+  "rows": [],
+  "summary": {
+    "n_rows": 0,
+    "class_counts": {},
+    "class_fractions": {}
+  },
+  "warnings": [],
+  "error": "Existing extraction produced no repetition rows"
+}

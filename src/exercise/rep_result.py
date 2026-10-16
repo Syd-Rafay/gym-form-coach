@@ -28,6 +28,7 @@ class RepResult:
     eccentric_duration: float = 0.0  # Duration in seconds of lowering phase
     tempo_status: str = "ON_PACE"    # Overall tempo assessment ("ON_PACE", "TOO_FAST", "TOO_SLOW")
     tempo_advisories: List[str] = field(default_factory=list)  # Specific tempo coaching observations
+    discard_reason: str = ""  # Non-empty when rep was discarded mid-cycle (batch mode only)
 
     def to_dict(self) -> dict:
         """Convert rep result to dictionary for serialization or logging."""
@@ -52,4 +53,5 @@ class RepResult:
             "eccentric_duration": round(self.eccentric_duration, 3),
             "tempo_status": self.tempo_status,
             "tempo_advisories": self.tempo_advisories,
+            "discard_reason": self.discard_reason,
         }

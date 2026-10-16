@@ -951,6 +951,7 @@ class SessionManager:
                                 quality=left_rep.quality,
                                 quality_status=left_rep.quality_status,
                                 quality_faults=list(left_rep.quality_faults),
+                                discard_reason=getattr(left_rep, "discard_reason", ""),
                             )
 
                     if res.right_rep_completed and res.latest_right_rep is not None:
@@ -987,6 +988,7 @@ class SessionManager:
                                 quality=right_rep.quality,
                                 quality_status=right_rep.quality_status,
                                 quality_faults=list(right_rep.quality_faults),
+                                discard_reason=getattr(right_rep, "discard_reason", ""),
                             )
 
                 # Check set completion

@@ -22,6 +22,7 @@ CONSOLIDATED_HEADERS: Tuple[str, ...] = (
     "quality_status",
     "quality",
     "quality_faults",
+    "discard_reason",
     "min_elbow_angle",
     "max_elbow_angle",
     "rom_elbow_angle",
@@ -207,6 +208,7 @@ def extract_rep_features_from_csvs(
             quality = boundary.get("quality", "UNKNOWN")
             quality_status = boundary.get("quality_status", "UNKNOWN")
             quality_faults = boundary.get("quality_faults", "")
+            discard_reason = boundary.get("discard_reason", "")
         except (ValueError, TypeError):
             continue
 
@@ -301,6 +303,7 @@ def extract_rep_features_from_csvs(
             "quality_status": quality_status,
             "quality": quality,
             "quality_faults": quality_faults,
+            "discard_reason": discard_reason,
             "min_elbow_angle": _fmt2(min_elbow),
             "max_elbow_angle": _fmt2(max_elbow),
             "rom_elbow_angle": _fmt2(rom_elbow),

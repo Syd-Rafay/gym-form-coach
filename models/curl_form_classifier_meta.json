@@ -1,0 +1,36 @@
+{
+  "feature_names": [
+    "arm",
+    "min_elbow_angle",
+    "max_elbow_angle",
+    "rom_elbow_angle",
+    "mean_elbow_angle",
+    "std_elbow_angle",
+    "max_upper_arm_dev",
+    "mean_upper_arm_dev",
+    "std_upper_arm_dev",
+    "max_wrist_lateral_dev",
+    "mean_wrist_lateral_dev",
+    "max_torso_dev",
+    "mean_torso_dev",
+    "std_torso_dev",
+    "max_shoulder_tilt",
+    "mean_shoulder_tilt",
+    "min_contra_elbow_angle",
+    "max_contra_elbow_angle",
+    "mean_contra_elbow_angle",
+    "max_contra_upper_arm_dev",
+    "duration_sec",
+    "rep_frames_count"
+  ],
+  "class_names": [
+    "elbow",
+    "good",
+    "hip_swing",
+    "spine_shoulder"
+  ],
+  "n_training_rows": 367,
+  "sklearn_version": "1.9.0",
+  "date": "2026-10-16",
+  "scope_note": "unweighted, supinated grip, face-on camera, review mode"
+}

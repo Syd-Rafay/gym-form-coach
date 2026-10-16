@@ -1,0 +1,65 @@
+@import '@figma/astraui/styles.css';
+@import 'tailwindcss';
+
+/* ─── Coach Design System Tokens ─────────────────────────────────────────── */
+:root {
+  /* Brand accent colors */
+  --coach-green: #00E676;
+  --coach-green-hover: #00c853;
+  --coach-amber: #FFB300;
+  --coach-red: #FF5252;
+  --coach-purple: #9C27B0;
+
+  /* Surface & background */
+  --coach-bg: #0f1117;
+  --coach-surface: #1a1d27;
+  --coach-surface-hover: #222536;
+  --coach-surface-elevated: rgba(26, 29, 39, 0.97);
+
+  /* Borders */
+  --coach-border: rgba(255, 255, 255, 0.08);
+  --coach-border-selected: var(--coach-green);
+
+  /* Typography */
+  --coach-font: var(--font-sans, 'Instrument Sans', system-ui, sans-serif);
+
+  /* Text */
+  --coach-text-primary: rgba(255, 255, 255, 0.92);
+  --coach-text-secondary: rgba(255, 255, 255, 0.5);
+  --coach-text-muted: rgba(255, 255, 255, 0.25);
+
+  /* Spacing */
+  --coach-space-xs: 4px;
+  --coach-space-sm: 6px;
+  --coach-space-md: 8px;
+  --coach-space-lg: 12px;
+  --coach-space-xl: 16px;
+  --coach-space-2xl: 24px;
+  --coach-space-3xl: 32px;
+
+  /* Border radius */
+  --coach-radius-sm: 4px;
+  --coach-radius-md: 8px;
+  --coach-radius-lg: 16px;
+  --coach-radius-full: 999px;
+
+  /* Borders — width */
+  --coach-border-width: 1px;
+  --coach-border-width-selected: 1.5px;
+
+  /* Progress ring */
+  --coach-ring-track: rgba(255, 255, 255, 0.15);
+  --coach-ring-fill: var(--coach-green);
+
+  /* Display numerals */
+  --coach-rep-display-size: 68px;
+  --coach-rep-display-weight: 700;
+  --coach-rep-display-lh: 1;
+}
+
+body {
+  margin: 0;
+  background-color: var(--coach-bg);
+  color: var(--coach-text-primary);
+  font-family: var(--coach-font);
+}

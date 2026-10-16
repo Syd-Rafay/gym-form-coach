@@ -243,6 +243,12 @@ def main() -> None:
     df_clean, total_pairs, total_singles = assign_group_ids(df_clean)
     print(f"Group assignment: {total_pairs} pairs, {total_singles} singletons -> {df_clean['group_id'].nunique()} groups")
 
+    # Mean duration_sec per training class (367 clean rows)
+    print("\nMean duration_sec per training class (367 clean rows):")
+    dur_stats = df_clean.groupby("video_label")["duration_sec"].agg(["count", "mean", "std"]).round(3)
+    for cls_name, row in dur_stats.iterrows():
+        print(f"  - {cls_name:<15}: count={int(row['count']):>3}, mean={row['mean']:.3f}s (std={row['std']:.3f}s)")
+
     # Column definition (Cell 12)
     drop_admin = [
         "quality_status", "quality", "quality_faults", "discard_reason",
@@ -454,7 +460,7 @@ def main() -> None:
         print(f"SCORECARD RESULTS: {regime_name}")
         print("=" * 90)
 
-        header = f"{'Session':<7} | {'Video':<20} | {'GT':<10} | {'Rows':<4} | {'LR Correct':<10} | {'DT Correct':<10} | {'LR Predictions':<25}"
+        header = f"{'Session':<7} | {'Video':<20} | {'GT':<10} | {'Rows':<4} | {'LR Correct':<10} | {'DT Correct':<10} | {'LR Predictions':<28} | {'DT Predictions':<28}"
         print(header)
         print("-" * len(header))
 
@@ -470,9 +476,10 @@ def main() -> None:
 
             lr_str = f"{r['lr_corr']}/{r['rows']} ({r['lr_acc']})"
             dt_str = f"{r['dt_corr']}/{r['rows']} ({r['dt_acc']})"
-            pred_summary = str(r["lr_pred_counts"])
+            lr_pred_summary = str(r["lr_pred_counts"])
+            dt_pred_summary = str(r["dt_pred_counts"])
 
-            print(f"{r['session']:<7} | {r['video']:<20} | {r['gt']:<10} | {r['rows']:>4} | {lr_str:<10} | {dt_str:<10} | {pred_summary:<25}")
+            print(f"{r['session']:<7} | {r['video']:<20} | {r['gt']:<10} | {r['rows']:>4} | {lr_str:<10} | {dt_str:<10} | {lr_pred_summary:<28} | {dt_pred_summary:<28}")
 
             # Check for mismatch against docs/instructor_report.md Section 5
             if r["lr_corr"] != r["rep_lr_rep"]:
@@ -492,6 +499,20 @@ def main() -> None:
             print(f"  >>> Found {len(mismatches)} mismatch(es) under {regime_name}:")
             for m in mismatches:
                 print(f"      * {m}")
+
+    # -------------------------------------------------------------------------
+    # Test 4 Per-Rep Breakdown (Duration & LR Prediction)
+    # -------------------------------------------------------------------------
+    print("\n" + "=" * 90)
+    print("TEST 4 (without_weights.mov) PER-REP DURATION AND LR PREDICTIONS (REGIME B)")
+    print("=" * 90)
+    t4_records = [rec for rec in prediction_records if rec["session"] == "Test 4"]
+    print(f"{'Rep':<6} | {'Arm':<6} | {'Duration (s)':<12} | {'LR Fit367 Pred':<15} | {'Ground Truth':<12} | {'Correct?'}")
+    print("-" * 75)
+    for rec in t4_records:
+        rep_lbl = f"Rep {rec['rep_number']}"
+        is_corr = "CORRECT" if rec["pred_lr_fit367"] == rec["ground_truth"] else "WRONG"
+        print(f"{rep_lbl:<6} | {rec['arm']:<6} | {rec['duration_sec']:<12.3f} | {rec['pred_lr_fit367']:<15} | {rec['ground_truth']:<12} | {is_corr}")
 
     # -------------------------------------------------------------------------
     # Step 6: Section 6.2 Duration/Frames Drop Comparison (Tests 1-4)

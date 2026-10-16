@@ -142,6 +142,8 @@ def batch_process_videos(
             "--filter-cutoff", str(filter_cutoff),
             "--filter-order", str(filter_order),
             "--batch-mode",   # bypass validity-rejection; every detected cycle gets a unique rep_number
+            "--max-missing-frames", "180",      # tolerate MediaPipe occlusion gaps up to ~3s at 60 FPS
+            "--max-missing-duration", "3.0",     # explicit duration cap (live default is 1.0s)
         ]
         if headless:
             pipeline_args.append("--headless")
@@ -171,7 +173,7 @@ def batch_process_videos(
 
         valid_count = sum(1 for r in rep_records if r.get("quality_status") == "VALID")
         rejected_count = sum(
-            1 for r in rep_records if r.get("quality_status") in ("REJECTED", "HEURISTIC_REJECT")
+            1 for r in rep_records if r.get("quality_status") in ("REJECTED", "HEURISTIC_REJECT", "DISCARDED")
         )
 
         print(

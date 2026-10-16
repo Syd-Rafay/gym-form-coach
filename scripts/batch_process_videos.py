@@ -2,9 +2,9 @@
 """CLI entry point for batch processing recorded curl videos and generating a merged labeled dataset.
 
 Usage:
-    .venv/bin/python scripts/batch_process_videos.py \\
-        --video-dir "/path/to/videos" \\
-        --labels-file "/path/to/labels.csv" \\
+    .venv/bin/python scripts/batch_process_videos.py \
+        --video-dir "/path/to/videos" \
+        --labels-file "/path/to/labels.csv" \
         --output-dir "data/batch_output"
 """
 

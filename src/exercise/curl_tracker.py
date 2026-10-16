@@ -234,7 +234,7 @@ class BicepCurlTracker:
         # 2. Detector path preserves true contraction minima for rep counting,
         #    while the UI/display path remains visually stable.
         left_state, left_reps, left_rep_done = self._left_machine.update(
-            left_detector,
+            left_detector if left_elbow_raw is not None else None,
             timestamp_sec=timestamp_sec,
             upper_arm_angle=left_upper_arm_angle,
             wrist_pos=left_wrist_pos,
@@ -251,7 +251,7 @@ class BicepCurlTracker:
             baseline_torso_angle=baseline_torso_angle,
         )
         right_state, right_reps, right_rep_done = self._right_machine.update(
-            right_detector,
+            right_detector if right_elbow_raw is not None else None,
             timestamp_sec=timestamp_sec,
             upper_arm_angle=right_upper_arm_angle,
             wrist_pos=right_wrist_pos,

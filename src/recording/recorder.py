@@ -28,6 +28,7 @@ class RepBoundary:
     quality: str = "GOOD"
     quality_status: str = "VALID"
     quality_faults: List[str] = field(default_factory=list)
+    discard_reason: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert rep boundary to dictionary representation."""
@@ -42,6 +43,7 @@ class RepBoundary:
             "quality": self.quality,
             "quality_status": self.quality_status,
             "quality_faults": ";".join(self.quality_faults) if self.quality_faults else "",
+            "discard_reason": self.discard_reason,
         }
 
 
@@ -87,6 +89,7 @@ class AngleRecorder:
         "quality",
         "quality_status",
         "quality_faults",
+        "discard_reason",
     ]
 
     def __init__(
@@ -165,6 +168,7 @@ class AngleRecorder:
         quality: str = "GOOD",
         quality_status: str = "VALID",
         quality_faults: Optional[List[str]] = None,
+        discard_reason: str = "",
     ) -> RepBoundary:
         """Register a completed repetition boundary in memory.
 
@@ -179,6 +183,7 @@ class AngleRecorder:
             quality: Execution quality ("GOOD" or "BAD").
             quality_status: Status label ("VALID" or "REJECTED").
             quality_faults: Optional list of identified technique faults.
+            discard_reason: Reason the rep was discarded mid-cycle (batch mode only).
 
         Returns:
             RepBoundary: Created or updated boundary record.
@@ -195,6 +200,7 @@ class AngleRecorder:
             quality=quality,
             quality_status=quality_status,
             quality_faults=list(quality_faults or []),
+            discard_reason=discard_reason,
         )
         # Deduplicate by (start_time_sec, arm) with a ±0.2 s tolerance to
         # guard against double-fires from the same rep event.  Using start-time
@@ -384,6 +390,7 @@ class AngleRecorder:
                             b.quality,
                             b.quality_status,
                             ";".join(b.quality_faults),
+                            b.discard_reason,
                         ])
             except Exception as e:
                 print(f"[WARN] Failed to write companion reps CSV: {e}")

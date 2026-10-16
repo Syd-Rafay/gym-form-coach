@@ -243,6 +243,11 @@ data/training_videos/*.mov
 *.pth
 *.onnx
 
+# Allow essential project models
+!models/curl_form_classifier.joblib
+!models/curl_form_classifier_meta.json
+!models/curl_score_model.joblib
+
 # Generated logs/results
 *.log
 .agents /skills/research_first/SKILL.md
@@ -255,3 +260,16 @@ data/training_videos/*.mov
 *.m4v
 *.avi
 *.mkv
+
+# Node & Frontend
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Word documents and temporary analysis outputs
+*.docx
+*.tmp
+data/trial_videos/
+data/dry_run_dataset/
+data/testing/**/analyze_*/

@@ -356,6 +356,8 @@ class CurlThresholds:
         wave_rest_angle: float = 120.0,
         # 9. Batch/offline mode flag
         enforce_validity_rejection: bool = True,
+        # 10. Occlusion recovery margin (batch mode only)
+        occlusion_recovery_margin_deg: float = 50.0,
     ) -> None:
         # Working phase direction (defaults to ANGLE_DECREASING for curl)
         self.working_phase_direction: WorkingPhaseDirection = (
@@ -457,6 +459,7 @@ class CurlThresholds:
         # rep_number (no count undo) and use quality_status="HEURISTIC_REJECT".
         # Set to True (default) to preserve live interactive behaviour.
         self.enforce_validity_rejection: bool = enforce_validity_rejection
+        self.occlusion_recovery_margin_deg: float = float(occlusion_recovery_margin_deg)
 
         # Validate direction-aware threshold hierarchy and timing constraints
         self.phase_boundary_angles.validate(self.working_phase_direction)
@@ -597,6 +600,8 @@ class CurlStateMachine:
         self._rep_start_angle: float = 180.0
         self._rep_start_time: float = 0.0
         self._last_rep_result: Optional[RepResult] = None
+        self._had_gap_in_current_rep: bool = False
+        self._gap_frames_in_current_rep: int = 0
 
         # Velocity / hysteresis tracking state (used to avoid boundary chatter and sticking-point confusion)
         self._prev_angle: Optional[float] = None
@@ -807,9 +812,82 @@ class CurlStateMachine:
             self._positive_velocity_frames = 0
             self._velocity_near_zero_frames = 0
             self._min_angle_before_release = None
+            self._had_gap_in_current_rep = False
+            self._gap_frames_in_current_rep = 0
 
             if self._wave_detector is not None:
                 self._wave_detector.discard_in_progress()
+
+    def _emit_discarded_rep(
+        self,
+        discard_reason: str,
+        timestamp_sec: float,
+        final_angle: Optional[float],
+    ) -> bool:
+        """In batch mode, build a partial RepResult for a discarded in-progress rep.
+
+        Live mode (enforce_validity_rejection=True): always returns False (no-op).
+        Batch mode: if a rep was in progress (state != EXTENDED), creates a RepResult
+        with partial data, increments rep_count for a unique row ID, and returns True.
+
+        Must be called **before** discard_in_progress_rep() so accumulated state is
+        still available.
+        """
+        if self.thresholds.enforce_validity_rejection:
+            return False  # Live mode — leave existing behaviour untouched
+        if self._state == CurlState.EXTENDED:
+            return False  # No rep in progress; nothing to emit
+
+        self._rep_count += 1
+        rep_duration = (
+            max(0.0, timestamp_sec - self._rep_start_time)
+            if self._rep_start_time > 0.0
+            else 0.0
+        )
+        effective_final = (
+            final_angle
+            if final_angle is not None
+            else (self._last_valid_angle or 180.0)
+        )
+        effective_min = (
+            self._min_angle_in_rep
+            if self._min_angle_in_rep != 180.0
+            else effective_final
+        )
+        rep_start_t = (
+            self._rep_start_time
+            if self._rep_start_time > 0.0
+            else timestamp_sec
+        )
+
+        is_recovered = (discard_reason == "recovered_occlusion")
+        q_status = "HEURISTIC_REJECT" if is_recovered else "DISCARDED"
+        quality_str = "BAD" if is_recovered else "DISCARDED"
+
+        self._last_rep_result = RepResult(
+            rep_number=self._rep_count,
+            arm=self.side,
+            start_time=rep_start_t,
+            end_time=timestamp_sec,
+            duration=rep_duration,
+            start_angle=self._rep_start_angle,
+            minimum_angle=effective_min,
+            final_angle=effective_final,
+            range_of_motion=max(0.0, self._rep_start_angle - effective_min),
+            full_rom_achieved=False,
+            detected_faults=[discard_reason],
+            quality_status=q_status,
+            counted=is_recovered,
+            quality=quality_str,
+            quality_faults=[discard_reason],
+            concentric_duration=self._concentric_duration,
+            peak_duration=self._peak_duration,
+            eccentric_duration=self._eccentric_duration,
+            tempo_status="N/A",
+            tempo_advisories=[],
+            discard_reason=discard_reason,
+        )
+        return True
 
     def update(
         self,
@@ -1089,6 +1167,10 @@ class CurlStateMachine:
                 timestamp_sec = 0.0
 
             self._missing_frames_counter += 1
+            if self._state != CurlState.EXTENDED:
+                self._had_gap_in_current_rep = True
+                self._gap_frames_in_current_rep += 1
+
             last_seen = self._last_seen_timestamp
             elapsed_missing = 0.0 if last_seen is None else max(0.0, timestamp_sec - last_seen)
             tracking_lost = (
@@ -1096,7 +1178,11 @@ class CurlStateMachine:
                 or (last_seen is not None and elapsed_missing >= t.max_missing_duration_sec)
             )
 
+            _discarded_rep_emitted = False
             if tracking_lost:
+                _discarded_rep_emitted = self._emit_discarded_rep(
+                    "TRACKING_LOST_GATE", timestamp_sec, None,
+                )
                 self.discard_in_progress_rep()
                 self._has_confirmed_extension = False
                 self._missing_frames_counter = 0
@@ -1104,8 +1190,10 @@ class CurlStateMachine:
                 self._state = CurlState.EXTENDED
             else:
                 self._last_seen_timestamp = timestamp_sec
-            return self._state, self._rep_count, False
+            return self._state, self._rep_count, _discarded_rep_emitted
 
+        gap_just_ended = (self._missing_frames_counter > 0)
+        gap_frames = self._missing_frames_counter
         self._missing_frames_counter = 0
         self._last_seen_timestamp = timestamp_sec
         self._last_valid_angle = angle
@@ -1324,6 +1412,12 @@ class CurlStateMachine:
                 self._max_wrist_lateral_dev_in_rep = 0.0
                 self._max_wrist_lateral_dev_3d_in_rep = 0.0
 
+                if not t.enforce_validity_rejection:
+                    self._state = CurlState.EXTENDED
+                    self._frames_in_current_rep = 0
+                    self._min_angle_in_rep = 180.0
+                    self._rep_start_time = 0.0
+
                 return self._state, self._rep_count, True
 
         # 4. Track excursion & minimum angle during rep
@@ -1343,6 +1437,8 @@ class CurlStateMachine:
             )
             if arm_has_started_curl:
                 self._state = CurlState.CURLING
+                self._had_gap_in_current_rep = (gap_just_ended and gap_frames >= 1)
+                self._gap_frames_in_current_rep = gap_frames if (gap_just_ended and gap_frames >= 1) else 0
                 self._frames_in_current_rep = 1
                 self._min_angle_in_rep = angle
                 self._rep_start_angle = angle
@@ -1465,6 +1561,32 @@ class CurlStateMachine:
                     self._velocity_near_zero_frames = 0
             elif returned_to_rest:
                 # Aborted partial curl: returned to extension without reaching peak contraction.
+                # ------------------------------------------------------------------
+                # Occlusion recovery (batch mode only):
+                # If there was a tracking gap during this rep AND the minimum
+                # angle reached before/during the gap was within the recovery
+                # margin of the peak threshold, AND the arm is currently
+                # extending (positive velocity = moving away from peak),
+                # this is consistent with a real rep whose peak was occluded.
+                # Promote to "recovered_occlusion" instead of discarding.
+                # ------------------------------------------------------------------
+                _discard_reason = "ABORTED_RETURNED_TO_REST"
+                if (
+                    not t.enforce_validity_rejection           # batch mode only
+                    and self._had_gap_in_current_rep           # tracking gap occurred
+                    and self._min_angle_in_rep != 180.0        # arm entered curling range
+                    and self._min_angle_in_rep <= (
+                        b.peak + t.occlusion_recovery_margin_deg
+                    )                                          # was plausibly near peak
+                    and self._velocity_ema > 0.0               # arm is extending (descending from peak)
+                ):
+                    _discard_reason = "recovered_occlusion"
+
+                _discarded = self._emit_discarded_rep(
+                    _discard_reason, timestamp_sec, angle,
+                )
+                if _discarded:
+                    rep_completed_this_frame = True
                 self.discard_in_progress_rep()
             else:
                 self._contraction_counter = 0
