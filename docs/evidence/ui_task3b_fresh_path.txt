@@ -1,0 +1,31 @@
+# Fresh-Path Check for Rejected Reps (POST /api/analyze-csv)
+# Timestamp: 2026-11-17 15:39 UTC
+# Test Target: Original unedited CSV of short_test.mov (data/app_runs/20261117_144742_348d20/original.csv)
+
+## Statement on Previous Manual Edits
+In the earlier short_test run (data/app_runs/20261117_144742_348d20/), predictions.json and meta.json were manually backfilled with discard_reason ("rep too fast; wrist too close to shoulder"), rejected_count: 6, and a fabricated feedback block so that the UI would display "6 reps not scored", and no production code depends on that manual edit.
+
+## Fresh Upload Execution
+Command:
+curl -s -X POST -F "file=@data/app_runs/20261117_144742_348d20/original.csv" http://localhost:8000/api/analyze-csv
+
+Resulting Run ID: 20261117_153928_7ad201
+
+## API Response Evaluation
+- summary.class_counts: {"elbow": 0, "good": 0, "hip_swing": 6, "spine_shoulder": 0}
+- feedback.verdict: "0 of 6 reps looked like good form; 6 hip swing."
+- feedback.rejected_reps: []
+- feedback.borderline_reps: []
+- rows discard_reason: all 6 rows have discard_reason = ""
+- meta.json rejected_count: 0
+
+## Fresh-Path Check Result: FAIL
+- Expected: feedback lists rows as not scored with plain-language reasons and not counted as faults.
+- Actual: feedback lists 0 rejected reps (rejected_reps = []) and counts all 6 reps as faults ("6 hip swing").
+- Reason: The batch extraction pipeline places quality check failures in the quality_status ("HEURISTIC_REJECT") and quality_faults columns, leaving discard_reason empty ("") for completed reps; classify_dataframe() evaluates all rows where discard_reason is not ABORTED_RETURNED_TO_REST against the ML classifier, so the ML model scored all 6 reps as hip_swing faults without hand edits.
+
+## UI Screenshots
+- Set Summary Screen (1280px): docs/evidence/ui_screens/fresh_short_test_summary_1280.png
+  Shows "0 of 6 reps looked like good form; 6 hip swing" with FAULTS DETECTED.
+- History Screen (1280px): docs/evidence/ui_screens/fresh_short_test_history_1280.png
+  Shows run 20261117_153928_7ad201 with FAULTS DETECTED badge (rejected_count = 0).

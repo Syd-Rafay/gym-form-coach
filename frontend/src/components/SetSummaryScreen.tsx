@@ -147,28 +147,21 @@ export default function SetSummaryScreen({ result, onTryAgain }: SetSummaryScree
                         >
                           <div>
                             <span className="font-medium text-white block capitalize">{dev.label}</span>
-                            <span className="text-[10px] text-white/40 mt-0.5 block">
-                              Set: <strong className="text-white/80 font-mono">{dev.set_value}</strong>
-                            </span>
-                            <span className="text-[10px] text-white/40 block">
-                              Ref: <span className="text-white/60 font-mono">{dev.training_good_value}</span>
+                            <span className="text-[10px] text-white/50 mt-1 block">
+                              this set: <strong className="text-white/80 font-mono">{dev.set_value}</strong>, training good reps: <span className="text-white/60 font-mono">{dev.training_good_value}</span>
                             </span>
                           </div>
                           <div className="mt-2 flex items-center justify-between pt-1 border-t border-white/5">
-                            <span
-                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-                                dev.direction === 'higher'
-                                  ? 'bg-amber-500/15 text-amber-300'
-                                  : 'bg-sky-500/15 text-sky-300'
-                              }`}
-                            >
-                              {dev.direction === 'higher' ? '↑ Higher' : '↓ Lower'}
+                            <span className="rounded bg-white/10 border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/70 uppercase">
+                              {dev.direction === 'higher' ? 'Higher' : 'Lower'}
                             </span>
-                            <span className="text-[10px] font-mono text-white/40">|z|={dev.z_score}</span>
                           </div>
                         </div>
                       ))}
                     </div>
+                    <p className="text-[11px] text-white/40 italic mt-0.5">
+                      {feedback.session_caveat || 'Training good reps come from one recording session, so differences can reflect that session as well as form.'}
+                    </p>
                   </div>
                 )}
 

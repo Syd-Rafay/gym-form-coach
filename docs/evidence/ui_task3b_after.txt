@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.11.10, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach
+configfile: pytest.ini
+plugins: platformdirs-4.12.4, anyio-4.15.1
+collected 14 items
+
+tests/test_feedback.py ..............                                    [100%]
+
+============================== 14 passed in 0.56s ==============================

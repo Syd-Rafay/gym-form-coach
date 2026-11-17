@@ -358,6 +358,7 @@
       }
     ],
     "rejected_reps": [],
-    "caveat": "This shows how this set differs from the training data. It does not prove what caused it. Built for unweighted, face-on curls."
+    "caveat": "This shows how this set differs from the training data. It does not prove what caused it. Built for unweighted, face-on curls.",
+    "session_caveat": "Training good reps come from one recording session, so differences can reflect that session as well as form."
   }
 }

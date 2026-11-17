@@ -52,6 +52,10 @@ CAVEAT = (
     "Built for unweighted, face-on curls."
 )
 
+SESSION_CAVEAT = (
+    "Training good reps come from one recording session, so differences can reflect that session as well as form."
+)
+
 
 def _load_reference() -> Dict[str, Dict[str, float]]:
     """Load good-form reference stats from models/curl_good_reference.json."""
@@ -185,6 +189,7 @@ def generate_feedback(
         "top_deviations": top_deviations,
         "borderline_reps": borderline_reps,
         "rejected_reps": rejected_reps,
+        "session_caveat": SESSION_CAVEAT,
         "caveat": CAVEAT,
     }
 

@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 # This import will fail before the module exists – that is intentional.
-from src.inference.feedback import generate_feedback, CAVEAT
+from src.inference.feedback import generate_feedback, CAVEAT, SESSION_CAVEAT
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -220,3 +220,34 @@ class TestStructure:
         fb = generate_feedback(result)
         for key in ("verdict", "top_deviations", "borderline_reps", "rejected_reps", "caveat"):
             assert key in fb, f"Missing key: {key}"
+
+
+# ── Test: Task 3b Wording and Caveats ─────────────────────────────────────────
+
+class TestTask3bWordingAndCaveats:
+    def test_session_caveat_defined_and_in_feedback(self):
+        result = _make_result([])
+        fb = generate_feedback(result)
+        assert "session_caveat" in fb
+        assert fb["session_caveat"] == SESSION_CAVEAT
+        assert "Training good reps come from one recording session" in fb["session_caveat"]
+
+    def test_ui_contains_session_caveat_and_no_z_scores(self):
+        from pathlib import Path
+        ui_file = Path(__file__).resolve().parents[1] / "frontend" / "src" / "components" / "SetSummaryScreen.tsx"
+        assert ui_file.is_file(), f"UI component not found: {ui_file}"
+        ui_text = ui_file.read_text(encoding="utf-8")
+
+        # 1. Must contain the exact session caveat text
+        expected_session_caveat = (
+            "Training good reps come from one recording session, so differences can reflect that session as well as form."
+        )
+        assert expected_session_caveat in ui_text, "SetSummaryScreen.tsx must contain the session caveat text"
+
+        # 2. Must not contain raw z-score numbers in user-facing rendering
+        assert "|z|=" not in ui_text, "SetSummaryScreen.tsx must hide raw |z|= labels from user"
+        assert "{dev.z_score}" not in ui_text, "SetSummaryScreen.tsx must not render dev.z_score to the user"
+
+        # 3. Must use neutral comparison wording ("this set: X, training good reps: Y")
+        assert "this set:" in ui_text.lower(), "SetSummaryScreen.tsx must use neutral 'this set:' wording"
+        assert "training good reps:" in ui_text.lower(), "SetSummaryScreen.tsx must use neutral 'training good reps:' wording"

@@ -45,6 +45,7 @@ export interface SetFeedback {
   top_deviations: TopDeviation[]
   borderline_reps: BorderlineRep[]
   rejected_reps: RejectedRep[]
+  session_caveat?: string
   caveat: string
 }
 
