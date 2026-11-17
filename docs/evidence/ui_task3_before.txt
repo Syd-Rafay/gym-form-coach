@@ -1,0 +1,23 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.11.10, pytest-9.1.1, pluggy-1.6.0 -- /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach
+configfile: pytest.ini
+plugins: platformdirs-4.12.4, anyio-4.15.1
+collecting ... collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+___________________ ERROR collecting tests/test_feedback.py ____________________
+ImportError while importing test module '/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/tests/test_feedback.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+../../../../.pyenv/versions/3.11.10/lib/python3.11/importlib/__init__.py:126: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_feedback.py:7: in <module>
+    from src.inference.feedback import generate_feedback, CAVEAT
+E   ModuleNotFoundError: No module named 'src.inference.feedback'
+=========================== short test summary info ============================
+ERROR tests/test_feedback.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.87s ===============================

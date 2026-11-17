@@ -1,0 +1,175 @@
+# Real Entrypoint Feedback Output (POST /api/analyze-csv)
+# Timestamp: 2026-11-17
+# Tested on saved CSVs: Test 4, Test 5, Test 6, Test 8
+
+==================================================
+=== Test 4 ===
+Run ID: 20261117_151202_a1830d
+Summary: {"n_rows": 20, "class_counts": {"elbow": 0, "good": 5, "hip_swing": 15, "spine_shoulder": 0}, "class_fractions": {"elbow": 0.0, "good": 0.25, "hip_swing": 0.75, "spine_shoulder": 0.0}}
+Feedback JSON:
+{
+  "verdict": "5 of 20 reps looked like good form; 15 hip swing.",
+  "top_deviations": [
+    {
+      "feature": "mean_shoulder_tilt",
+      "label": "mean shoulder tilt (deg)",
+      "set_value": 1.19,
+      "training_good_value": 0.6721,
+      "direction": "higher",
+      "z_score": 2.487
+    },
+    {
+      "feature": "max_contra_upper_arm_dev",
+      "label": "contralateral upper-arm deviation (deg)",
+      "set_value": 14.81,
+      "training_good_value": 19.1771,
+      "direction": "lower",
+      "z_score": 2.258
+    },
+    {
+      "feature": "mean_contra_elbow_angle",
+      "label": "contralateral mean elbow angle (deg)",
+      "set_value": 87.52,
+      "training_good_value": 97.144,
+      "direction": "lower",
+      "z_score": 2.122
+    }
+  ],
+  "borderline_reps": [
+    {
+      "rep": 8,
+      "arm": "left",
+      "predicted_class": "hip_swing",
+      "confidence": 0.494
+    },
+    {
+      "rep": 8,
+      "arm": "right",
+      "predicted_class": "good",
+      "confidence": 0.563
+    }
+  ],
+  "rejected_reps": [],
+  "caveat": "This shows how this set differs from the training data. It does not prove what caused it. Built for unweighted, face-on curls."
+}
+
+==================================================
+=== Test 5 ===
+Run ID: 20261117_151202_d4bc36
+Summary: {"n_rows": 20, "class_counts": {"elbow": 0, "good": 20, "hip_swing": 0, "spine_shoulder": 0}, "class_fractions": {"elbow": 0.0, "good": 1.0, "hip_swing": 0.0, "spine_shoulder": 0.0}}
+Feedback JSON:
+{
+  "verdict": "All 20 reps looked like good form.",
+  "top_deviations": [
+    {
+      "feature": "max_upper_arm_dev",
+      "label": "upper-arm lateral deviation (deg)",
+      "set_value": 8.88,
+      "training_good_value": 19.1924,
+      "direction": "lower",
+      "z_score": 5.307
+    },
+    {
+      "feature": "max_contra_upper_arm_dev",
+      "label": "contralateral upper-arm deviation (deg)",
+      "set_value": 9.285,
+      "training_good_value": 19.1771,
+      "direction": "lower",
+      "z_score": 5.115
+    },
+    {
+      "feature": "duration_sec",
+      "label": "rep duration (s)",
+      "set_value": 3.117,
+      "training_good_value": 2.109,
+      "direction": "higher",
+      "z_score": 3.59
+    }
+  ],
+  "borderline_reps": [],
+  "rejected_reps": [],
+  "caveat": "This shows how this set differs from the training data. It does not prove what caused it. Built for unweighted, face-on curls."
+}
+
+==================================================
+=== Test 6 ===
+Run ID: 20261117_151202_b0b8d8
+Summary: {"n_rows": 20, "class_counts": {"elbow": 20, "good": 0, "hip_swing": 0, "spine_shoulder": 0}, "class_fractions": {"elbow": 1.0, "good": 0.0, "hip_swing": 0.0, "spine_shoulder": 0.0}}
+Feedback JSON:
+{
+  "verdict": "0 of 20 reps looked like good form; 20 elbow flare.",
+  "top_deviations": [
+    {
+      "feature": "max_contra_upper_arm_dev",
+      "label": "contralateral upper-arm deviation (deg)",
+      "set_value": 44.29,
+      "training_good_value": 19.1771,
+      "direction": "higher",
+      "z_score": 12.985
+    },
+    {
+      "feature": "max_upper_arm_dev",
+      "label": "upper-arm lateral deviation (deg)",
+      "set_value": 44.29,
+      "training_good_value": 19.1924,
+      "direction": "higher",
+      "z_score": 12.915
+    },
+    {
+      "feature": "mean_upper_arm_dev",
+      "label": "mean upper-arm deviation (deg)",
+      "set_value": 35.065,
+      "training_good_value": 14.0081,
+      "direction": "higher",
+      "z_score": 9.128
+    }
+  ],
+  "borderline_reps": [],
+  "rejected_reps": [],
+  "caveat": "This shows how this set differs from the training data. It does not prove what caused it. Built for unweighted, face-on curls."
+}
+
+==================================================
+=== Test 8 ===
+Run ID: 20261117_151202_575019
+Summary: {"n_rows": 20, "class_counts": {"elbow": 1, "good": 0, "hip_swing": 19, "spine_shoulder": 0}, "class_fractions": {"elbow": 0.05, "good": 0.0, "hip_swing": 0.95, "spine_shoulder": 0.0}}
+Feedback JSON:
+{
+  "verdict": "0 of 20 reps looked like good form; 19 hip swing and 1 elbow flare.",
+  "top_deviations": [
+    {
+      "feature": "std_torso_dev",
+      "label": "torso lean variability (deg)",
+      "set_value": 1.92,
+      "training_good_value": 0.4127,
+      "direction": "higher",
+      "z_score": 6.242
+    },
+    {
+      "feature": "mean_torso_dev",
+      "label": "mean torso lean (deg)",
+      "set_value": 11.795,
+      "training_good_value": 13.6021,
+      "direction": "lower",
+      "z_score": 6.029
+    },
+    {
+      "feature": "max_contra_upper_arm_dev",
+      "label": "contralateral upper-arm deviation (deg)",
+      "set_value": 11.73,
+      "training_good_value": 19.1771,
+      "direction": "lower",
+      "z_score": 3.851
+    }
+  ],
+  "borderline_reps": [
+    {
+      "rep": 10,
+      "arm": "right",
+      "predicted_class": "hip_swing",
+      "confidence": 0.473
+    }
+  ],
+  "rejected_reps": [],
+  "caveat": "This shows how this set differs from the training data. It does not prove what caused it. Built for unweighted, face-on curls."
+}

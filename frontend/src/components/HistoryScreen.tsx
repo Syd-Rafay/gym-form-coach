@@ -281,6 +281,8 @@ export default function HistoryScreen({
               {runs.map((r) => {
                 const isCsv = r.source === 'csv'
                 const goodReps = r.class_counts?.good || 0
+                const rejectedCount = r.rejected_count ?? 0
+                const hasRejection = rejectedCount > 0
                 const isGood = goodReps >= (r.n_reps || 1) * 0.7
                 const dateStr = new Date(r.timestamp).toLocaleString(undefined, {
                   month: 'short',
@@ -288,6 +290,13 @@ export default function HistoryScreen({
                   hour: '2-digit',
                   minute: '2-digit',
                 })
+
+                let badgeLabel = isGood ? 'GOOD FORM' : 'FAULTS DETECTED'
+                let badgeVariant: 'success' | 'warning' | 'secondary' = isGood ? 'success' : 'warning'
+                if (hasRejection) {
+                  badgeLabel = `${rejectedCount} reps not scored`
+                  badgeVariant = 'secondary'
+                }
 
                 return (
                   <div
@@ -322,8 +331,8 @@ export default function HistoryScreen({
                           }
                         >
                           <Badge
-                            label={isGood ? 'GOOD FORM' : 'FAULTS DETECTED'}
-                            variant={isGood ? 'success' : 'warning'}
+                            label={badgeLabel}
+                            variant={badgeVariant}
                           />
                         </span>
                       </div>
@@ -332,7 +341,9 @@ export default function HistoryScreen({
                         <span>{dateStr}</span>
                         <span>•</span>
                         <span>
-                          {goodReps} / {r.n_reps} clean reps
+                          {hasRejection
+                            ? `${rejectedCount} reps not scored`
+                            : `${goodReps} / ${r.n_reps} clean reps`}
                         </span>
                         <span>•</span>
                         <span>Fit: {r.training_row_count || 367} rows</span>

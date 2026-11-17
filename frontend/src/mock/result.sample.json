@@ -223,5 +223,44 @@
   "warnings": [
     "Included 1 occlusion-recovered row(s)."
   ],
+  "feedback": {
+    "verdict": "12 of 20 reps looked like good form; 4 elbow flare, 2 hip swing, and 2 spine/shoulder tilt.",
+    "top_deviations": [
+      {
+        "feature": "duration_sec",
+        "label": "rep duration (s)",
+        "set_value": 2.75,
+        "training_good_value": 2.109,
+        "direction": "higher",
+        "z_score": 2.28
+      },
+      {
+        "feature": "max_upper_arm_dev",
+        "label": "upper-arm lateral deviation (deg)",
+        "set_value": 24.1,
+        "training_good_value": 19.19,
+        "direction": "higher",
+        "z_score": 2.53
+      },
+      {
+        "feature": "max_torso_dev",
+        "label": "torso lean (deg)",
+        "set_value": 14.8,
+        "training_good_value": 14.28,
+        "direction": "higher",
+        "z_score": 2.09
+      }
+    ],
+    "borderline_reps": [
+      {
+        "rep": 7,
+        "arm": "left",
+        "predicted_class": "elbow",
+        "confidence": 0.58
+      }
+    ],
+    "rejected_reps": [],
+    "caveat": "This shows how this set differs from the training data. It does not prove what caused it. Built for unweighted, face-on curls."
+  },
   "error": null
 }

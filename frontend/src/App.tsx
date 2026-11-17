@@ -17,7 +17,10 @@ import HistoryScreen from './components/HistoryScreen'
 import SettingsScreen from './components/SettingsScreen'
 import CalibrationScreen from './components/CalibrationScreen'
 import LiveCoachingScreen from './components/LiveCoachingScreen'
-import { analyzeVideo, analyzeCsv, AnalysisResult, ProcessingStage } from './api/client'
+import { analyzeVideo, analyzeCsv, fetchRun, AnalysisResult, ProcessingStage } from './api/client'
+import sampleResult from './mock/result.sample.json'
+import test4Result from './mock/result.test4.json'
+import test8Result from './mock/result.test8.json'
 
 /* ─── Exercise data ──────────────────────────────────────────────────────── */
 interface ExerciseItem {
@@ -288,6 +291,10 @@ export default function App() {
   })
   const [exerciseStep, setExerciseStep] = useState<ExerciseStep>(() => {
     const params = new URLSearchParams(window.location.search)
+    const fix = params.get('fixture')
+    if (fix === 'test4' || fix === 'test8' || fix === 'sample') {
+      return 'result'
+    }
     const s = params.get('step')
     if (s === 'upload' || s === 'select' || s === 'processing' || s === 'result') {
       return s as ExerciseStep
@@ -298,7 +305,29 @@ export default function App() {
 
   const [videoFile, setVideoFile] = useState<File | null>(null)
   const [processingStage, setProcessingStage] = useState<ProcessingStage>('started')
-  const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null)
+  const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(() => {
+    const params = new URLSearchParams(window.location.search)
+    const fix = params.get('fixture')
+    if (fix === 'test4') return test4Result as AnalysisResult
+    if (fix === 'test8') return test8Result as AnalysisResult
+    if (fix === 'sample') return sampleResult as AnalysisResult
+    if (params.get('step') === 'result') return sampleResult as AnalysisResult
+    return null
+  })
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const runId = params.get('run_id')
+    if (runId) {
+      fetchRun(runId)
+        .then((res) => {
+          setAnalysisResult(res)
+          setActiveView('exercises')
+          setExerciseStep('result')
+        })
+        .catch((e) => console.error('Failed to load run from URL:', e))
+    }
+  }, [])
 
   function navigateTo(section: NavSection) {
     setActiveView(section)

@@ -56,6 +56,7 @@ def save_app_run(
         json.dump(result, f, indent=2)
 
     # 3. Small metadata JSON
+    rejected_count = len(result.get("feedback", {}).get("rejected_reps", []))
     meta = {
         "id": run_id,
         "source": source,
@@ -65,6 +66,7 @@ def save_app_run(
         "training_row_count": 367,
         "n_reps": result.get("summary", {}).get("n_rows", len(result.get("rows", []))),
         "class_counts": result.get("summary", {}).get("class_counts", {}),
+        "rejected_count": rejected_count,
     }
     with (run_dir / "meta.json").open("w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2)
@@ -132,7 +134,16 @@ def list_runs() -> list[dict[str, Any]]:
             if p.is_dir() and (p / "meta.json").is_file():
                 try:
                     with (p / "meta.json").open("r", encoding="utf-8") as f:
-                        runs.append(json.load(f))
+                        meta = json.load(f)
+                    if "rejected_count" not in meta:
+                        pred_file = p / "predictions.json"
+                        if pred_file.is_file():
+                            with pred_file.open("r", encoding="utf-8") as pf:
+                                pred = json.load(pf)
+                            meta["rejected_count"] = len(pred.get("feedback", {}).get("rejected_reps", []))
+                        else:
+                            meta["rejected_count"] = 0
+                    runs.append(meta)
                 except Exception:
                     pass
     runs.sort(key=lambda r: r.get("timestamp", ""), reverse=True)
@@ -152,6 +163,12 @@ def get_run(run_id: str) -> dict[str, Any]:
         meta = json.load(f)
     with pred_path.open("r", encoding="utf-8") as f:
         result = json.load(f)
+
+    if "feedback" not in result:
+        from src.inference.feedback import generate_feedback
+        orig_csv = run_dir / "original.csv"
+        df = pd.read_csv(orig_csv) if orig_csv.is_file() else None
+        result["feedback"] = generate_feedback(result, original_df=df)
 
     result["run_id"] = run_id
     result["meta"] = meta
@@ -213,6 +230,7 @@ def repredict_run(run_id: str) -> dict[str, Any]:
     # Update meta.json
     meta["repredicted_at"] = datetime.now(timezone.utc).isoformat()
     meta["class_counts"] = result.get("summary", {}).get("class_counts", {})
+    meta["rejected_count"] = len(result.get("feedback", {}).get("rejected_reps", []))
     with (run_dir / "meta.json").open("w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2)
 

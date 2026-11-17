@@ -174,6 +174,9 @@ def classify_dataframe(
         },
         "warnings": warnings,
     }
+    from src.inference.feedback import generate_feedback
+
+    result["feedback"] = generate_feedback(result, original_df=extracted)
     _notify(progress_callback, "done", 100)
     return result
 

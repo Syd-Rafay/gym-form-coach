@@ -18,6 +18,36 @@ export interface ResultSummary {
   class_fractions: Record<string, number>
 }
 
+export interface TopDeviation {
+  feature: string
+  label: string
+  set_value: number
+  training_good_value: number
+  direction: 'higher' | 'lower'
+  z_score: number
+}
+
+export interface BorderlineRep {
+  rep: number
+  arm: string
+  predicted_class: string
+  confidence: number
+}
+
+export interface RejectedRep {
+  rep: number
+  arm: string
+  reason: string
+}
+
+export interface SetFeedback {
+  verdict: string
+  top_deviations: TopDeviation[]
+  borderline_reps: BorderlineRep[]
+  rejected_reps: RejectedRep[]
+  caveat: string
+}
+
 export interface AnalysisResult {
   schema_version: number
   status: 'ok' | 'failed' | string
@@ -26,6 +56,7 @@ export interface AnalysisResult {
   rows: RepRow[]
   summary: ResultSummary
   warnings: string[]
+  feedback?: SetFeedback
   error?: string | null
   isSampleData?: boolean
   run_id?: string
@@ -40,6 +71,7 @@ export interface RunItem {
   training_row_count: number
   n_reps: number
   class_counts: Record<string, number>
+  rejected_count?: number
 }
 
 export type ProcessingStage = 'started' | 'extraction' | 'filtering' | 'predicting' | 'done'
