@@ -1,80 +1,94 @@
-# Gym Form Coach: 5-Minute Reviewer Demo Script
-
-**Target Audience:** Technical reviewer / evaluator  
-**Mode:** Video Review Mode (unweighted, face-on camera, supinated grip)  
-**Date:** 2026-11-17  
+# Demo Script — Gym Form Coach
+**3 minutes · first person · review mode · unweighted supinated curls face-on**
 
 ---
 
-## 1. Introduction: Scope & What Works (1 Minute)
+## Before I start
 
-- **Application Purpose:** Gym Form Coach evaluates bicep curl mechanics using MediaPipe pose estimation, Butterworth-filtered joint angles, kinematic feature extraction, and a trained Logistic Regression classifier.
-- **Validated Operational Scope:**
-  - **Review Mode Only:** Pre-recorded video uploads processed end-to-end via FastAPI (`POST /api/analyze`) and rendered in React.
-  - **Constraint:** Unweighted (bodyweight/no dumbbell), face-on camera orientation, supinated grip.
-  - **In-Scope Evaluation Videos:** Tests 4 (`without_weights.mov`) and 5 (`without_weights2.mov`). Tests 1–3 and 6–8 used dumbbells and are out of scope; no claims are made for weighted curls.
-- **Honesty in UI:** The frontend clearly marks simulated previews (`History`, `Settings`, `Calibration`, `Live Coaching HUD`) with visible badges so the reviewer knows only Video Review Mode is backed by real ML inference.
-
----
-
-## 2. Primary Walkthrough Videos (3 Minutes)
-
-Navigate to `http://localhost:5173`, click **Upload Workout Video**, and demonstrate the following videos:
-
-> **Instant CSV alternative:** The Upload screen also has a **Per-Rep CSV (.csv)** tab.
-> Upload a pre-extracted `curls_dataset_reps.csv` (e.g., Test 4 or Test 5) for &lt;100 ms inference with no MediaPipe pass.
-> The run is tagged **CSV** in History. Use this fallback if video extraction is slow during the demo.
-
-### Video 1: `without_weights2.mov` (In Scope — Ideal Form)
-- **Path:** `data/testing/test5/testing_curl_input5/without_weights2.mov`
-- **Context:** Perfect benchmark video meeting all scope criteria (unweighted, face-on, controlled tempo).
-- **Inference Result:**
-  - **Status:** 20/20 Repetitions classified as `good` (100% clean form).
-  - **Confidence:** High average confidence across all 10 left and 10 right arm reps.
-- **Reviewer Takeaway:** Demonstrates zero false positives on proper unweighted execution.
-
-### Video 2: `elbow_flared.mov` (Out-of-Scope Fault Detection — Flared Elbows)
-- **Path:** `data/testing/test6/testing_curl_input6/elbow_flared.mov`
-- **Context:** Athlete performed curls with deliberate bilateral elbow flaring (abduction in frontal plane).
-- **Inference Result:**
-  - **Status:** 20/20 Repetitions classified as `elbow` (100% detection rate).
-- **Reviewer Takeaway:** Classifier accurately isolates lateral elbow displacement even when dumbbells were used.
-
-### Video 3: `swing2.mov` (Out-of-Scope Fault Detection — Torso / Hip Momentum)
-- **Path:** `data/testing/test8/testing_curl_input8/swing2.mov`
-- **Context:** Athlete used aggressive hip extension and torso lean to swing weights up.
-- **Inference Result:**
-  - **Status:** 19/20 Repetitions classified as `hip_swing` (95%), 1/20 `elbow`.
-- **Reviewer Takeaway:** Hip swing kinematics are robustly flagged via trunk velocity and hip angle displacement features.
-
----
-
-## 3. Honest Limitations & Confounders (45 Seconds)
-
-### Limitation Case: `without_weights.mov` (Test 4)
-- **Path:** `data/testing/test4/testing_curl_input4/without_weights.mov`
-- **Result:** 4 `good` / 16 `hip_swing` (API live extraction) vs. 5 `good` / 15 `hip_swing` (Day 1 report).
-- **Root Cause & Confounder:**
-  - **Speed / Cadence:** The athlete performed curls at an unusually rapid cadence (~1.1s per rep). Rapid acceleration at the bottom of the unweighted curl creates high trunk landmark jerk values that cross the hip swing threshold.
-  - **Shoulder Tilt Confounder:** Single face-on 2D camera view cannot distinguish slight coronal shoulder tilt from sagittal hip displacement, producing borderline probabilities on unweighted swing metrics (Rep 8 right: $P(\text{good}) = 0.490$ vs $P(\text{hip}) = 0.505$).
-
----
-
-## 4. Fallback: Fast Mock Inspection (15 Seconds)
-
-If video extraction is slow or live compute is limited during a presentation:
-- **Fallback URL:** Append `?fixture=sample` to the URL: `http://localhost:5173/?fixture=sample` (or click "Sample Data" on the upload screen).
-- **Behavior:** Bypasses backend video processing and loads a 6-second realistic mock dataset in 0.2s.
-- **Labeling:** The UI prominently displays a yellow `SAMPLE DATA` banner to guarantee complete transparency.
-
----
-
-## 5. Live Mode Launch (Terminal Reference)
-
-Live webcam mode runs through the standalone Python pipeline, but is **unverified / untested on day one**:
-```bash
-source .venv/bin/activate
-python -m src.main --variation supinated --target-reps 10
-# Note: Wave detector rep triggering contains an unreset state bug (src/exercise/curl_state_machine.py#L1562-L1590);
-# use manual spacebar or standard inflection detection for live testing.
+I have the backend and frontend already running:
 ```
+.venv/bin/uvicorn src.api.server:app --port 8000
+pnpm --prefix frontend dev
+```
+
+The app is at **http://localhost:8443**.
+
+---
+
+## 1. What this does (30 seconds)
+
+I built a tool that takes a set of bicep curls — either as a pre-extracted CSV or as a video — and tells you, rep by rep, whether the form was good, whether elbows were flaring, or whether the lifter was swinging from the hips. It uses MediaPipe to track joint positions, computes 21 kinematic features per rep, and runs them through a logistic regression classifier trained on labelled curl recordings.
+
+Scope: unweighted curls, supinated grip, single face-on camera, review mode only. The Live Coaching and Calibration screens are UI scaffolding; they carry an amber "Simulated preview" badge to make that clear.
+
+---
+
+## 2. CSV path — hip swing (Test 8) (45 seconds)
+
+I'll start with the fast path. I click **Exercise Selection → Bicep Curl**, then switch to the **Upload CSV** tab on the Upload screen.
+
+I drop:
+```
+data/testing/test7/testing_curl_output8/curls_dataset_reps.csv
+```
+
+Result in about one second:
+- **20 reps scored.** 19 classified as hip_swing, 1 as elbow, 0 good.
+  *(source: docs/evidence/e2e/csv_rescore.txt — Regime B, Test 8 LR row)*
+
+The Set Summary shows the per-rep cards. I click any red card to see which feature pushed it into hip_swing. The feedback panel says: compared to training good reps, this set's shoulder tilt and torso deviation were elevated.
+
+This run is now saved. I click **View in History** to confirm it's there, labelled "CSV".
+
+---
+
+## 3. CSV path — elbow flare (Test 6) (45 seconds)
+
+Back to Upload, same CSV tab. I drop:
+```
+data/testing/test6/testing_curl_output6/curls_dataset_reps.csv
+```
+
+Result:
+- **20 reps scored.** All 20 classified as elbow.
+  *(source: docs/evidence/e2e/csv_rescore.txt — Regime B, Test 6 LR row: {'elbow': 20})*
+
+The Set Summary shows every rep flagged. The feedback panel reports that upper-arm lateral deviation was well above the training good mean for this set.
+
+---
+
+## 4. Video path — from History (30 seconds)
+
+I switch to **History** in the left sidebar. I click the run that ends in **4ec015**. This is a video run I uploaded earlier — `without_weights2.mov`, 86 MB, about 54 seconds of curls.
+
+The Set Summary loads from the saved run:
+- **20 reps, all classified as good.**
+  *(source: docs/evidence/demo_smoke.txt — Step 3)*
+- Processing took **341 seconds** end-to-end when the video was first uploaded.
+  *(source: docs/evidence/demo_smoke.txt — Step 3: "Completed in 341.75 seconds")*
+
+I am not uploading the video live right now. The progress bar stays at 0 % for most of the extraction — all five SSE stage events arrive at once when MediaPipe finishes — and that would stall the demo for about 6 minutes.
+
+---
+
+## 5. Screen walk (20 seconds)
+
+I briefly open each other screen the examiner will see:
+
+- **History** — both CSV runs and the video run appear, with source badges, newest first.
+- **Settings** — three sections: camera calibration, display preferences, account info. Toggles are client-side only. Amber "Simulated preview" badge at the top.
+- **Calibration** — step-by-step camera setup guide. Amber "Simulated preview" badge.
+- **Live Coaching** — pose overlay UI mockup. Amber "Simulated preview" badge; camera shows "Simulated" status.
+
+---
+
+## 6. If asked about weaknesses
+
+The overall accuracy on 8 real-world test sessions is **121 out of 160 reps (75.6%)**.
+*(source: docs/evidence/report_claims_check.md row "5.1 — All 8 sessions: LR 121/160 (75.6%)" → verified PASS against scripts/eval_day_one.py)*
+
+An always-predict-good baseline would score **100 out of 160 reps (62.5%)**, because 100 of the 160 test reps were genuinely good form.
+*(source: docs/evidence/report_claims_check.md row "5.1 — Always good baseline: 100/160 (62.5%)" → verified PASS against scripts/report_numbers_check.py Item 2i)*
+
+So the classifier beats the trivial baseline by 13 percentage points. The main limitation is that each fault class was recorded in a single session by one person, so the model hasn't seen inter-subject variation in elbow flare style or hip-swing severity. Performance on a new lifter with a different body proportion or recording angle would need fresh validation.
+*(source: docs/evidence/report_claims_check.md — single-session-per-class constraint noted in Section 1.2 PASS row)*
