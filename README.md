@@ -320,7 +320,42 @@ gym-form-coach/
 
 ## Running the Application
 
-### 1. Launch Guided Exercise Session
+### 0. Run the Web Application (Video Review Mode)
+
+> **Validated Operational Scope:**
+> - **Exercise:** Bicep curls only (supinated grip).
+> - **Condition:** **Unweighted bodyweight curls only** (no dumbbells or external resistance).
+> - **Camera Orientation:** **Face-on (frontal) camera only**.
+> - **Mode:** **Offline video review mode**.
+> - **In-Scope Evaluation Videos:** `without_weights.mov` (Test 4) and `without_weights2.mov` (Test 5). Tests 1–3 and 6–8 used dumbbells and are out of scope. No claims are made for weighted curls.
+
+The web interface connects the React + Vite frontend to the FastAPI review backend, enabling drag-and-drop video uploads, real-time Server-Sent Events (SSE) stage tracking, and per-repetition form breakdown reports.
+
+1. **Start the FastAPI Backend** (from the repository root):
+   ```bash
+   source .venv/bin/activate
+   uvicorn src.api.server:app --port 8000
+   ```
+   *Verify API health:* `curl http://localhost:8000/api/health` returns `{"status":"ok"}`.
+
+2. **Start the Frontend Dev Server**:
+   ```bash
+   cd frontend
+   pnpm dev
+   ```
+   *The Vite dev server will start at:* `http://localhost:8443/`
+
+3. **Open the Application**:
+   Navigate to [http://localhost:8443/](http://localhost:8443/) in Google Chrome or your modern web browser.
+
+4. **Upload and Review a Video**:
+   - On the **Exercise Selection** screen, select **Bicep Curl** and click **Continue to Upload** under **Video Review Mode**.
+   - Drag and drop (or browse for) an unweighted curl video (e.g., `data/testing/test5/testing_curl_input5/without_weights2.mov`).
+   - Click **Analyze Video**.
+   - Observe the 4-stage checklist (**Started → Extraction → Filtering → Predicting → Done**) advancing in real time.
+   - Review the final repetition breakdown with classification labels, model confidence, and start/end timestamps.
+
+### 1. Launch Guided Exercise Session (CLI)
 
 ```bash
 python -m src.main

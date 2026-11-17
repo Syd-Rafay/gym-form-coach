@@ -153,7 +153,12 @@ export default function HistoryScreen({ onNavigate, onStartNewWorkout }: History
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex flex-col gap-xs">
-            <h1 className="text-title text-text-primary">Workout History & Progress</h1>
+            <div className="flex items-center gap-3">
+              <h1 className="text-title text-text-primary">Workout History & Progress</h1>
+              <span className="rounded-full bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 text-xs text-amber-400 font-semibold">
+                Simulated preview
+              </span>
+            </div>
             <p className="text-label-sm text-text-secondary">
               Review your repetition consistency and biomechanical form trends over time.
             </p>

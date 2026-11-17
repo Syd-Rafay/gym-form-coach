@@ -143,6 +143,10 @@ export default function LiveCoachingScreen({ onBack, onFinish }: LiveCoachingScr
           <span>Exit Live Mode</span>
         </button>
 
+        <span className="rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] uppercase tracking-wider text-amber-400 font-semibold">
+          Simulated preview
+        </span>
+
         {/* Camera Toggle Button */}
         <button
           onClick={toggleCamera}

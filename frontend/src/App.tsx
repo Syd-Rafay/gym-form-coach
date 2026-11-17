@@ -234,6 +234,9 @@ function ExerciseSelectionScreen({
                 <div className="flex items-center gap-2 text-white">
                   <Play size={20} className="text-[var(--coach-green)]" />
                   <span className="text-sm font-semibold">Live AI Camera HUD</span>
+                  <span className="rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] uppercase tracking-wider text-amber-400 font-semibold">
+                    Simulated preview
+                  </span>
                 </div>
                 <p className="text-xs text-text-secondary leading-relaxed">
                   Interactive real-time workout tracking with joint skeleton overlays, live rep counting, and form cues.
@@ -275,7 +278,14 @@ function ExerciseSelectionScreen({
 
 /* ─── Main App Coordinator ───────────────────────────────────────────────── */
 export default function App() {
-  const [activeView, setActiveView] = useState<ActiveView>('exercises')
+  const [activeView, setActiveView] = useState<ActiveView>(() => {
+    const params = new URLSearchParams(window.location.search)
+    const v = params.get('view')
+    if (v === 'history' || v === 'settings' || v === 'calibration' || v === 'live') {
+      return v as ActiveView
+    }
+    return 'exercises'
+  })
   const [exerciseStep, setExerciseStep] = useState<ExerciseStep>('select')
   const [previousView, setPreviousView] = useState<ActiveView>('exercises')
 

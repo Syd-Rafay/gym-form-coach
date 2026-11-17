@@ -1,0 +1,326 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "video_filename": "my_curls.mov",
+  "scope_note": "unweighted, supinated grip, face-on camera, review mode",
+  "rows": [
+    {
+      "arm": "right",
+      "rep_number": 1,
+      "predicted_class": "good",
+      "confidence": 1.0,
+      "probabilities": {
+        "elbow": 2.2023519958252118e-17,
+        "good": 1.0,
+        "hip_swing": 2.852533449538887e-17,
+        "spine_shoulder": 1.1205312120871133e-18
+      },
+      "discard_reason": "",
+      "start_time_sec": 2.872,
+      "end_time_sec": 7.39
+    },
+    {
+      "arm": "left",
+      "rep_number": 1,
+      "predicted_class": "good",
+      "confidence": 0.9999997716396858,
+      "probabilities": {
+        "elbow": 1.8240550213713206e-09,
+        "good": 0.9999997716396858,
+        "hip_swing": 2.26536214404875e-07,
+        "spine_shoulder": 4.480198146819899e-14
+      },
+      "discard_reason": "",
+      "start_time_sec": 5.475,
+      "end_time_sec": 7.423
+    },
+    {
+      "arm": "right",
+      "rep_number": 2,
+      "predicted_class": "good",
+      "confidence": 0.9999976893790204,
+      "probabilities": {
+        "elbow": 8.07715907305934e-10,
+        "good": 0.9999976893790204,
+        "hip_swing": 2.309813263383616e-06,
+        "spine_shoulder": 3.1889913859824917e-16
+      },
+      "discard_reason": "",
+      "start_time_sec": 9.674,
+      "end_time_sec": 12.042
+    },
+    {
+      "arm": "left",
+      "rep_number": 2,
+      "predicted_class": "good",
+      "confidence": 0.9999998449586486,
+      "probabilities": {
+        "elbow": 1.2106436981044623e-09,
+        "good": 0.9999998449586486,
+        "hip_swing": 1.5383070790954455e-07,
+        "spine_shoulder": 4.642140332038592e-17
+      },
+      "discard_reason": "",
+      "start_time_sec": 10.06,
+      "end_time_sec": 12.058
+    },
+    {
+      "arm": "left",
+      "rep_number": 3,
+      "predicted_class": "good",
+      "confidence": 0.9999979894671799,
+      "probabilities": {
+        "elbow": 5.4998004093612995e-11,
+        "good": 0.9999979894671799,
+        "hip_swing": 2.010477817306396e-06,
+        "spine_shoulder": 4.824226701722949e-15
+      },
+      "discard_reason": "",
+      "start_time_sec": 14.796,
+      "end_time_sec": 16.593
+    },
+    {
+      "arm": "right",
+      "rep_number": 3,
+      "predicted_class": "good",
+      "confidence": 0.9999994412249655,
+      "probabilities": {
+        "elbow": 5.282667536828882e-12,
+        "good": 0.9999994412249655,
+        "hip_swing": 5.587697153188505e-07,
+        "spine_shoulder": 3.639688370077017e-14
+      },
+      "discard_reason": "recovered_occlusion",
+      "start_time_sec": 15.081,
+      "end_time_sec": 16.862
+    },
+    {
+      "arm": "right",
+      "rep_number": 4,
+      "predicted_class": "good",
+      "confidence": 0.9999890312678603,
+      "probabilities": {
+        "elbow": 5.209808439038102e-06,
+        "good": 0.9999890312678603,
+        "hip_swing": 5.758923499115942e-06,
+        "spine_shoulder": 2.0142396514959943e-13
+      },
+      "discard_reason": "",
+      "start_time_sec": 17.987,
+      "end_time_sec": 20.237
+    },
+    {
+      "arm": "left",
+      "rep_number": 4,
+      "predicted_class": "good",
+      "confidence": 0.9999751419158527,
+      "probabilities": {
+        "elbow": 2.416342621523692e-05,
+        "good": 0.9999751419158527,
+        "hip_swing": 6.946579051500348e-07,
+        "spine_shoulder": 2.707379103326586e-14
+      },
+      "discard_reason": "",
+      "start_time_sec": 18.457,
+      "end_time_sec": 20.271
+    },
+    {
+      "arm": "left",
+      "rep_number": 5,
+      "predicted_class": "good",
+      "confidence": 0.9999969281579695,
+      "probabilities": {
+        "elbow": 3.3048032571316955e-07,
+        "good": 0.9999969281579695,
+        "hip_swing": 2.7413617035670333e-06,
+        "spine_shoulder": 1.1874060248088164e-15
+      },
+      "discard_reason": "",
+      "start_time_sec": 22.068,
+      "end_time_sec": 23.747
+    },
+    {
+      "arm": "right",
+      "rep_number": 5,
+      "predicted_class": "good",
+      "confidence": 0.9999858850809307,
+      "probabilities": {
+        "elbow": 5.6567042440880596e-08,
+        "good": 0.9999858850809307,
+        "hip_swing": 1.4058352024000266e-05,
+        "spine_shoulder": 2.9706631659030835e-15
+      },
+      "discard_reason": "",
+      "start_time_sec": 21.766,
+      "end_time_sec": 23.915
+    },
+    {
+      "arm": "left",
+      "rep_number": 6,
+      "predicted_class": "good",
+      "confidence": 0.9999988618196924,
+      "probabilities": {
+        "elbow": 9.899799034616208e-07,
+        "good": 0.9999988618196924,
+        "hip_swing": 1.4820040257002294e-07,
+        "spine_shoulder": 1.4941697340771562e-15
+      },
+      "discard_reason": "",
+      "start_time_sec": 26.199,
+      "end_time_sec": 28.181
+    },
+    {
+      "arm": "right",
+      "rep_number": 6,
+      "predicted_class": "good",
+      "confidence": 0.9999998804471105,
+      "probabilities": {
+        "elbow": 3.8405272102951236e-08,
+        "good": 0.9999998804471105,
+        "hip_swing": 8.114761689482549e-08,
+        "spine_shoulder": 4.877258156824036e-16
+      },
+      "discard_reason": "",
+      "start_time_sec": 25.746,
+      "end_time_sec": 28.349
+    },
+    {
+      "arm": "left",
+      "rep_number": 7,
+      "predicted_class": "good",
+      "confidence": 0.9999999248515677,
+      "probabilities": {
+        "elbow": 1.7102150571617099e-09,
+        "good": 0.9999999248515677,
+        "hip_swing": 7.343821143144544e-08,
+        "spine_shoulder": 5.959422834795283e-15
+      },
+      "discard_reason": "",
+      "start_time_sec": 30.398,
+      "end_time_sec": 32.044
+    },
+    {
+      "arm": "right",
+      "rep_number": 7,
+      "predicted_class": "good",
+      "confidence": 0.9999993949674796,
+      "probabilities": {
+        "elbow": 7.098139579077084e-10,
+        "good": 0.9999993949674796,
+        "hip_swing": 6.043226359517216e-07,
+        "spine_shoulder": 7.036934559899898e-14
+      },
+      "discard_reason": "recovered_occlusion",
+      "start_time_sec": 30.415,
+      "end_time_sec": 32.296
+    },
+    {
+      "arm": "left",
+      "rep_number": 8,
+      "predicted_class": "good",
+      "confidence": 0.9999994519559704,
+      "probabilities": {
+        "elbow": 3.298041057648917e-08,
+        "good": 0.9999994519559704,
+        "hip_swing": 5.150636190733991e-07,
+        "spine_shoulder": 9.455550787378087e-17
+      },
+      "discard_reason": "",
+      "start_time_sec": 34.445,
+      "end_time_sec": 36.427
+    },
+    {
+      "arm": "right",
+      "rep_number": 8,
+      "predicted_class": "good",
+      "confidence": 0.9999948079931325,
+      "probabilities": {
+        "elbow": 9.423613340415618e-09,
+        "good": 0.9999948079931325,
+        "hip_swing": 5.182583253398382e-06,
+        "spine_shoulder": 8.632424954262387e-16
+      },
+      "discard_reason": "",
+      "start_time_sec": 34.042,
+      "end_time_sec": 36.595
+    },
+    {
+      "arm": "left",
+      "rep_number": 9,
+      "predicted_class": "good",
+      "confidence": 0.9999954617828155,
+      "probabilities": {
+        "elbow": 1.9453947267377773e-06,
+        "good": 0.9999954617828155,
+        "hip_swing": 2.592822454389516e-06,
+        "spine_shoulder": 3.222999211168688e-15
+      },
+      "discard_reason": "",
+      "start_time_sec": 39.013,
+      "end_time_sec": 40.878
+    },
+    {
+      "arm": "right",
+      "rep_number": 9,
+      "predicted_class": "good",
+      "confidence": 0.9999993137928792,
+      "probabilities": {
+        "elbow": 6.605236853671793e-08,
+        "good": 0.9999993137928792,
+        "hip_swing": 6.201547507518987e-07,
+        "spine_shoulder": 1.6543775438968385e-15
+      },
+      "discard_reason": "",
+      "start_time_sec": 38.526,
+      "end_time_sec": 41.264
+    },
+    {
+      "arm": "left",
+      "rep_number": 10,
+      "predicted_class": "good",
+      "confidence": 0.9999967872767087,
+      "probabilities": {
+        "elbow": 2.706166749089805e-06,
+        "good": 0.9999967872767087,
+        "hip_swing": 5.065565322134155e-07,
+        "spine_shoulder": 9.975475466868971e-15
+      },
+      "discard_reason": "",
+      "start_time_sec": 43.195,
+      "end_time_sec": 45.227
+    },
+    {
+      "arm": "right",
+      "rep_number": 10,
+      "predicted_class": "good",
+      "confidence": 0.9999989033293896,
+      "probabilities": {
+        "elbow": 1.8338893819122128e-07,
+        "good": 0.9999989033293896,
+        "hip_swing": 9.132816660393513e-07,
+        "spine_shoulder": 6.290547831799395e-15
+      },
+      "discard_reason": "",
+      "start_time_sec": 42.742,
+      "end_time_sec": 45.446
+    }
+  ],
+  "summary": {
+    "n_rows": 20,
+    "class_counts": {
+      "elbow": 0,
+      "good": 20,
+      "hip_swing": 0,
+      "spine_shoulder": 0
+    },
+    "class_fractions": {
+      "elbow": 0.0,
+      "good": 1.0,
+      "hip_swing": 0.0,
+      "spine_shoulder": 0.0
+    }
+  },
+  "warnings": [
+    "Included 2 occlusion-recovered row(s)."
+  ]
+}

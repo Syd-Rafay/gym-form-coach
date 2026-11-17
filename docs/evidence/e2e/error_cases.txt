@@ -1,0 +1,95 @@
+================================================================
+E2E API LEVEL ERROR CASES AUDIT
+================================================================
+
+--- Case: A .txt file renamed to .mov (scratch/error_fixtures/fake_video.mov) ---
+HTTP Status: 200
+JSON Payload:
+{
+  "type": "result",
+  "data": {
+    "schema_version": 1,
+    "status": "failed",
+    "video_filename": "fake_video.mov",
+    "scope_note": null,
+    "rows": [],
+    "summary": {
+      "n_rows": 0,
+      "class_counts": {},
+      "class_fractions": {}
+    },
+    "warnings": [],
+    "error": "Existing extraction did not produce a filtered CSV: /private/var/folders/pd/nrn18jhx5215nxqzym3r787m0000gn/T/coach-upload-00o9vxf2/output/intermediate/fake_video/angles_filtered.csv"
+  }
+}
+
+--- Case: An empty file (scratch/error_fixtures/empty_file.mov) ---
+HTTP Status: 200
+JSON Payload:
+{
+  "type": "result",
+  "data": {
+    "schema_version": 1,
+    "status": "failed",
+    "video_filename": "empty_file.mov",
+    "scope_note": null,
+    "rows": [],
+    "summary": {
+      "n_rows": 0,
+      "class_counts": {},
+      "class_fractions": {}
+    },
+    "warnings": [],
+    "error": "Existing extraction did not produce a filtered CSV: /private/var/folders/pd/nrn18jhx5215nxqzym3r787m0000gn/T/coach-upload-lf10oohf/output/intermediate/empty_file/angles_filtered.csv"
+  }
+}
+
+--- Case: A 1-second clip (scratch/error_fixtures/one_second.mov) ---
+HTTP Status: 200
+JSON Payload:
+{
+  "type": "result",
+  "data": {
+    "schema_version": 1,
+    "status": "failed",
+    "video_filename": "one_second.mov",
+    "scope_note": null,
+    "rows": [],
+    "summary": {
+      "n_rows": 0,
+      "class_counts": {},
+      "class_fractions": {}
+    },
+    "warnings": [],
+    "error": "Existing extraction produced no repetition rows"
+  }
+}
+
+--- Case: A black video with no person (scratch/error_fixtures/black_no_person.mov) ---
+HTTP Status: 200
+JSON Payload:
+{
+  "type": "result",
+  "data": {
+    "schema_version": 1,
+    "status": "failed",
+    "video_filename": "black_no_person.mov",
+    "scope_note": null,
+    "rows": [],
+    "summary": {
+      "n_rows": 0,
+      "class_counts": {},
+      "class_fractions": {}
+    },
+    "warnings": [],
+    "error": "Existing extraction did not produce a filtered CSV: /private/var/folders/pd/nrn18jhx5215nxqzym3r787m0000gn/T/coach-upload-jjy_mhvq/output/intermediate/black_no_person/angles_filtered.csv"
+  }
+}
+
+--- Case: An upload with a wrong extension (.txt) (scratch/error_fixtures/wrong_extension.txt) ---
+HTTP Status: 400
+JSON Payload:
+{
+  "detail": "Only .mp4 and .mov files are supported"
+}
+

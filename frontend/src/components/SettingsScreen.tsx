@@ -90,7 +90,12 @@ export default function SettingsScreen({ onNavigate, onOpenCalibration }: Settin
 
       <main className="flex flex-1 flex-col overflow-y-auto p-2xl gap-xl">
         <div className="flex flex-col gap-xs mb-md">
-          <h1 className="text-title text-text-primary">Settings & Preferences</h1>
+          <div className="flex items-center gap-3">
+            <h1 className="text-title text-text-primary">Settings & Preferences</h1>
+            <span className="rounded-full bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 text-xs text-amber-400 font-semibold">
+              Simulated preview
+            </span>
+          </div>
           <p className="text-label-sm text-text-secondary">
             Configure camera setup, biomechanical feedback sensitivity, and unit display.
           </p>

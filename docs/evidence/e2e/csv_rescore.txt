@@ -1,0 +1,165 @@
+================================================================================
+GYM FORM COACH — DAY-ONE EVALUATION SCORECARD REPRODUCTION
+================================================================================
+
+Ground truth source: data/testing/test_labels.csv
+  Labels loaded: {'testing_curls2.mov': 'good', 'testing_curls.mov': 'good', 'my_curls.mov': 'good', 'without_weights.mov': 'good', 'without_weights2.mov': 'good', 'elbow_flared.mov': 'elbow', 'swing1.mov': 'hip_swing', 'swing2.mov': 'hip_swing'}
+
+[1/6] Ingesting 4 Training Datasets...
+  - proper_curls         : 200 rows from data/proper_curls_output/curls_dataset_reps.csv
+  - elbow_faulty         :  60 rows from data/elbow_faulty_output/curls_dataset_reps.csv
+  - faulty_torso_hip     :  57 rows from data/faulty_torso_hip_output/curls_dataset_reps.csv
+  - spine_shoulder       :  56 rows from data/spine_shoulder_output_recovered/curls_dataset_reps.csv
+
+Merged raw rows: 373 | Dropped ABORTED: 6 | Clean rows: 367
+Group assignment: 176 pairs, 15 singletons -> 191 groups
+
+Mean duration_sec per training class (367 clean rows):
+  - elbow          : count= 60, mean=1.619s (std=0.343s)
+  - good           : count=200, mean=2.109s (std=0.281s)
+  - hip_swing      : count= 57, mean=1.384s (std=0.277s)
+  - spine_shoulder : count= 50, mean=1.440s (std=0.363s)
+Features used (22 cols): ['arm', 'min_elbow_angle', 'max_elbow_angle', 'rom_elbow_angle', 'mean_elbow_angle', 'std_elbow_angle', 'max_upper_arm_dev', 'mean_upper_arm_dev', 'std_upper_arm_dev', 'max_wrist_lateral_dev', 'mean_wrist_lateral_dev', 'max_torso_dev', 'mean_torso_dev', 'std_torso_dev', 'max_shoulder_tilt', 'mean_shoulder_tilt', 'min_contra_elbow_angle', 'max_contra_elbow_angle', 'mean_contra_elbow_angle', 'max_contra_upper_arm_dev', 'duration_sec', 'rep_frames_count']
+
+Training Split Sizes:
+  * Option A (293-row Train Split) : 293 rows across 153 groups
+  * Option B (All 367 Clean Rows)  : 367 rows across 191 groups
+
+[2/6] Fitting Model Sets A & B...
+Kinematic-only features (20 cols): ['arm', 'min_elbow_angle', 'max_elbow_angle', 'rom_elbow_angle', 'mean_elbow_angle', 'std_elbow_angle', 'max_upper_arm_dev', 'mean_upper_arm_dev', 'std_upper_arm_dev', 'max_wrist_lateral_dev', 'mean_wrist_lateral_dev', 'max_torso_dev', 'mean_torso_dev', 'std_torso_dev', 'max_shoulder_tilt', 'mean_shoulder_tilt', 'min_contra_elbow_angle', 'max_contra_elbow_angle', 'mean_contra_elbow_angle', 'max_contra_upper_arm_dev']
+
+[3/6] Inspecting Real-World Test CSV Paths and Row Counts:
+  - Test 1 (testing_curls2.mov  ): 20 rows | Path: data/testing/test1/testing_curl_output/curls_dataset_reps.csv
+           Ground truth: 'good' | Source: data/testing/test_labels.csv
+           video_label : ['unlabeled'] vs GT 'good' -> CSV unlabeled (expected)
+           video-name  : ['testing_curls2.mov'] vs Expected 'testing_curls2.mov'
+  - Test 2 (testing_curls.mov   ): 20 rows | Path: data/testing/test2/testing_curl_output2/curls_dataset_reps.csv
+           Ground truth: 'good' | Source: data/testing/test_labels.csv
+           video_label : ['unlabeled'] vs GT 'good' -> CSV unlabeled (expected)
+           video-name  : ['testing_curls.mov'] vs Expected 'testing_curls.mov'
+  - Test 3 (my_curls.mov        ): 20 rows | Path: data/testing/test3/testing_curl_output3/curls_dataset_reps.csv
+           Ground truth: 'good' | Source: data/testing/test_labels.csv
+           video_label : ['unlabeled'] vs GT 'good' -> CSV unlabeled (expected)
+           video-name  : ['my_curls.mov'] vs Expected 'my_curls.mov'
+  - Test 4 (without_weights.mov ): 20 rows | Path: data/testing/test4/testing_curl_output4/curls_dataset_reps.csv
+           Ground truth: 'good' | Source: data/testing/test_labels.csv
+           video_label : ['unlabeled'] vs GT 'good' -> CSV unlabeled (expected)
+           video-name  : ['without_weights.mov'] vs Expected 'without_weights.mov'
+  - Test 5 (without_weights2.mov): 20 rows | Path: data/testing/test5/testing_curl_output5/curls_dataset_reps.csv
+           Ground truth: 'good' | Source: data/testing/test_labels.csv
+           video_label : ['unlabeled'] vs GT 'good' -> CSV unlabeled (expected)
+           video-name  : ['without_weights2.mov'] vs Expected 'without_weights2.mov'
+  - Test 6 (elbow_flared.mov    ): 20 rows | Path: data/testing/test6/testing_curl_output6/curls_dataset_reps.csv
+           Ground truth: 'elbow' | Source: data/testing/test_labels.csv
+           video_label : ['unlabeled'] vs GT 'elbow' -> CSV unlabeled (expected)
+           video-name  : ['elbow_flared.mov'] vs Expected 'elbow_flared.mov'
+  - Test 7 (swing1.mov          ): 20 rows | Path: data/testing/test7/testing_curl_output7/curls_dataset_reps.csv
+           Ground truth: 'hip_swing' | Source: data/testing/test_labels.csv
+           video_label : ['unlabeled'] vs GT 'hip_swing' -> CSV unlabeled (expected)
+           video-name  : ['swing1.mov'] vs Expected 'swing1.mov'
+  - Test 8 (swing2.mov          ): 20 rows | Path: data/testing/test7/testing_curl_output8/curls_dataset_reps.csv
+           Ground truth: 'hip_swing' | Source: data/testing/test_labels.csv
+           video_label : ['unlabeled'] vs GT 'hip_swing' -> CSV unlabeled (expected)
+           video-name  : ['swing2.mov'] vs Expected 'swing2.mov'
+
+[4/6] Running Model Inference Across Tests 1-8...
+
+Saved per-rep predictions (160 rows) to: docs/day_one_predictions.csv
+
+==========================================================================================
+SCORECARD RESULTS: REGIME A (Fitted on 293-row Train Split)
+==========================================================================================
+Session | Video                | GT         | Rows | LR Correct | DT Correct | LR Predictions               | DT Predictions              
+------------------------------------------------------------------------------------------------------------------------------------------
+Test 1  | testing_curls2.mov   | good       |   20 | 14/20 (70.0%) | 13/20 (65.0%) | {'good': 14, 'hip_swing': 3, 'elbow': 2, 'spine_shoulder': 1} | {'good': 13, 'elbow': 4, 'spine_shoulder': 2, 'hip_swing': 1}
+Test 2  | testing_curls.mov    | good       |   20 | 19/20 (95.0%) | 4/20 (20.0%) | {'good': 19, 'spine_shoulder': 1} | {'hip_swing': 16, 'good': 4}
+Test 3  | my_curls.mov         | good       |   20 | 20/20 (100.0%) | 0/20 (0.0%) | {'good': 20}                 | {'elbow': 20}               
+Test 4  | without_weights.mov  | good       |   20 | 6/20 (30.0%) | 15/20 (75.0%) | {'hip_swing': 14, 'good': 6} | {'good': 15, 'hip_swing': 4, 'elbow': 1}
+Test 5  | without_weights2.mov | good       |   20 | 20/20 (100.0%) | 0/20 (0.0%) | {'good': 20}                 | {'spine_shoulder': 19, 'hip_swing': 1}
+Test 6  | elbow_flared.mov     | elbow      |   20 | 20/20 (100.0%) | 20/20 (100.0%) | {'elbow': 20}                | {'elbow': 20}               
+Test 7  | swing1.mov           | hip_swing  |   20 | 3/20 (15.0%) | 0/20 (0.0%) | {'elbow': 13, 'hip_swing': 3, 'spine_shoulder': 3, 'good': 1} | {'elbow': 20}               
+Test 8  | swing2.mov           | hip_swing  |   20 | 19/20 (95.0%) | 4/20 (20.0%) | {'hip_swing': 19, 'elbow': 1} | {'spine_shoulder': 10, 'elbow': 6, 'hip_swing': 4}
+------------------------------------------------------------------------------------------------------------------------------------------
+OVERALL | 8 Sessions           | —          |  160 | 121/160 (75.6%) | 56/160 (35.0%) |
+
+Comparison against docs/instructor_report.md Section 5 Values:
+  >>> Found 4 mismatch(es) under REGIME A (Fitted on 293-row Train Split):
+      * [Test 2 LR] Script=19/20 vs Report=20/20
+      * [Test 4 LR] Script=6/20 vs Report=5/20
+      * [Test 4 DT] Script=15/20 vs Report=16/20
+      * [Test 6 DT] Script=20/20 vs Report=16/20
+
+==========================================================================================
+SCORECARD RESULTS: REGIME B (Fitted on All 367 Clean Rows)
+==========================================================================================
+Session | Video                | GT         | Rows | LR Correct | DT Correct | LR Predictions               | DT Predictions              
+------------------------------------------------------------------------------------------------------------------------------------------
+Test 1  | testing_curls2.mov   | good       |   20 | 14/20 (70.0%) | 13/20 (65.0%) | {'good': 14, 'hip_swing': 3, 'elbow': 2, 'spine_shoulder': 1} | {'good': 13, 'elbow': 4, 'spine_shoulder': 2, 'hip_swing': 1}
+Test 2  | testing_curls.mov    | good       |   20 | 20/20 (100.0%) | 4/20 (20.0%) | {'good': 20}                 | {'hip_swing': 16, 'good': 4}
+Test 3  | my_curls.mov         | good       |   20 | 20/20 (100.0%) | 0/20 (0.0%) | {'good': 20}                 | {'elbow': 20}               
+Test 4  | without_weights.mov  | good       |   20 | 5/20 (25.0%) | 16/20 (80.0%) | {'hip_swing': 15, 'good': 5} | {'good': 16, 'hip_swing': 4}
+Test 5  | without_weights2.mov | good       |   20 | 20/20 (100.0%) | 0/20 (0.0%) | {'good': 20}                 | {'spine_shoulder': 19, 'hip_swing': 1}
+Test 6  | elbow_flared.mov     | elbow      |   20 | 20/20 (100.0%) | 16/20 (80.0%) | {'elbow': 20}                | {'elbow': 16, 'good': 4}    
+Test 7  | swing1.mov           | hip_swing  |   20 | 3/20 (15.0%) | 0/20 (0.0%) | {'elbow': 13, 'hip_swing': 3, 'spine_shoulder': 3, 'good': 1} | {'elbow': 18, 'good': 2}    
+Test 8  | swing2.mov           | hip_swing  |   20 | 19/20 (95.0%) | 4/20 (20.0%) | {'hip_swing': 19, 'elbow': 1} | {'spine_shoulder': 10, 'elbow': 6, 'hip_swing': 4}
+------------------------------------------------------------------------------------------------------------------------------------------
+OVERALL | 8 Sessions           | —          |  160 | 121/160 (75.6%) | 53/160 (33.1%) |
+
+Comparison against docs/instructor_report.md Section 5 Values:
+  >>> PERFECT MATCH: Every single LR and DT session score under REGIME B (Fitted on All 367 Clean Rows) matches docs/instructor_report.md Section 5 exactly!
+
+==========================================================================================
+TEST 4 (without_weights.mov) PER-REP DURATION AND LR PREDICTIONS (REGIME B)
+==========================================================================================
+Rep    | Arm    | Duration (s) | LR Fit367 Pred  | Ground Truth | Correct?
+---------------------------------------------------------------------------
+Rep 1  | left   | 1.022        | hip_swing       | good         | WRONG
+Rep 1  | right  | 1.123        | hip_swing       | good         | WRONG
+Rep 2  | left   | 1.257        | hip_swing       | good         | WRONG
+Rep 2  | right  | 1.374        | hip_swing       | good         | WRONG
+Rep 3  | left   | 1.475        | hip_swing       | good         | WRONG
+Rep 3  | right  | 1.592        | hip_swing       | good         | WRONG
+Rep 4  | left   | 1.625        | hip_swing       | good         | WRONG
+Rep 4  | right  | 1.709        | hip_swing       | good         | WRONG
+Rep 5  | left   | 1.558        | hip_swing       | good         | WRONG
+Rep 5  | right  | 1.743        | hip_swing       | good         | WRONG
+Rep 6  | left   | 1.625        | hip_swing       | good         | WRONG
+Rep 6  | right  | 1.743        | hip_swing       | good         | WRONG
+Rep 7  | left   | 1.642        | hip_swing       | good         | WRONG
+Rep 7  | right  | 1.743        | hip_swing       | good         | WRONG
+Rep 8  | left   | 1.676        | hip_swing       | good         | WRONG
+Rep 8  | right  | 1.692        | good            | good         | CORRECT
+Rep 9  | left   | 1.659        | good            | good         | CORRECT
+Rep 9  | right  | 1.659        | good            | good         | CORRECT
+Rep 10 | left   | 1.894        | good            | good         | CORRECT
+Rep 10 | right  | 1.894        | good            | good         | CORRECT
+
+==========================================================================================
+SECTION 6.2 ISOLATION EXPERIMENT: LR WITHOUT DURATION / FRAMES (TESTS 1-4)
+==========================================================================================
+
+--- Regime A (Fit 293) ---
+Session | Video                | Rows | Orig LR (22) | Kin-Only LR (20) | Report Sec 6.2  | Match?
+------------------------------------------------------------------------------------------
+Test 1  | testing_curls2.mov   |   20 | 14/20        | 15/20            | 14/20           | MISMATCH
+Test 2  | testing_curls.mov    |   20 | 19/20        | 13/20            | 13/20           | MATCH
+Test 3  | my_curls.mov         |   20 | 20/20        | 20/20            | 20/20           | MATCH
+Test 4  | without_weights.mov  |   20 | 6/20         | 3/20             | 2/20            | MISMATCH
+------------------------------------------------------------------------------------------
+TOTAL   | 4 Sessions           |   80 | 59/80 (73.8%) | 51/80 (63.7%)    | 49/80 (61.3%)   |
+  >>> Kinematic-only LR mismatches under Regime A (Fit 293): ['Test 1: Script=15/20 vs Report=14/20', 'Test 4: Script=3/20 vs Report=2/20']
+
+--- Regime B (Fit 367) ---
+Session | Video                | Rows | Orig LR (22) | Kin-Only LR (20) | Report Sec 6.2  | Match?
+------------------------------------------------------------------------------------------
+Test 1  | testing_curls2.mov   |   20 | 14/20        | 14/20            | 14/20           | MATCH
+Test 2  | testing_curls.mov    |   20 | 20/20        | 13/20            | 13/20           | MATCH
+Test 3  | my_curls.mov         |   20 | 20/20        | 20/20            | 20/20           | MATCH
+Test 4  | without_weights.mov  |   20 | 5/20         | 2/20             | 2/20            | MATCH
+------------------------------------------------------------------------------------------
+TOTAL   | 4 Sessions           |   80 | 59/80 (73.8%) | 49/80 (61.3%)    | 49/80 (61.3%)   |
+  >>> Kinematic-only LR values match Section 6.2 exactly under Regime B (Fit 367)!
+
+================================================================================
+EVALUATION COMPLETE. All numbers reproduced directly from repo files.
+================================================================================

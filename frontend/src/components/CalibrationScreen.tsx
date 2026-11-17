@@ -201,6 +201,9 @@ export default function CalibrationScreen({ onBack }: CalibrationScreenProps) {
           <span className="hidden sm:inline text-xs font-semibold tracking-widest text-white/40 uppercase">
             Setup v5 Calibration
           </span>
+          <span className="rounded-full bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 text-xs text-amber-400 font-semibold">
+            Simulated preview
+          </span>
         </div>
       </div>
 
