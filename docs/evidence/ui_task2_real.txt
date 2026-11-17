@@ -1,0 +1,27 @@
+================================================================
+UI TASK 2: REAL CSV UPLOAD & REPREDICT TIMINGS & VERIFICATION
+================================================================
+Test 4 CSV Upload (curls_dataset_reps.csv):
+  - Status: HTTP 200 / ok
+  - Time Taken: 0.0267 seconds (< 5.0s)
+  - Reps Extracted: 20
+  - Class Counts: {'elbow': 0, 'good': 5, 'hip_swing': 15, 'spine_shoulder': 0} (Expected: 5 good, 15 hip_swing)
+  - Run ID: 20261117_142947_882b84
+
+Test 5 CSV Upload (curls_dataset_reps.csv):
+  - Status: HTTP 200 / ok
+  - Time Taken: 0.0213 seconds (< 5.0s)
+  - Reps Extracted: 20
+  - Class Counts: {'elbow': 0, 'good': 20, 'hip_swing': 0, 'spine_shoulder': 0} (Expected: 20 good)
+  - Run ID: 20261117_142947_f16e68
+
+Re-run Model on Run 20261117_142947_882b84:
+  - Status: HTTP 200 / ok
+  - Time Taken: 0.0183 seconds (< 5.0s)
+  - Class Counts after re-run: {'elbow': 0, 'good': 5, 'hip_swing': 15, 'spine_shoulder': 0}
+
+Byte-Identical Verification (GET /api/runs/20261117_142947_882b84/csv):
+  - Uploaded Bytes: 6867
+  - Downloaded Bytes: 6867
+  - Byte-Identical: True
+================================================================

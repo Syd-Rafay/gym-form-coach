@@ -1,30 +1,21 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { Badge } from '@figma/astraui'
-import { ChevronRight, BarChart3, TrendingUp, Dumbbell } from 'lucide-react'
+import {
+  ChevronRight,
+  TrendingUp,
+  Dumbbell,
+  Download,
+  RefreshCw,
+  FileVideo,
+  FileSpreadsheet,
+  AlertCircle,
+  ExternalLink,
+} from 'lucide-react'
 import AppSidebar, { NavSection } from './AppSidebar'
+import { fetchRuns, fetchRun, repredictRun, RunItem, AnalysisResult } from '../api/client'
 
 type Quality = 'GOOD' | 'FLAWED'
 
-interface Session {
-  id: number
-  exercise: string
-  date: string
-  repsAchieved: number
-  repsTarget: number
-  quality: Quality
-  faults?: string
-}
-
-const SESSIONS_DATA: Session[] = [
-  { id: 1, exercise: 'Bicep Curl', date: 'Today, 4:15 PM', repsAchieved: 10, repsTarget: 10, quality: 'GOOD' },
-  { id: 2, exercise: 'Bicep Curl', date: 'Yesterday', repsAchieved: 8,  repsTarget: 10, quality: 'FLAWED', faults: 'Elbow flare on reps 6-8' },
-  { id: 3, exercise: 'Squat',      date: 'Oct 14', repsAchieved: 12, repsTarget: 12, quality: 'GOOD' },
-  { id: 4, exercise: 'Bicep Curl', date: 'Oct 12', repsAchieved: 9,  repsTarget: 10, quality: 'FLAWED', faults: 'Hip swing momentum' },
-  { id: 5, exercise: 'Bicep Curl', date: 'Oct 10', repsAchieved: 10, repsTarget: 10, quality: 'GOOD' },
-  { id: 6, exercise: 'Squat',      date: 'Oct 08', repsAchieved: 10, repsTarget: 10, quality: 'GOOD' },
-]
-
-// --- Trend Chart ---
 const CHART_W = 540
 const CHART_H = 120
 const PAD_L = 16
@@ -32,18 +23,22 @@ const PAD_R = 16
 const PAD_T = 16
 const PAD_B = 28
 
-function TrendChart({ data }: { data: Session[] }) {
-  if (data.length === 0) {
+function TrendChart({ runs }: { runs: RunItem[] }) {
+  if (runs.length === 0) {
     return (
       <div className="relative w-full flex items-center justify-center" style={{ height: CHART_H + PAD_B }}>
-        <span className="text-sm text-white/40">No sessions recorded yet</span>
+        <span className="text-sm text-white/40">No session data available</span>
       </div>
     )
   }
 
   // Left to right: oldest to newest
-  const ordered = [...data].reverse()
-  const pcts = ordered.map(s => Math.min(1, s.repsAchieved / s.repsTarget))
+  const ordered = [...runs].reverse()
+  const pcts = ordered.map(r => {
+    const total = r.n_reps || 1
+    const good = r.class_counts?.good || 0
+    return Math.min(1, good / total)
+  })
   const n = ordered.length
   const stepX = n > 1 ? (CHART_W - PAD_L - PAD_R) / (n - 1) : 0
 
@@ -59,7 +54,6 @@ function TrendChart({ data }: { data: Session[] }) {
       style={{ height: CHART_H + PAD_B }}
       aria-label="Rep completion trend"
     >
-      {/* Background guide lines */}
       <line
         x1={PAD_L}
         y1={PAD_T}
@@ -77,7 +71,6 @@ function TrendChart({ data }: { data: Session[] }) {
         strokeDasharray="4 4"
       />
 
-      {/* Polyline */}
       <polyline
         points={points}
         fill="none"
@@ -87,60 +80,108 @@ function TrendChart({ data }: { data: Session[] }) {
         strokeLinecap="round"
       />
 
-      {/* Data points */}
-      {ordered.map((s, i) => (
-        <circle
-          key={i}
-          cx={toX(i)}
-          cy={toY(pcts[i])}
-          r={s.quality === 'GOOD' ? 4.5 : 4}
-          fill={s.quality === 'GOOD' ? 'var(--coach-green)' : 'var(--coach-amber)'}
-          stroke="#0f1117"
-          strokeWidth={2}
-        />
-      ))}
+      {ordered.map((r, i) => {
+        const isGood = (r.class_counts?.good || 0) >= (r.n_reps || 1) * 0.7
+        return (
+          <circle
+            key={r.id || i}
+            cx={toX(i)}
+            cy={toY(pcts[i])}
+            r={4.5}
+            fill={isGood ? 'var(--coach-green)' : 'var(--coach-amber)'}
+            stroke="#0f1117"
+            strokeWidth={2}
+          />
+        )
+      })}
 
-      {/* X-axis date labels */}
-      {ordered.map((s, i) => (
-        <text
-          key={i}
-          x={toX(i)}
-          y={CHART_H + PAD_T + 18}
-          textAnchor="middle"
-          fill="rgba(255,255,255,0.4)"
-          fontSize={10}
-          fontFamily="var(--coach-font)"
-        >
-          {s.date.split(',')[0]}
-        </text>
-      ))}
+      {ordered.map((r, i) => {
+        const d = new Date(r.timestamp)
+        const dateStr = isNaN(d.getTime()) ? 'Run' : `${d.getMonth() + 1}/${d.getDate()}`
+        return (
+          <text
+            key={r.id || i}
+            x={toX(i)}
+            y={CHART_H + PAD_T + 18}
+            textAnchor="middle"
+            fill="rgba(255,255,255,0.4)"
+            fontSize={10}
+            fontFamily="var(--coach-font)"
+          >
+            {dateStr}
+          </text>
+        )
+      })}
     </svg>
-  )
-}
-
-function QualityBadge({ quality }: { quality: Quality }) {
-  if (quality === 'GOOD') {
-    return (
-      <span style={{ '--success': 'var(--coach-green)' } as React.CSSProperties}>
-        <Badge label="GOOD" variant="success" />
-      </span>
-    )
-  }
-  return (
-    <span style={{ '--warning': 'var(--coach-amber)' } as React.CSSProperties}>
-      <Badge label="FLAWED" variant="warning" />
-    </span>
   )
 }
 
 interface HistoryScreenProps {
   onNavigate: (section: NavSection) => void
   onStartNewWorkout: () => void
+  onOpenRun?: (result: AnalysisResult) => void
 }
 
-export default function HistoryScreen({ onNavigate, onStartNewWorkout }: HistoryScreenProps) {
-  const goodCount = SESSIONS_DATA.filter(s => s.quality === 'GOOD').length
-  const totalReps = SESSIONS_DATA.reduce((acc, s) => acc + s.repsAchieved, 0)
+export default function HistoryScreen({
+  onNavigate,
+  onStartNewWorkout,
+  onOpenRun,
+}: HistoryScreenProps) {
+  const [runs, setRuns] = useState<RunItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    loadRuns()
+  }, [])
+
+  async function loadRuns() {
+    setLoading(true)
+    setError(null)
+    try {
+      const data = await fetchRuns()
+      setRuns(data)
+    } catch (err) {
+      console.error('Failed to load runs:', err)
+      setError(String(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleViewRun(runId: string) {
+    if (!onOpenRun) return
+    setActionLoadingId(runId)
+    try {
+      const res = await fetchRun(runId)
+      onOpenRun(res)
+    } catch (err) {
+      alert(`Could not open run: ${err}`)
+    } finally {
+      setActionLoadingId(null)
+    }
+  }
+
+  async function handleRepredict(e: React.MouseEvent, runId: string) {
+    e.stopPropagation()
+    setActionLoadingId(runId)
+    try {
+      const res = await repredictRun(runId)
+      await loadRuns()
+      if (onOpenRun) {
+        onOpenRun(res)
+      }
+    } catch (err) {
+      alert(`Re-run failed: ${err}`)
+    } finally {
+      setActionLoadingId(null)
+    }
+  }
+
+  const totalReps = runs.reduce((acc, r) => acc + (r.n_reps || 0), 0)
+  const totalGood = runs.reduce((acc, r) => acc + (r.class_counts?.good || 0), 0)
+  const formAccuracy = totalReps > 0 ? Math.round((totalGood / totalReps) * 100) : 0
 
   return (
     <div
@@ -154,13 +195,10 @@ export default function HistoryScreen({ onNavigate, onStartNewWorkout }: History
         <div className="flex items-center justify-between">
           <div className="flex flex-col gap-xs">
             <div className="flex items-center gap-3">
-              <h1 className="text-title text-text-primary">Workout History & Progress</h1>
-              <span className="rounded-full bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 text-xs text-amber-400 font-semibold">
-                Simulated preview
-              </span>
+              <h1 className="text-title text-text-primary">Workout History & Saved Runs</h1>
             </div>
             <p className="text-label-sm text-text-secondary">
-              Review your repetition consistency and biomechanical form trends over time.
+              Review saved video analysis and per-rep CSV evaluation runs.
             </p>
           </div>
 
@@ -173,6 +211,13 @@ export default function HistoryScreen({ onNavigate, onStartNewWorkout }: History
           </button>
         </div>
 
+        {error && (
+          <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-xs text-red-300 flex items-center gap-2">
+            <AlertCircle size={16} className="text-red-400 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
         {/* Quick KPI stats row */}
         <div className="grid grid-cols-3 gap-lg max-w-3xl">
           <div className="rounded-xl border border-white/8 bg-surface-bg p-lg flex flex-col gap-1">
@@ -182,12 +227,12 @@ export default function HistoryScreen({ onNavigate, onStartNewWorkout }: History
           <div className="rounded-xl border border-white/8 bg-surface-bg p-lg flex flex-col gap-1">
             <span className="text-xs text-text-secondary uppercase tracking-wider">Form Accuracy</span>
             <span className="text-2xl font-bold text-[var(--coach-green)]">
-              {Math.round((goodCount / SESSIONS_DATA.length) * 100)}%
+              {formAccuracy}%
             </span>
           </div>
           <div className="rounded-xl border border-white/8 bg-surface-bg p-lg flex flex-col gap-1">
-            <span className="text-xs text-text-secondary uppercase tracking-wider">Recorded Sets</span>
-            <span className="text-2xl font-bold text-white">{SESSIONS_DATA.length}</span>
+            <span className="text-xs text-text-secondary uppercase tracking-wider">Saved Runs</span>
+            <span className="text-2xl font-bold text-white">{runs.length}</span>
           </div>
         </div>
 
@@ -196,47 +241,137 @@ export default function HistoryScreen({ onNavigate, onStartNewWorkout }: History
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TrendingUp size={18} className="text-[var(--coach-green)]" />
-              <span className="text-label text-text-primary">Rep Completion & Consistency</span>
+              <span className="text-label text-text-primary">Form Quality & Rep Completion</span>
             </div>
-            <span className="text-label-sm text-text-secondary">Last {SESSIONS_DATA.length} sessions</span>
+            <span className="text-label-sm text-text-secondary">
+              {runs.length === 0 ? 'No runs' : `Last ${runs.length} runs`}
+            </span>
           </div>
 
-          <TrendChart data={SESSIONS_DATA} />
+          <TrendChart runs={runs} />
         </div>
 
         {/* Session list card */}
         <div className="rounded-corner-lg border border-white/8 bg-surface-bg max-w-3xl flex flex-col overflow-hidden">
           <div className="px-xl py-lg border-b border-border-secondary flex items-center justify-between">
-            <span className="text-label text-text-primary font-medium">Recent Sessions</span>
-            <span className="text-xs text-text-secondary">Logged from live sessions and video reviews</span>
+            <span className="text-label text-text-primary font-medium">Saved Evaluation Runs</span>
+            <span className="text-xs text-text-secondary">Click row to open Set Summary</span>
           </div>
 
-          <div className="divide-y divide-border-secondary">
-            {SESSIONS_DATA.map(session => (
-              <div
-                key={session.id}
-                className="flex items-center justify-between px-xl py-lg transition-colors hover:bg-white/5"
-              >
-                <div className="flex flex-col gap-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-label text-text-primary font-medium">{session.exercise}</span>
-                    <QualityBadge quality={session.quality} />
-                  </div>
-                  <span className="text-xs text-text-secondary">{session.date}</span>
-                  {session.faults && (
-                    <span className="text-xs text-[var(--coach-amber)] mt-0.5">Notice: {session.faults}</span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-4">
-                  <span className="text-label-sm font-semibold text-text-secondary">
-                    {session.repsAchieved} / {session.repsTarget} reps
-                  </span>
-                  <ChevronRight size={16} className="text-text-tertiary" />
-                </div>
+          {loading ? (
+            <div className="p-8 text-center text-sm text-white/50">Loading saved runs...</div>
+          ) : runs.length === 0 ? (
+            <div className="flex flex-col items-center justify-center p-12 text-center gap-3">
+              <div className="flex size-12 items-center justify-center rounded-full bg-white/5 text-white/40">
+                <Dumbbell size={24} />
               </div>
-            ))}
-          </div>
+              <p className="text-sm font-medium text-white/80">No workout runs recorded yet</p>
+              <p className="text-xs text-white/40 max-w-sm">
+                Upload a bicep curl video or per-rep CSV in Review Mode to evaluate your form and record runs here.
+              </p>
+              <button
+                onClick={onStartNewWorkout}
+                className="mt-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white hover:bg-white/10"
+              >
+                Upload Video or CSV
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-border-secondary">
+              {runs.map((r) => {
+                const isCsv = r.source === 'csv'
+                const goodReps = r.class_counts?.good || 0
+                const isGood = goodReps >= (r.n_reps || 1) * 0.7
+                const dateStr = new Date(r.timestamp).toLocaleString(undefined, {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+
+                return (
+                  <div
+                    key={r.id}
+                    onClick={() => handleViewRun(r.id)}
+                    className="flex items-center justify-between px-xl py-lg transition-colors hover:bg-white/5 cursor-pointer group"
+                  >
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center gap-2">
+                        {/* Source Tag */}
+                        <span
+                          className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                            isCsv
+                              ? 'bg-sky-500/10 border border-sky-500/30 text-sky-400'
+                              : 'bg-indigo-500/10 border border-indigo-500/30 text-indigo-400'
+                          }`}
+                        >
+                          {isCsv ? <FileSpreadsheet size={10} /> : <FileVideo size={10} />}
+                          <span>{r.source.toUpperCase()}</span>
+                        </span>
+
+                        <span className="text-sm font-semibold text-white group-hover:text-[var(--coach-green)] transition-colors">
+                          {r.original_filename}
+                        </span>
+
+                        <span
+                          style={
+                            {
+                              '--success': 'var(--coach-green)',
+                              '--warning': 'var(--coach-amber)',
+                            } as React.CSSProperties
+                          }
+                        >
+                          <Badge
+                            label={isGood ? 'GOOD FORM' : 'FAULTS DETECTED'}
+                            variant={isGood ? 'success' : 'warning'}
+                          />
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-3 text-xs text-white/50">
+                        <span>{dateStr}</span>
+                        <span>•</span>
+                        <span>
+                          {goodReps} / {r.n_reps} clean reps
+                        </span>
+                        <span>•</span>
+                        <span>Fit: {r.training_row_count || 367} rows</span>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-3">
+                      {/* Download CSV */}
+                      <a
+                        href={`/api/runs/${r.id}/csv`}
+                        download
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-white/70 hover:bg-white/10 hover:text-white transition-colors"
+                        title="Download original CSV"
+                      >
+                        <Download size={12} />
+                        <span>CSV</span>
+                      </a>
+
+                      {/* Re-run model */}
+                      <button
+                        type="button"
+                        onClick={(e) => handleRepredict(e, r.id)}
+                        disabled={actionLoadingId === r.id}
+                        className="flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-white/70 hover:bg-white/10 hover:text-white transition-colors"
+                        title="Re-run classifier model on saved CSV"
+                      >
+                        <RefreshCw size={12} className={actionLoadingId === r.id ? 'animate-spin' : ''} />
+                        <span>Re-run</span>
+                      </button>
+
+                      <ChevronRight size={16} className="text-text-tertiary group-hover:text-white transition-colors" />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
       </main>
     </div>

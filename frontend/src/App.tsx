@@ -17,7 +17,7 @@ import HistoryScreen from './components/HistoryScreen'
 import SettingsScreen from './components/SettingsScreen'
 import CalibrationScreen from './components/CalibrationScreen'
 import LiveCoachingScreen from './components/LiveCoachingScreen'
-import { analyzeVideo, AnalysisResult, ProcessingStage } from './api/client'
+import { analyzeVideo, analyzeCsv, AnalysisResult, ProcessingStage } from './api/client'
 
 /* ─── Exercise data ──────────────────────────────────────────────────────── */
 interface ExerciseItem {
@@ -286,7 +286,14 @@ export default function App() {
     }
     return 'exercises'
   })
-  const [exerciseStep, setExerciseStep] = useState<ExerciseStep>('select')
+  const [exerciseStep, setExerciseStep] = useState<ExerciseStep>(() => {
+    const params = new URLSearchParams(window.location.search)
+    const s = params.get('step')
+    if (s === 'upload' || s === 'select' || s === 'processing' || s === 'result') {
+      return s as ExerciseStep
+    }
+    return 'select'
+  })
   const [previousView, setPreviousView] = useState<ActiveView>('exercises')
 
   const [videoFile, setVideoFile] = useState<File | null>(null)
@@ -309,15 +316,22 @@ export default function App() {
     setActiveView(previousView || 'exercises')
   }
 
-  async function handleStartAnalysis(file: File) {
+  async function handleStartAnalysis(file: File, isCsv: boolean = false) {
     setVideoFile(file)
     setExerciseStep('processing')
     setProcessingStage('started')
 
     try {
-      const result = await analyzeVideo(file, stage => {
-        setProcessingStage(stage)
-      })
+      let result: AnalysisResult
+      if (isCsv) {
+        setProcessingStage('predicting')
+        result = await analyzeCsv(file)
+        setProcessingStage('done')
+      } else {
+        result = await analyzeVideo(file, stage => {
+          setProcessingStage(stage)
+        })
+      }
       setAnalysisResult(result)
       setExerciseStep('result')
     } catch (err) {
@@ -335,6 +349,12 @@ export default function App() {
       })
       setExerciseStep('result')
     }
+  }
+
+  function handleOpenRunResult(result: AnalysisResult) {
+    setAnalysisResult(result)
+    setActiveView('exercises')
+    setExerciseStep('result')
   }
 
   function handleResetReview() {
@@ -355,6 +375,7 @@ export default function App() {
             setActiveView('exercises')
             setExerciseStep('select')
           }}
+          onOpenRun={handleOpenRunResult}
         />
       )}
 
