@@ -1,0 +1,19 @@
+=====================================================================================
+EXPERIMENT: REFITTING ON 366 ROWS (DROPPING 0.167s SHORT ROW)
+=====================================================================================
+Dropped row: spine_shoulder rep 12 left arm (duration_sec = 0.167s, frames = 11)
+Dataset size: 367 clean rows -> 366 rows
+
+Session | Video                | GT         | LR (367)   | LR (366)   | DT (367)   | DT (366)  
+-----------------------------------------------------------------------------------------------
+Test 1  | testing_curls2.mov   | good       | 14/20      | 14/20      | 13/20      | 13/20     
+Test 2  | testing_curls.mov    | good       | 20/20      | 20/20      |  4/20      |  4/20     
+Test 3  | my_curls.mov         | good       | 20/20      | 20/20      |  0/20      |  0/20     
+Test 4  | without_weights.mov  | good       |  5/20      |  6/20      | 16/20      | 16/20     
+Test 5  | without_weights2.mov | good       | 20/20      | 20/20      |  0/20      |  0/20     
+Test 6  | elbow_flared.mov     | elbow      | 20/20      | 20/20      | 16/20      | 16/20     
+Test 7  | swing1.mov           | hip_swing  |  3/20      |  3/20      |  0/20      |  0/20     
+Test 8  | swing2.mov           | hip_swing  | 19/20      | 18/20      |  4/20      |  4/20     
+-----------------------------------------------------------------------------------------------
+TOTAL   | 8 Sessions           | —          | 121/160       | 121/160       | 53/160       | 53/160      
+ACC     | —                    | —          | 75.6%     | 75.6%     | 33.1%     | 33.1%    
