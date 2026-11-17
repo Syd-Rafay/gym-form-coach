@@ -1,3 +1,5 @@
+# NOTE: The Task 3 History 'not scored' evidence for short_test.mov came from a hand-edited run and is superseded by ui_task3c_real.txt.
+#
 # Real Entrypoint Feedback Output (POST /api/analyze-csv)
 # Timestamp: 2026-11-17
 # Tested on saved CSVs: Test 4, Test 5, Test 6, Test 8

@@ -209,7 +209,7 @@ export default function SetSummaryScreen({ result, onTryAgain }: SetSummaryScree
                       ))}
                     </div>
                   ) : (
-                    <span className="text-xs text-white/40">None (all reps passed quality criteria)</span>
+                    <span className="text-xs text-white/40">None skipped. Every rep was scored by the model.</span>
                   )}
                 </div>
 

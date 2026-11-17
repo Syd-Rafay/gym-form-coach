@@ -1,0 +1,38 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.11.10, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach
+configfile: pytest.ini
+plugins: platformdirs-4.12.4, anyio-4.15.1
+collected 15 items
+
+tests/test_feedback.py ..............F                                   [100%]
+
+=================================== FAILURES ===================================
+_______ TestTask3cTruthfulRejectedRepDisplay.test_ui_empty_rejected_text _______
+
+self = <test_feedback.TestTask3cTruthfulRejectedRepDisplay object at 0x11ac198d0>
+
+    def test_ui_empty_rejected_text(self):
+        from pathlib import Path
+        ui_file = Path(__file__).resolve().parents[1] / "frontend" / "src" / "components" / "SetSummaryScreen.tsx"
+        assert ui_file.is_file(), f"UI component not found: {ui_file}"
+        ui_text = ui_file.read_text(encoding="utf-8")
+    
+        # Must not contain "passed" or "quality criteria"
+>       assert "passed quality criteria" not in ui_text.lower(), "Must not claim reps 'passed quality criteria'"
+E       AssertionError: Must not claim reps 'passed quality criteria'
+E       assert 'passed quality criteria' not in 'import reac...v>\n  )\n}\n'
+E         
+E         'passed quality criteria' is contained here:
+E           (all reps passed quality criteria)</span>
+E                             )}
+E                           </div>
+E           
+E                           {/* (e) caveat */}...
+E         
+E         ...Full output truncated (144 lines hidden), use '-vv' to show
+
+tests/test_feedback.py:266: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_feedback.py::TestTask3cTruthfulRejectedRepDisplay::test_ui_empty_rejected_text
+========================= 1 failed, 14 passed in 0.80s =========================

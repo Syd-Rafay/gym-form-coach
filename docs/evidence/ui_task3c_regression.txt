@@ -1,0 +1,75 @@
+=== pnpm --prefix frontend build ===
+$ vite build
+vite v8.0.5 building client environment for production...
+[2Ktransforming...✓ 1895 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/robots.txt                   0.02 kB │ gzip:  0.04 kB
+dist/index.html                   0.91 kB │ gzip:  0.42 kB
+dist/assets/index-CJkOn-ir.css   79.80 kB │ gzip: 15.59 kB
+dist/assets/index-BXY4RpSg.js   322.86 kB │ gzip: 95.74 kB
+
+✓ built in 505ms
+
+=== .venv/bin/pytest ===
+============================= test session starts ==============================
+platform darwin -- Python 3.11.10, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach
+configfile: pytest.ini
+testpaths: tests
+plugins: platformdirs-4.12.4, anyio-4.15.1
+collected 410 items
+
+tests/test_adaptive_setup.py .............                               [  3%]
+tests/test_adaptive_setup_v2.py ...................                      [  7%]
+tests/test_adversarial_reps.py ........................                  [ 13%]
+tests/test_camera.py ...........                                         [ 16%]
+tests/test_capture_inference_backpressure.py ..                          [ 16%]
+tests/test_cross_body_cheat.py ......                                    [ 18%]
+tests/test_csv_upload_api.py ..                                          [ 18%]
+tests/test_curl_state_machine.py ...................                     [ 23%]
+tests/test_curl_tracker.py .....                                         [ 24%]
+tests/test_emit_discarded_rep.py .....                                   [ 25%]
+tests/test_exercise_config.py ...........                                [ 28%]
+tests/test_feedback.py ...............                                   [ 32%]
+tests/test_geometry.py ..................                                [ 36%]
+tests/test_live_coach.py ....                                            [ 37%]
+tests/test_metrics.py ....                                               [ 38%]
+tests/test_occlusion_recovery.py ......                                  [ 40%]
+tests/test_pipeline.py ...                                               [ 40%]
+tests/test_pose.py ..........                                            [ 43%]
+tests/test_practice_calibration.py .............                         [ 46%]
+tests/test_recorder.py .....                                             [ 47%]
+tests/test_rep_quality.py ......                                         [ 49%]
+tests/test_rep_result.py .                                               [ 49%]
+tests/test_session.py .................                                  [ 53%]
+tests/test_session_manager_rejection.py ...                              [ 54%]
+tests/test_setup_checker.py ............                                 [ 57%]
+tests/test_setup_v4.py ..............                                    [ 60%]
+tests/test_setup_v5.py ................                                  [ 64%]
+tests/test_side_calibration.py ......................................... [ 74%]
+....                                                                     [ 75%]
+tests/test_smoothing.py ........                                         [ 77%]
+tests/test_squat_state_machine.py .........                              [ 79%]
+tests/test_squat_tracker.py .........                                    [ 81%]
+tests/test_stage1_metrics_recorder.py .                                  [ 81%]
+tests/test_stage2_auto_record.py .                                       [ 82%]
+tests/test_stage3_offline_filter.py ......                               [ 83%]
+tests/test_stage4_batch_processor.py ..........                          [ 86%]
+tests/test_tempo.py ..........                                           [ 88%]
+tests/test_two_layer_setup.py ...................                        [ 93%]
+tests/test_two_path_pipeline.py .....                                    [ 94%]
+tests/test_visualization.py .............                                [ 97%]
+tests/test_wave_detector.py ..........                                   [100%]
+
+=============================== warnings summary ===============================
+tests/test_stage2_auto_record.py::TestStage2AutoRecordAndBoundaries::test_auto_record_lifecycle_and_rep_boundaries
+  /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/src/recording/recorder.py:404: UserWarning: [filter_csv] cutoff_hz (6.0 Hz) >= nyquist (5.0 Hz) for sample rate 10.0 Hz. Clamping cutoff to 4.00 Hz.
+    self._last_filtered_filepath = filter_csv(
+
+tests/test_stage4_batch_processor.py::TestStage4BatchProcessor::test_batch_process_with_synthetic_opencv_video
+  /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/src/recording/recorder.py:404: UserWarning: [filter_csv] cutoff_hz (6.0 Hz) >= nyquist (2.5 Hz) for sample rate 5.0 Hz. Clamping cutoff to 2.00 Hz.
+    self._last_filtered_filepath = filter_csv(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 410 passed, 2 warnings in 9.81s ========================

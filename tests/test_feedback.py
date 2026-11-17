@@ -251,3 +251,22 @@ class TestTask3bWordingAndCaveats:
         # 3. Must use neutral comparison wording ("this set: X, training good reps: Y")
         assert "this set:" in ui_text.lower(), "SetSummaryScreen.tsx must use neutral 'this set:' wording"
         assert "training good reps:" in ui_text.lower(), "SetSummaryScreen.tsx must use neutral 'training good reps:' wording"
+
+
+# ── Test: Task 3c Truthful Rejected Rep Display ───────────────────────────────
+
+class TestTask3cTruthfulRejectedRepDisplay:
+    def test_ui_empty_rejected_text(self):
+        from pathlib import Path
+        ui_file = Path(__file__).resolve().parents[1] / "frontend" / "src" / "components" / "SetSummaryScreen.tsx"
+        assert ui_file.is_file(), f"UI component not found: {ui_file}"
+        ui_text = ui_file.read_text(encoding="utf-8")
+
+        # Must not contain "passed" or "quality criteria"
+        assert "passed quality criteria" not in ui_text.lower(), "Must not claim reps 'passed quality criteria'"
+        assert "quality criteria" not in ui_text.lower(), "Must not mention 'quality criteria'"
+
+        # Must contain the exact required text
+        assert "None skipped. Every rep was scored by the model." in ui_text, (
+            "Empty rejected reps must say 'None skipped. Every rep was scored by the model.'"
+        )
