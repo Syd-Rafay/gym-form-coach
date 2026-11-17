@@ -1,0 +1,512 @@
+diff --git a/src/api/server.py b/src/api/server.py
+index d06dc46..ef01a2e 100644
+--- a/src/api/server.py
++++ b/src/api/server.py
+@@ -1,21 +1,29 @@
+-"""FastAPI backend server connecting frontend to offline video analysis."""
++"""FastAPI backend server connecting frontend to offline video & CSV analysis."""
+ 
+ from __future__ import annotations
+ 
+ import asyncio
++from datetime import datetime, timezone
++import io
+ import json
+ from pathlib import Path
+ import queue
+ import shutil
+ import tempfile
+ import threading
+-from typing import Any, AsyncGenerator
++from typing import Any, AsyncGenerator, Dict, List
++import uuid
+ 
+ from fastapi import FastAPI, File, HTTPException, UploadFile
+ from fastapi.middleware.cors import CORSMiddleware
+-from fastapi.responses import JSONResponse, StreamingResponse
++from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
++import pandas as pd
+ 
+-from src.inference.analyze_video import analyze_video
++from src.inference.analyze_video import analyze_video, classify_dataframe
++
++PROJECT_ROOT = Path(__file__).resolve().parents[2]
++RUNS_DIR = PROJECT_ROOT / "data" / "app_runs"
++RUNS_DIR.mkdir(parents=True, exist_ok=True)
+ 
+ app = FastAPI(title="Gym Form Coach Review API")
+ 
+@@ -29,11 +37,188 @@ app.add_middleware(
+ )
+ 
+ 
++def save_app_run(
++    source: str,
++    original_filename: str,
++    original_csv_bytes: bytes,
++    result: Dict[str, Any],
++) -> str:
++    """Save an analysis run to data/app_runs/<run_id>/."""
++    run_id = f"{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
++    run_dir = RUNS_DIR / run_id
++    run_dir.mkdir(parents=True, exist_ok=True)
++
++    # 1. Original CSV unchanged
++    (run_dir / "original.csv").write_bytes(original_csv_bytes)
++
++    # 2. Predictions JSON
++    with (run_dir / "predictions.json").open("w", encoding="utf-8") as f:
++        json.dump(result, f, indent=2)
++
++    # 3. Small metadata JSON
++    meta = {
++        "id": run_id,
++        "source": source,
++        "original_filename": original_filename,
++        "timestamp": datetime.now(timezone.utc).isoformat(),
++        "model_file_name": "curl_form_classifier.joblib",
++        "training_row_count": 367,
++        "n_reps": result.get("summary", {}).get("n_rows", len(result.get("rows", []))),
++        "class_counts": result.get("summary", {}).get("class_counts", {}),
++    }
++    with (run_dir / "meta.json").open("w", encoding="utf-8") as f:
++        json.dump(meta, f, indent=2)
++
++    return run_id
++
++
+ @app.get("/api/health")
+ def health_check() -> dict[str, str]:
+     return {"status": "ok"}
+ 
+ 
++@app.post("/api/analyze-csv")
++async def analyze_csv_endpoint(file: UploadFile = File(...)) -> JSONResponse:
++    """Analyze an uploaded repetitions CSV file and return the classifier predictions.
++
++    Validates columns against the model metadata JSON, runs only the classifier,
++    and returns the same response format as /api/analyze.
++    """
++    if not file.filename:
++        raise HTTPException(status_code=400, detail="No filename provided")
++
++    suffix = Path(file.filename).suffix.lower()
++    if suffix != ".csv":
++        raise HTTPException(status_code=400, detail="Only .csv files are supported")
++
++    content = await file.read()
++    if not content or not content.strip():
++        raise HTTPException(status_code=400, detail="Uploaded CSV file is empty")
++
++    try:
++        df = pd.read_csv(io.BytesIO(content))
++    except Exception as e:
++        raise HTTPException(status_code=400, detail=f"Invalid CSV format: {e}")
++
++    try:
++        result = classify_dataframe(
++            extracted=df,
++            source_filename=file.filename,
++            progress_callback=None,
++            enforce_unlabeled=False,
++        )
++    except (ValueError, RuntimeError) as e:
++        raise HTTPException(status_code=400, detail=str(e))
++    except Exception as e:
++        raise HTTPException(status_code=500, detail=f"Classifier error: {e}")
++
++    # Save to data/app_runs/
++    run_id = save_app_run(
++        source="csv",
++        original_filename=file.filename,
++        original_csv_bytes=content,
++        result=result,
++    )
++    result["run_id"] = run_id
++    return JSONResponse(content=result)
++
++
++@app.get("/api/runs")
++def list_runs() -> list[dict[str, Any]]:
++    """List all saved runs in data/app_runs/ sorted newest first."""
++    runs = []
++    if RUNS_DIR.is_dir():
++        for p in RUNS_DIR.iterdir():
++            if p.is_dir() and (p / "meta.json").is_file():
++                try:
++                    with (p / "meta.json").open("r", encoding="utf-8") as f:
++                        runs.append(json.load(f))
++                except Exception:
++                    pass
++    runs.sort(key=lambda r: r.get("timestamp", ""), reverse=True)
++    return runs
++
++
++@app.get("/api/runs/{run_id}")
++def get_run(run_id: str) -> dict[str, Any]:
++    """Retrieve full analysis result and metadata for a specific run."""
++    run_dir = RUNS_DIR / run_id
++    meta_path = run_dir / "meta.json"
++    pred_path = run_dir / "predictions.json"
++    if not run_dir.is_dir() or not meta_path.is_file() or not pred_path.is_file():
++        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
++
++    with meta_path.open("r", encoding="utf-8") as f:
++        meta = json.load(f)
++    with pred_path.open("r", encoding="utf-8") as f:
++        result = json.load(f)
++
++    result["run_id"] = run_id
++    result["meta"] = meta
++    return result
++
++
++@app.get("/api/runs/{run_id}/csv")
++def download_run_csv(run_id: str) -> FileResponse:
++    """Download the original unchanged CSV associated with a run."""
++    run_dir = RUNS_DIR / run_id
++    csv_path = run_dir / "original.csv"
++    meta_path = run_dir / "meta.json"
++    if not run_dir.is_dir() or not csv_path.is_file():
++        raise HTTPException(status_code=404, detail=f"Run CSV not found: {run_id}")
++
++    filename = f"{run_id}_original.csv"
++    if meta_path.is_file():
++        try:
++            with meta_path.open("r", encoding="utf-8") as f:
++                meta = json.load(f)
++                orig = Path(meta.get("original_filename", "")).stem
++                if orig:
++                    filename = f"{orig}_original.csv"
++        except Exception:
++            pass
++
++    return FileResponse(
++        csv_path,
++        media_type="text/csv",
++        filename=filename,
++    )
++
++
++@app.post("/api/runs/{run_id}/repredict")
++def repredict_run(run_id: str) -> dict[str, Any]:
++    """Re-run the classifier model on the saved run's original CSV."""
++    run_dir = RUNS_DIR / run_id
++    csv_path = run_dir / "original.csv"
++    meta_path = run_dir / "meta.json"
++    if not run_dir.is_dir() or not csv_path.is_file() or not meta_path.is_file():
++        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
++
++    with meta_path.open("r", encoding="utf-8") as f:
++        meta = json.load(f)
++
++    df = pd.read_csv(csv_path)
++    result = classify_dataframe(
++        extracted=df,
++        source_filename=meta.get("original_filename", "repredicted.csv"),
++        enforce_unlabeled=False,
++    )
++    result["run_id"] = run_id
++    result["meta"] = meta
++
++    # Update predictions.json
++    with (run_dir / "predictions.json").open("w", encoding="utf-8") as f:
++        json.dump(result, f, indent=2)
++
++    # Update meta.json
++    meta["repredicted_at"] = datetime.now(timezone.utc).isoformat()
++    meta["class_counts"] = result.get("summary", {}).get("class_counts", {})
++    with (run_dir / "meta.json").open("w", encoding="utf-8") as f:
++        json.dump(meta, f, indent=2)
++
++    return result
++
++
+ @app.post("/api/analyze")
+ async def analyze_video_endpoint(file: UploadFile = File(...)) -> StreamingResponse:
+     """Analyze an uploaded video file and stream stage progress via Server-Sent Events (SSE).
+@@ -71,6 +256,19 @@ async def analyze_video_endpoint(file: UploadFile = File(...)) -> StreamingRespo
+                 output_dir=output_dir,
+                 progress_callback=progress_callback,
+             )
++
++            # Persist run if successful
++            extracted_csv = output_dir / "curls_dataset_reps.csv"
++            if extracted_csv.is_file() and result.get("status") == "ok":
++                csv_bytes = extracted_csv.read_bytes()
++                run_id = save_app_run(
++                    source="video",
++                    original_filename=file.filename,
++                    original_csv_bytes=csv_bytes,
++                    result=result,
++                )
++                result["run_id"] = run_id
++
+             event_queue.put({"type": "result", "data": result})
+         except Exception as exc:
+             event_queue.put({"type": "error", "error": str(exc)})
+diff --git a/src/inference/analyze_video.py b/src/inference/analyze_video.py
+index 0822467..9f86685 100644
+--- a/src/inference/analyze_video.py
++++ b/src/inference/analyze_video.py
+@@ -53,6 +53,131 @@ def _failed_result(video_path: Path, error: Exception) -> Dict[str, Any]:
+     }
+ 
+ 
++def classify_dataframe(
++    extracted: pd.DataFrame,
++    source_filename: str,
++    progress_callback: Optional[ProgressCallback] = None,
++    enforce_unlabeled: bool = True,
++) -> Dict[str, Any]:
++    """Run preprocessing and classifier inference on an extracted repetitions DataFrame."""
++    project_root = Path(__file__).resolve().parents[2]
++    model_path = project_root / "models" / "curl_form_classifier.joblib"
++    metadata_path = project_root / "models" / "curl_form_classifier_meta.json"
++    if not model_path.is_file():
++        raise FileNotFoundError(f"Classifier artifact not found: {model_path}")
++    if not metadata_path.is_file():
++        raise FileNotFoundError(f"Classifier metadata not found: {metadata_path}")
++
++    with metadata_path.open("r", encoding="utf-8") as metadata_file:
++        metadata = json.load(metadata_file)
++    feature_names = metadata.get("feature_names")
++    if not isinstance(feature_names, list) or not all(isinstance(name, str) for name in feature_names):
++        raise ValueError("Classifier metadata has no valid feature_names list")
++    if len(feature_names) != 22:
++        raise ValueError(f"Classifier metadata must contain 22 features, found {len(feature_names)}")
++    scope_note = metadata.get("scope_note")
++    if not isinstance(scope_note, str):
++        raise ValueError("Classifier metadata has no valid scope_note")
++
++    if extracted.empty:
++        raise RuntimeError("No repetition rows found in data")
++
++    if enforce_unlabeled:
++        if "video_label" not in extracted.columns or not (extracted["video_label"] == "unlabeled").all():
++            raise RuntimeError("Expected existing extraction to use the video label 'unlabeled'")
++
++    if "arm" not in extracted.columns:
++        raise ValueError("Missing required column: 'arm'")
++
++    expected_columns = set(feature_names)
++    missing_columns = expected_columns.difference(extracted.columns)
++    if missing_columns:
++        raise ValueError(f"Missing required classifier feature columns: {sorted(missing_columns)}")
++
++    raw_arms = extracted["arm"].astype(str).str.lower().str.strip()
++    unexpected_arms = sorted(set(raw_arms).difference({"left", "right", "0", "1"}))
++    if unexpected_arms:
++        raise ValueError(f"Expected only left/right arms, found: {unexpected_arms}")
++    extracted = extracted.copy()
++    extracted["arm"] = raw_arms.map(lambda v: 1 if v in ("right", "1") else 0)
++
++    if "discard_reason" in extracted.columns:
++        reasons = extracted["discard_reason"].map(_discard_reason)
++        aborted = reasons.str.upper().eq("ABORTED_RETURNED_TO_REST")
++        kept = extracted.loc[~aborted].copy()
++        kept_reasons = reasons.loc[~aborted]
++    else:
++        kept = extracted.copy()
++        kept_reasons = pd.Series([""] * len(kept), index=kept.index)
++        aborted = pd.Series([False] * len(extracted), index=extracted.index)
++
++    if kept.empty:
++        raise RuntimeError("No rows remain after excluding ABORTED_RETURNED_TO_REST")
++
++    _notify(progress_callback, "predicting", 90)
++
++    classifier = joblib.load(model_path)
++    classifier_features = kept.loc[:, feature_names]
++    if classifier_features.columns.tolist() != feature_names:
++        raise AssertionError("Prediction feature order differs from classifier metadata")
++    probabilities = classifier.predict_proba(classifier_features)
++    predicted_classes = classifier.predict(classifier_features)
++    class_names = [str(class_name) for class_name in classifier.classes_]
++
++    rows: List[Dict[str, Any]] = []
++    for (_, row), predicted_class, probability_row, discard_reason in zip(
++        kept.iterrows(), predicted_classes, probabilities, kept_reasons
++    ):
++        probability_dict = {
++            class_name: float(probability)
++            for class_name, probability in zip(class_names, probability_row)
++        }
++        rows.append({
++            "arm": "right" if int(row["arm"]) == 1 else "left",
++            "rep_number": int(row["rep_number"]) if "rep_number" in row and pd.notna(row["rep_number"]) else len(rows) + 1,
++            "predicted_class": str(predicted_class),
++            "confidence": float(max(probability_row)),
++            "probabilities": probability_dict,
++            "discard_reason": discard_reason,
++            "start_time_sec": _optional_float(row["start_time_sec"]) if "start_time_sec" in row else None,
++            "end_time_sec": _optional_float(row["end_time_sec"]) if "end_time_sec" in row else None,
++        })
++
++    class_counts = Counter(row["predicted_class"] for row in rows)
++    n_rows = len(rows)
++    warnings: List[str] = []
++    discarded_count = int(aborted.sum())
++    if discarded_count:
++        warnings.append(
++            f"Discarded {discarded_count} row(s) with discard_reason ABORTED_RETURNED_TO_REST."
++        )
++    arm_counts = Counter(row["arm"] for row in rows)
++    for arm_name in ("left", "right"):
++        if arm_counts[arm_name] < 3:
++            warnings.append(f"Fewer than 3 kept reps for {arm_name} arm: {arm_counts[arm_name]}.")
++    recovered_count = int(kept_reasons.str.lower().eq("recovered_occlusion").sum())
++    if recovered_count:
++        warnings.append(f"Included {recovered_count} occlusion-recovered row(s).")
++
++    result = {
++        "schema_version": 1,
++        "status": "ok",
++        "video_filename": source_filename,
++        "scope_note": scope_note,
++        "rows": rows,
++        "summary": {
++            "n_rows": n_rows,
++            "class_counts": {class_name: int(class_counts[class_name]) for class_name in class_names},
++            "class_fractions": {
++                class_name: class_counts[class_name] / n_rows for class_name in class_names
++            },
++        },
++        "warnings": warnings,
++    }
++    _notify(progress_callback, "done", 100)
++    return result
++
++
+ def analyze_video(
+     video_path: str | Path,
+     output_dir: str | Path,
+@@ -72,25 +197,6 @@ def analyze_video(
+         if not source_path.is_file():
+             raise FileNotFoundError(f"Video file not found: {source_path}")
+ 
+-        project_root = Path(__file__).resolve().parents[2]
+-        model_path = project_root / "models" / "curl_form_classifier.joblib"
+-        metadata_path = project_root / "models" / "curl_form_classifier_meta.json"
+-        if not model_path.is_file():
+-            raise FileNotFoundError(f"Classifier artifact not found: {model_path}")
+-        if not metadata_path.is_file():
+-            raise FileNotFoundError(f"Classifier metadata not found: {metadata_path}")
+-
+-        with metadata_path.open("r", encoding="utf-8") as metadata_file:
+-            metadata = json.load(metadata_file)
+-        feature_names = metadata.get("feature_names")
+-        if not isinstance(feature_names, list) or not all(isinstance(name, str) for name in feature_names):
+-            raise ValueError("Classifier metadata has no valid feature_names list")
+-        if len(feature_names) != 22:
+-            raise ValueError(f"Classifier metadata must contain 22 features, found {len(feature_names)}")
+-        scope_note = metadata.get("scope_note")
+-        if not isinstance(scope_note, str):
+-            raise ValueError("Classifier metadata has no valid scope_note")
+-
+         destination.mkdir(parents=True, exist_ok=True)
+         # batch_process_videos accepts a directory. A temporary directory holding
+         # only this symlink preserves its one-video behavior without duplicating
+@@ -123,94 +229,16 @@ def analyze_video(
+         if not extracted_csv.is_file():
+             raise RuntimeError(f"Existing extraction did not produce a consolidated CSV: {extracted_csv}")
+         extracted = pd.read_csv(extracted_csv)
+-        if extracted.empty:
+-            raise RuntimeError("Existing extraction produced no repetition rows")
+-        if "video_label" not in extracted.columns or not (extracted["video_label"] == "unlabeled").all():
+-            raise RuntimeError("Expected existing extraction to use the video label 'unlabeled'")
+-
+-        expected_columns = set(feature_names)
+-        missing_columns = expected_columns.difference(extracted.columns)
+-        if missing_columns:
+-            raise ValueError(f"Extracted rows are missing classifier features: {sorted(missing_columns)}")
+ 
+-        if "arm" not in extracted.columns:
+-            raise ValueError("Extracted rows have no arm column")
+-        raw_arms = extracted["arm"].astype(str).str.lower().str.strip()
+-        unexpected_arms = sorted(set(raw_arms).difference({"left", "right"}))
+-        if unexpected_arms:
+-            raise ValueError(f"Expected only left/right arms, found: {unexpected_arms}")
+-        extracted = extracted.copy()
+-        extracted["arm"] = (raw_arms == "right").astype(int)
+-
+-        reasons = extracted["discard_reason"].map(_discard_reason)
+-        aborted = reasons.str.upper().eq("ABORTED_RETURNED_TO_REST")
+-        kept = extracted.loc[~aborted].copy()
+-        kept_reasons = reasons.loc[~aborted]
+-        if kept.empty:
+-            raise RuntimeError("No rows remain after excluding ABORTED_RETURNED_TO_REST")
+-
+-        _notify(progress_callback, "predicting", 90)
+-
+-        classifier = joblib.load(model_path)
+-        classifier_features = kept.loc[:, feature_names]
+-        if classifier_features.columns.tolist() != feature_names:
+-            raise AssertionError("Prediction feature order differs from classifier metadata")
+-        probabilities = classifier.predict_proba(classifier_features)
+-        predicted_classes = classifier.predict(classifier_features)
+-        class_names = [str(class_name) for class_name in classifier.classes_]
+-
+-        rows: List[Dict[str, Any]] = []
+-        for (_, row), predicted_class, probability_row, discard_reason in zip(
+-            kept.iterrows(), predicted_classes, probabilities, kept_reasons
+-        ):
+-            probability_dict = {
+-                class_name: float(probability)
+-                for class_name, probability in zip(class_names, probability_row)
+-            }
+-            rows.append({
+-                "arm": "right" if int(row["arm"]) == 1 else "left",
+-                "rep_number": int(row["rep_number"]),
+-                "predicted_class": str(predicted_class),
+-                "confidence": float(max(probability_row)),
+-                "probabilities": probability_dict,
+-                "discard_reason": discard_reason,
+-                "start_time_sec": _optional_float(row["start_time_sec"]),
+-                "end_time_sec": _optional_float(row["end_time_sec"]),
+-            })
+-
+-        class_counts = Counter(row["predicted_class"] for row in rows)
+-        n_rows = len(rows)
+-        warnings: List[str] = []
+-        discarded_count = int(aborted.sum())
+-        if discarded_count:
+-            warnings.append(
+-                f"Discarded {discarded_count} row(s) with discard_reason ABORTED_RETURNED_TO_REST."
+-            )
+-        arm_counts = Counter(row["arm"] for row in rows)
+-        for arm_name in ("left", "right"):
+-            if arm_counts[arm_name] < 3:
+-                warnings.append(f"Fewer than 3 kept reps for {arm_name} arm: {arm_counts[arm_name]}.")
+-        recovered_count = int(kept_reasons.str.lower().eq("recovered_occlusion").sum())
+-        if recovered_count:
+-            warnings.append(f"Included {recovered_count} occlusion-recovered row(s).")
+-
+-        result = {
+-            "schema_version": 1,
+-            "status": "ok",
+-            "video_filename": source_path.name,
+-            "scope_note": scope_note,
+-            "rows": rows,
+-            "summary": {
+-                "n_rows": n_rows,
+-                "class_counts": {class_name: int(class_counts[class_name]) for class_name in class_names},
+-                "class_fractions": {
+-                    class_name: class_counts[class_name] / n_rows for class_name in class_names
+-                },
+-            },
+-            "warnings": warnings,
+-        }
++        return classify_dataframe(
++            extracted=extracted,
++            source_filename=source_path.name,
++            progress_callback=progress_callback,
++            enforce_unlabeled=True,
++        )
++    except Exception as error:
+         _notify(progress_callback, "done", 100)
+-        return result
++        return _failed_result(source_path, error)
+     except Exception as error:
+         _notify(progress_callback, "done", 100)
+         return _failed_result(source_path, error)

@@ -21,6 +21,10 @@
 
 Navigate to `http://localhost:5173`, click **Upload Workout Video**, and demonstrate the following videos:
 
+> **Instant CSV alternative:** The Upload screen also has a **Per-Rep CSV (.csv)** tab.
+> Upload a pre-extracted `curls_dataset_reps.csv` (e.g., Test 4 or Test 5) for &lt;100 ms inference with no MediaPipe pass.
+> The run is tagged **CSV** in History. Use this fallback if video extraction is slow during the demo.
+
 ### Video 1: `without_weights2.mov` (In Scope — Ideal Form)
 - **Path:** `data/testing/test5/testing_curl_input5/without_weights2.mov`
 - **Context:** Perfect benchmark video meeting all scope criteria (unweighted, face-on, controlled tempo).

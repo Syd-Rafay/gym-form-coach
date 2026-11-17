@@ -355,6 +355,11 @@ The web interface connects the React + Vite frontend to the FastAPI review backe
    - Observe the 4-stage checklist (**Started → Extraction → Filtering → Predicting → Done**) advancing in real time.
    - Review the final repetition breakdown with classification labels, model confidence, and start/end timestamps.
 
+5. **Per-Rep CSV Upload (Optional — instant, no video extraction)**:
+   - On the **Upload** screen select the **Per-Rep CSV (.csv)** tab.
+   - Upload the `curls_dataset_reps.csv` already produced by the pipeline (e.g., `data/testing/test4/testing_curl_output4/curls_dataset_reps.csv`).
+   - Predictions appear in &lt;100 ms. The run is saved to History with a **CSV** source tag and can be downloaded or re-scored later.
+
 ### 1. Launch Guided Exercise Session (CLI)
 
 ```bash
