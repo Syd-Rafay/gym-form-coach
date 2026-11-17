@@ -1,0 +1,10 @@
+{
+  "description": "Enables gym users to browse and select exercises from a scalable library with clear visuals and start workouts seamlessly via an intuitive interface.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
