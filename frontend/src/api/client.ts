@@ -33,6 +33,29 @@ export interface AnalysisResult {
 export type ProcessingStage = 'started' | 'extraction' | 'filtering' | 'predicting' | 'done'
 
 /**
+ * Normalizes backend or fixture stage names to the ProcessingStage expected by ProcessingScreen.
+ * Maps 'extraction_done' -> 'extraction' and 'filtering_done' -> 'filtering',
+ * while preserving 'extraction', 'filtering', 'started', 'predicting', and 'done'.
+ */
+export function normalizeProcessingStage(stage: string): ProcessingStage {
+  switch (stage) {
+    case 'extraction':
+    case 'extraction_done':
+      return 'extraction'
+    case 'filtering':
+    case 'filtering_done':
+      return 'filtering'
+    case 'predicting':
+      return 'predicting'
+    case 'done':
+      return 'done'
+    case 'started':
+    default:
+      return 'started'
+  }
+}
+
+/**
  * Run video analysis.
  * - If ?fixture=failed is passed in URL: returns failed mock fixture.
  * - If ?fixture=sample or ?mock=true is passed: runs 6s mock progression with sample fixture.
@@ -56,7 +79,7 @@ export async function analyzeVideo(
     ]
 
     for (const step of stages) {
-      if (onStageChange) onStageChange(step.stage)
+      if (onStageChange) onStageChange(normalizeProcessingStage(step.stage))
       await new Promise((resolve) => setTimeout(resolve, step.delayMs))
     }
 
@@ -122,7 +145,9 @@ export async function analyzeVideo(
         const payload = JSON.parse(jsonStr)
         if (payload.type === 'progress') {
           if (onStageChange && payload.stage) {
-            onStageChange(payload.stage as ProcessingStage)
+            onStageChange(normalizeProcessingStage(payload.stage))
+            // Yield so the browser UI visibly updates each checklist stage
+            await new Promise((resolve) => setTimeout(resolve, 1200))
           }
         } else if (payload.type === 'result') {
           finalResult = {
