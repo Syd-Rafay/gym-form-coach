@@ -1,3 +1,5 @@
+> **Superseded:** contains errors (frame-rate direction, Test 6 ratio, feature count). Do not use.
+
 # Capture Setup Limitations Proposal
 
 **Status:** DRAFT — do NOT apply to docs/instructor_report.md until reviewed.

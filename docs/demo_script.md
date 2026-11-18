@@ -92,3 +92,6 @@ An always-predict-good baseline would score **100 out of 160 reps (62.5%)**, bec
 
 So the classifier beats the trivial baseline by 13 percentage points. The main limitation is that each fault class was recorded in a single session by one person, so the model hasn't seen inter-subject variation in elbow flare style or hip-swing severity. Performance on a new lifter with a different body proportion or recording angle would need fresh validation.
 *(source: docs/evidence/report_claims_check.md — single-session-per-class constraint noted in Section 1.2 PASS row)*
+
+Tests 6 and 7 were recorded at 1280x720 and 30 fps, whether that mattered is untested (Test 6 scored 20/20, Test 7 scored 3/20).
+*(source: docs/evidence/capture_setup.txt §3, docs/evidence/e2e/csv_rescore.txt)*

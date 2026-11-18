@@ -114,11 +114,18 @@ This table audits every quantitative and numeric claim in `docs/instructor_repor
 | **7.5** | 12 sources mean_torso_dev span: 3.563° to 15.169° | `docs/evidence/round2_output.txt:Lines 43-54` | **PASS** | Min: Test 3 (3.563°), Max: TRAIN spine_shoulder (15.169°) |
 | **8.1** | filter-cutoff 6.0, filter-order 4 | `scripts/batch_process_videos.py:Lines 20-22` | **PASS** | Default argument flags |
 | **8.2** | Steps 1–14 notebook parameters & results | `notebooks/curl_classifier.ipynb:Cells 1-30` | **PASS** | Confirmed from notebook execution cells |
+| **7 (lim 10)** | All four training videos recorded at 1920x1080 | `docs/evidence/capture_setup.txt §3` | **PASS** | ffprobe shows hevc 1920x1080 for all 4 training videos |
+| **7 (lim 10)** | Training and test videos recorded at about 60 fps | `docs/evidence/capture_setup.txt §3` | **PASS** | ffprobe shows 60/1 or 60000/1001 (~59.94) fps for 4 training and 6 of 8 test videos |
+| **7 (lim 10)** | Six of eight real-world test videos recorded at 1920x1080 | `docs/evidence/capture_setup.txt §3` | **PASS** | Tests 1–5 and 8 are 1920x1080 (6 of 8) |
+| **7 (lim 10)** | Tests 6 and 7 recorded at 1280x720 at 30 fps | `docs/evidence/capture_setup.txt §3` | **PASS** | ffprobe: elbow_flared.mov and swing1.mov are hevc 1280x720 30/1 |
+| **7 (lim 10)** | Three of the 22 model inputs change with recording setup | `docs/evidence/capture_setup.txt §1` | **PASS** | rep_frames_count (FPS), max_wrist_lateral_dev and mean_wrist_lateral_dev (image width fraction) |
+| **7 (lim 10)** | Test 6 scored 20/20 | `scripts/eval_day_one.py:Line 482` | **PASS** | Already verified — see row "5.1 Test 6: LR 20/20" above |
+| **7 (lim 10)** | Test 7 scored 3/20 | `scripts/eval_day_one.py:Line 482` | **PASS** | Already verified — see row "5.1 Test 7: LR 3/20" above |
 
 ---
 
 ## Summary of Verification
-- **Total Numeric Claims Checked:** 103
-- **PASS:** 103
+- **Total Numeric Claims Checked:** 110
+- **PASS:** 110
 - **FAIL:** 0
 - **UNVERIFIED:** 0

@@ -12,6 +12,8 @@ An AI-powered bicep-curl form reviewer built as a final-year engineering project
 - Node.js 18+ and pnpm
 - macOS (tested) — MediaPipe's GPU path uses OpenGL
 
+**Video requirements:** face-on camera, 1920x1080, about 60 fps. Other frame rates and resolutions are untested and may be scored less reliably.
+
 ---
 
 ## Starting the app

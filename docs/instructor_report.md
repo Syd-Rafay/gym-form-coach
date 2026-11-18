@@ -389,6 +389,8 @@ The system has nine core limitations that must be understood before deploying in
    The real-world set is about 80 real reps from one lifter (160 rows counting left and right arms). Differences of a few reps should not be over-read.
 9. **Scope Decided:**
    Weighted curls and pronated grip are outside the scope of this project and are documented as future work.
+10. **Capture Setup:**
+   All four training videos and six of my eight real-world test videos were recorded at 1920x1080 and about 60 frames per second. Tests 6 and 7 were recorded at 1280x720 and 30 frames per second. Three of the 22 model inputs change with the recording setup: the rep frame count (it depends on frame rate) and two measures of sideways wrist drift (they are a share of the image width, so they depend on camera distance). Videos from other setups may be scored less reliably. I did not test this, and Test 6 scored 20/20 while Test 7 scored 3/20 at the same setting, so I cannot tell from these two videos whether the setting mattered.
 
 ---
 
