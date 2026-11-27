@@ -369,12 +369,12 @@ This shows the model relies heavily on speed in some sessions, and removing it d
 
 ## 7. Limitations
 
-The system has nine core limitations that must be understood before deploying in production:
+The system has eleven core limitations that must be understood before deploying in production:
 
 1. **One Video Per Class:**
    All training data for each movement category was collected from a single video session. Any feature that happens to correlate with that specific session (e.g. ambient lighting, exact camera height, lifter cadence) risks becoming an inadvertent decision boundary. Because each class is one video from one session, class and session are the same variable.
 2. **Single Subject Morphology:**
-   All training repetitions were recorded by a single individual. The model has not learned variations in limb ratios, carrying angles, or baseline spinal curvature across diverse body types.
+   All training repetitions were recorded by a single individual. The model has not learned variations in limb ratios, carrying angles, or baseline spinal curvature across diverse body types. The training and test videos show the same single person, so I have not tested the model on anyone else.
 3. **Offline Extraction vs. Live Webcam Discrepancies:**
    The offline batch pipeline processes videos using MediaPipe Heavy (`model_complexity=2`), two-way zero-phase Butterworth filtering, and complete-sequence temporal buffering. In contrast, live webcam processing requires real-time single-frame inference (`model_complexity=1`), causal exponential moving average (EMA, a one-directional running average smoothing filter), and resilience to fluctuating camera frame rates.
 4. **Mixed-Fault Ground Truth in Real Workouts:**
@@ -391,6 +391,8 @@ The system has nine core limitations that must be understood before deploying in
    Weighted curls and pronated grip are outside the scope of this project and are documented as future work.
 10. **Capture Setup:**
    All four training videos and six of my eight real-world test videos were recorded at 1920x1080 and about 60 frames per second. Tests 6 and 7 were recorded at 1280x720 and 30 frames per second. Three of the 22 model inputs change with the recording setup: the rep frame count (it depends on frame rate) and two measures of sideways wrist drift (they are a share of the image width, so they depend on camera distance). Videos from other setups may be scored less reliably. I did not test this, and Test 6 scored 20/20 while Test 7 scored 3/20 at the same setting, so I cannot tell from these two videos whether the setting mattered.
+11. **Repeat Processing:**
+   I processed the Test 1 video again through the app. 16 of its 20 predictions matched the ones used in my results, and 4 differed. I have not found the cause. The results in this report come from the original processing.
 
 ---
 
