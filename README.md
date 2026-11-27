@@ -49,6 +49,14 @@ Pre-extracted CSVs for all 8 test sessions live in `data/testing/test*/`.
 
 A run uploaded once appears in **History** and can be reopened at any time without re-processing.
 
+### Record and analyze
+1. On the Upload screen, choose **Record**, grant camera permission, and check the actual camera resolution and frame rate shown below the preview.
+2. Select **Start Recording**, perform the set, then select **Stop and Analyze**. The preview and saved recording use the same horizontally corrected image so the analyzer receives the corrected left/right orientation. The recording is submitted to the same offline analysis flow automatically; this is not live form coaching. Select **Cancel and Discard** to stop the camera, clear the in-memory recording data, and return without creating or analyzing a video file.
+3. Recording requests 1920×1080 at 60 fps, but the camera/browser may provide different settings. MP4 is preferred; MOV is used only when the browser reports it can record that accepted format. If neither format is available, recording stops with an explicit error. WebM recording is not supported.
+
+### Recording acceptance gate (QA only)
+Use the real app entrypoint above to record two clips with known rep counts: good curls and deliberate hip-swing curls. For each clip, record the displayed actual camera settings, decoded frame count divided by clip duration, detected reps versus reps performed, and predictions per class. **Pass** requires both clips to analyze, exact rep counts, and every prediction matching the clip's intended class; otherwise report **Fail** and the measurements. Keep these QA clips out of training data. Do not change or retrain the model to make this gate pass.
+
 ---
 
 ## UI demo-only screens
