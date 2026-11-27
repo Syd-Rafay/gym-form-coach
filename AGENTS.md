@@ -1,0 +1,1 @@
+Before any audit, review or proposal, read docs/known_issues_and_decisions.md. Do not report DECIDED or PARKED items as new findings or propose fixing them. You may cite them by ID. If you have new evidence against any entry, say so, with file and line. Always report genuinely new problems. Label unproven causes UNVERIFIED.

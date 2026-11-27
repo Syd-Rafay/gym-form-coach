@@ -1,0 +1,265 @@
+GYM FORM COACH — AUDIT FOLLOW-UP (U1–U6)
+Generated: 2026-11-27
+Note: Repo root check found no existing AGENTS.md, GEMINI.md, or .agents/rules (only ".agents /skills/research_first/SKILL.md").
+
+================================================================================
+U1: 1080p input downscaled to 720p before MediaPipe.
+================================================================================
+Status: CONFIRMED
+
+Supporting code lines:
+- src/main.py:96-107
+    parser.add_argument(
+        "--width",
+        type=int,
+        default=1280,
+        help="Capture frame width (default: 1280)",
+    )
+    parser.add_argument(
+        "--height",
+        type=int,
+        default=720,
+        help="Capture frame height (default: 720)",
+    )
+- src/main.py:474-480
+    camera = Camera(
+        camera_id=args.camera_id,
+        video_path=args.video,
+        width=args.width,
+        height=args.height,
+        target_fps=args.fps,
+    )
+- src/batch/batch_processor.py:135-149
+    pipeline_args = [
+        "--video", v_path,
+        "--direct-active",
+        "--skip-practice-calibration",
+        "--target-reps", str(target_reps),
+        "--playback-speed", str(playback_speed),
+        "--record-csv", raw_csv_path,
+        "--filter-cutoff", str(filter_cutoff),
+        "--filter-order", str(filter_order),
+        "--batch-mode",
+        "--max-missing-frames", "180",
+        "--max-missing-duration", "3.0",
+    ]
+    (Notice --width and --height are not passed, so defaults 1280x720 apply.)
+- src/camera/camera.py:32-33, 153-160
+    width: Optional[int] = 1280,
+    height: Optional[int] = 720,
+    ...
+    # When reading video files, downscale if frame exceeds target resolution while preserving aspect ratio
+    if self.video_path is not None and self.target_width is not None and self.target_height is not None:
+        h, w = frame.shape[:2]
+        if w > self.target_width or h > self.target_height:
+            scale = min(self.target_width / w, self.target_height / h)
+            new_w = max(1, int(w * scale))
+            new_h = max(1, int(h * scale))
+            frame = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
+- src/main.py:706, 717
+    success, frame = camera.read_frame()
+    ...
+    pose_result = estimator.estimate(
+        frame,
+        timestamp_sec=elapsed_sec,
+        frame_index=frame_idx,
+    )
+
+What docs/instructor_report.md says:
+- Silent on downscaling. Line 393 states the source video resolution only:
+  "All four training videos and six of my eight real-world test videos were recorded at 1920x1080 and about 60 frames per second. Tests 6 and 7 were recorded at 1280x720 and 30 frames per second."
+
+What README.md says:
+- Silent on downscaling. Line 15 states:
+  "**Video requirements:** face-on camera, 1920x1080, about 60 fps. Other frame rates and resolutions are untested and may be scored less reliably."
+
+================================================================================
+U2: Only elbow angle uses 3D world landmarks.
+================================================================================
+Status: CONFIRMED (for all angle calculations and all 21 classifier measurement features; non-angle 3D world coordinates are also read for live heuristic drift checks and side-profile viewpoint classification).
+
+Supporting code lines:
+- src/geometry/joint_angles.py:222-251 (elbow angle uses prefer_world_landmarks=True)
+    def get_elbow_angle(...):
+        if side_lower == "left":
+            return calculate_joint_angle_from_pose(
+                pose, "LEFT_SHOULDER", "LEFT_ELBOW", "LEFT_WRIST", min_visibility=min_visibility,
+                prefer_world_landmarks=True,
+            )
+        elif side_lower == "right":
+            return calculate_joint_angle_from_pose(
+                pose, "RIGHT_SHOULDER", "RIGHT_ELBOW", "RIGHT_WRIST", min_visibility=min_visibility,
+                prefer_world_landmarks=True,
+            )
+- src/geometry/joint_angles.py:76, 131-220, 254-290 (all other angle helpers default prefer_world_landmarks=False or call 2D extract_landmark_point)
+    prefer_world_landmarks: bool = False
+    get_knee_angle(...)      -> calculate_joint_angle_from_pose(..., min_visibility=min_visibility)
+    get_hip_angle(...)       -> calculate_joint_angle_from_pose(..., min_visibility=min_visibility)
+    get_torso_angle(...)     -> extract_landmark_point(hip/shoulder) -> calculate_angle_with_vertical(...)
+    get_upper_arm_angle(...) -> extract_landmark_point(shoulder/elbow) -> calculate_angle_with_vertical(...)
+- src/geometry/metrics.py:191-197 (shoulder_tilt uses 2D left_shoulder_pos / right_shoulder_pos)
+    if left_shoulder_pos is not None and right_shoulder_pos is not None:
+        dy = abs(left_shoulder_pos[1] - right_shoulder_pos[1])
+        dx = max(0.05, abs(left_shoulder_pos[0] - right_shoulder_pos[0]))
+        shoulder_tilt = math.degrees(math.atan2(dy, dx))
+- src/batch/aggregation.py:26-50 (classifier CSV exports only elbow/contra_elbow angles, 2D upper_arm_dev, 2D wrist_lateral_dev, 2D torso_dev, 2D shoulder_tilt; no 3D position columns).
+
+Additional non-angle 3D world_landmarks usages (noted for completeness):
+- src/geometry/metrics.py:137-155 extracts left_wrist_3d, right_wrist_3d, left_shoulder_3d_x, right_shoulder_3d_x, left_elbow_3d, right_elbow_3d for CurlStateMachine heuristic drift checks (src/exercise/curl_state_machine.py:1247-1281, 1810-1838).
+- src/setup/side_calibration.py:279-289 reads world landmarks for w_nose, w_l_sh, w_r_sh in RobustViewpointClassifier.classify_frame().
+
+What docs/instructor_report.md says:
+- Does not explain that only elbow angles use 3D world landmarks while other angles/offsets are 2D. Line 112 (Stage 1) says:
+  "Reads raw video frames and uses MediaPipe Pose (configured at high complexity `model_complexity=2` for offline batch processing) to estimate 33 3D skeletal landmark coordinates per frame."
+
+What README.md says:
+- not mentioned (Line 3 states only: "It uses MediaPipe Pose to extract joint angles from video...").
+
+================================================================================
+U3: All training and test data come from one person.
+================================================================================
+Status: UNVERIFIED
+
+Supporting / relevant evidence lines:
+- docs/instructor_report.md:14
+  "4. The central limitation of the project is that each movement class was recorded in only one video session from a single lifter, so form class and recording session are perfectly confounded."
+- docs/instructor_report.md:274
+  "The **most likely explanation** for the 1.000 test score is the single-video confounder: each of the four form classes was filmed during a single continuous video session by a single individual."
+- docs/instructor_report.md:377
+  "All training repetitions were recorded by a single individual."
+- docs/instructor_report.md:307 & 389
+  "The real-world set is about 80 real reps from one lifter."
+  "The real-world set is about 80 real reps from one lifter (160 rows counting left and right arms)."
+- docs/demo_script.md:93
+  "The main limitation is that each fault class was recorded in a single session by one person, so the model hasn't seen inter-subject variation in elbow flare style or hip-swing severity. Performance on a new lifter with a different body proportion or recording angle would need fresh validation."
+Gap:
+- The documents confirm that the 4 training videos come from a single individual and that the 8 real-world test videos come from one lifter, and demo_script.md implies a new lifter has not been validated, but no text, CSV metadata, or log explicitly verifies whether the training lifter and the test lifter are the exact same person.
+
+What docs/instructor_report.md says:
+- Lines 14, 274, 377 state the training set is from "a single lifter" / "a single individual"; lines 307, 389 state the real-world test set is from "one lifter"; lines 326 and 393 refer to the test recordings in first person ("I recorded", "my eight real-world test videos"). It does not explicitly state whether training and test are the same person.
+
+What README.md says:
+- not mentioned.
+
+================================================================================
+U4: Squat is an unvalidated draft, disabled in the UI.
+================================================================================
+Status: CONFIRMED
+
+Supporting code lines:
+- src/exercise/squat_state_machine.py:42-44
+    IMPORTANT NOTE: This fault-check logic is a reasonable first draft based
+    on the heuristic geometric fields in RepValidationContext — it is NOT a
+    biomechanically validated coaching rule.
+- src/exercise/config.py:399-417
+    BLOCKING ITEMS — DO NOT REMOVE THESE COMMENTS:
+      1. phase_boundary_angles.peak = 85.0 is a PLACEHOLDER pending
+         product sign-off on squat depth standard.
+      2. starting_stance_criteria is left UNSET (not passed at all).
+         ... This config is NOT SAFE for the
+         SETUP/READY flow until a real
+         SquatStartingStanceCriteria is supplied.
+      3. validity_rule is wired to SquatDepthValidityRule() on
+         SquatThresholds, cascading to ExerciseConfig.validity_rule.
+         Note that SquatDepthValidityRule's fault-check logic is a
+         reasonable heuristic first draft based on RepValidationContext
+         fields, not a biomechanically validated coaching rule.
+- frontend/src/App.tsx:42-48, 77-93
+    {
+      id: 'squat',
+      name: 'Squat',
+      Icon: ArrowDownToLine,
+      descriptor: 'Lower body · Bilateral · Heuristic Gate',
+      available: false,
+    },
+    ...
+    onClick={available ? onSelect : undefined}
+    ...
+    {!available && (
+      <span ...>Coming soon</span>
+    )}
+
+What docs/instructor_report.md says:
+- not mentioned.
+
+What README.md says:
+- not mentioned by name; line 5 states:
+  "**Current scope:** unweighted barbell curls, supinated (palms-up) grip, face-on camera, review mode only. Weighted curls, other exercises, and real-time feedback are not implemented."
+
+================================================================================
+U5: main.py lines 851-854 pass fallback values to the live score model.
+================================================================================
+Status: CONFIRMED
+
+Supporting code lines:
+- src/main.py:844-856
+    elif score_model is not None:
+        feat_dict = {
+            "minimum_angle": float(rep.minimum_angle),
+            "range_of_motion": float(rep.range_of_motion),
+            "concentric_duration": float(rep.concentric_duration),
+            "eccentric_duration": float(rep.eccentric_duration),
+            "peak_duration": float(rep.peak_duration),
+            "max_upper_arm_dev": float(getattr(rep, "max_upper_arm_dev_in_rep", 8.0) or 8.0),
+            "max_elbow_dev": float(getattr(rep, "max_elbow_dev_in_rep", 0.05) or 0.05),
+            "max_torso_dev": float(getattr(rep, "max_torso_dev_in_rep", 5.0) or 5.0),
+            "max_wrist_lateral_dev": float(getattr(rep, "max_wrist_lateral_dev_in_rep", 0.05) or 0.05),
+        }
+- src/exercise/rep_result.py:8-32
+    @dataclass
+    class RepResult:
+        rep_number: int
+        arm: str
+        start_time: float
+        end_time: float
+        duration: float
+        start_angle: float
+        minimum_angle: float
+        final_angle: float
+        range_of_motion: float
+        full_rom_achieved: bool = True
+        detected_faults: List[str] = field(default_factory=list)
+        quality_status: str = "VALID"
+        counted: bool = True
+        quality: str = "GOOD"
+        quality_faults: List[str] = field(default_factory=list)
+        concentric_duration: float = 0.0
+        peak_duration: float = 0.0
+        eccentric_duration: float = 0.0
+        tempo_status: str = "ON_PACE"
+        tempo_advisories: List[str] = field(default_factory=list)
+        discard_reason: str = ""
+  (RepResult has none of max_upper_arm_dev_in_rep, max_elbow_dev_in_rep, max_torso_dev_in_rep, or max_wrist_lateral_dev_in_rep, so getattr() always returns the hardcoded fallback constants 8.0, 0.05, 5.0, 0.05.)
+
+================================================================================
+U6: App re-extraction of Test 1 matched 16/20 day-one calls; cause unknown.
+================================================================================
+Status: CONFIRMED (the 16/20 match is confirmed; the Test 1 feature-level cause is UNVERIFIED because the Test 1 app-run feature CSV was not saved, though Test 1 timestamps shifted slightly and MediaPipe extraction non-determinism was proven on Test 4).
+
+Supporting evidence lines:
+- docs/evidence/e2e/e2e_vs_day_one.md:17-23, 44
+  | Class | App Upload Output (`testing_curls2_result.json`) | Day-One Offline CSV (`day_one_predictions.csv`) | Delta |
+  | `good` | 12 (60%) | 14 (70%) | -2 |
+  | `elbow` | 5 (25%) | 2 (10%) | +3 |
+  | `hip_swing` | 3 (15%) | 3 (15%) | 0 |
+  | `spine_shoulder` | 0 (0%) | 1 (5%) | -1 |
+  "**Matching Rows:** 16 / 20 rows (80.0%) perfectly match between real-time app extraction and the static day-one offline run."
+- docs/evidence/e2e/test1_diff_rows.md:6, 12-17, 43
+  "**Total rows:** 20 | **Matching:** 16 | **Differing:** 4"
+  | 1 | left  | `hip_swing` | `elbow` | 0.4901 | 0.0168 | **YES** | ... |
+  | 2 | right | `spine_shoulder` | `hip_swing` | 0.6268 | 0.0736 | NO | ... |
+  | 6 | left  | `good` | `elbow` | 0.5972 | 0.3843 | **YES** | ... |
+  | 7 | left  | `good` | `elbow` | 0.6147 | 0.3270 | NO | ... |
+  "All 4 disagreements are explained by MediaPipe landmark jitter between runs — the two runs extract slightly different joint-angle feature values for the same video frames, causing soft-boundary predictions to flip."
+- Rep boundary timestamp comparison (confirming extraction differed between the two runs):
+  - docs/evidence/e2e/testing_curls2_result.json:19-20 (Rep 1 left): start_time_sec=2.451, end_time_sec=3.861
+  - data/testing/test1/testing_curl_output/curls_dataset_reps.csv:2 (Rep 1 left): start_time_sec=2.434, end_time_sec=3.894
+- Missing Test 1 feature CSV & related Test 4 determinism proof:
+  - No Test 1 (`testing_curls2.mov`) run exists in data/app_runs/*/meta.json, so the 22 extracted features of the Test 1 app upload were not preserved to inspect exact feature deltas.
+  - Note: docs/evidence/app_vs_report_check.md:21-22, 172-186 later proved MediaPipe non-determinism on Test 4 (`without_weights.mov`), where two consecutive `analyze_video.py` runs produced 20/20 non-identical feature/probability vectors (max ΔP(good)=0.0781).
+
+What docs/instructor_report.md says:
+- not mentioned.
+
+What README.md says:
+- not mentioned.
