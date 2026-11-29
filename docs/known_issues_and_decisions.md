@@ -1,6 +1,7 @@
 # Known Issues and Decisions
 
 ## DECIDED (do not reopen without new evidence)
+- D12 Standing decision: Never re-process videos without explicit approval; see [agent_rule_no_video_reprocessing.md](./agent_rule_no_video_reprocessing.md).
 - D1 One video per class, one session each: class and session are confounded.
 - D2 No in-scope real-world fault test; no spine_shoulder real-world test.
 - D3 rep_frames_count and the wrist-drift features depend on capture setup: documented as limitation 10, not fixed.
