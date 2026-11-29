@@ -1,0 +1,111 @@
+{
+  "feature_rows_compared": 735,
+  "matching_classes": 735,
+  "class_mismatches": [],
+  "largest_absolute_probability_difference": 4.440892098500626e-16,
+  "source_csv_count": 20,
+  "source_csvs": [
+    {
+      "source": "data/elbow_faulty_output/curls_dataset_reps.csv",
+      "rows": 60,
+      "matching_classes": 60
+    },
+    {
+      "source": "data/faulty_torso_hip_output/curls_dataset_reps.csv",
+      "rows": 57,
+      "matching_classes": 57
+    },
+    {
+      "source": "data/proper_curls_output/curls_dataset_reps.csv",
+      "rows": 200,
+      "matching_classes": 200
+    },
+    {
+      "source": "data/spine_shoulder_output/curls_dataset_reps.csv",
+      "rows": 40,
+      "matching_classes": 40
+    },
+    {
+      "source": "data/spine_shoulder_output_new/curls_dataset_reps.csv",
+      "rows": 54,
+      "matching_classes": 54
+    },
+    {
+      "source": "data/spine_shoulder_output_recovered/curls_dataset_reps.csv",
+      "rows": 56,
+      "matching_classes": 56
+    },
+    {
+      "source": "data/testing/test1/testing_curl_output/curls_dataset_reps.csv",
+      "rows": 20,
+      "matching_classes": 20
+    },
+    {
+      "source": "data/testing/test2/testing_curl_output2/curls_dataset_reps.csv",
+      "rows": 20,
+      "matching_classes": 20
+    },
+    {
+      "source": "data/testing/test3/testing_curl_output3/curls_dataset_reps.csv",
+      "rows": 20,
+      "matching_classes": 20
+    },
+    {
+      "source": "data/testing/test4/testing_curl_output4/curls_dataset_reps.csv",
+      "rows": 20,
+      "matching_classes": 20
+    },
+    {
+      "source": "data/testing/test5/testing_curl_output5/curls_dataset_reps.csv",
+      "rows": 20,
+      "matching_classes": 20
+    },
+    {
+      "source": "data/testing/test6/testing_curl_output6/curls_dataset_reps.csv",
+      "rows": 20,
+      "matching_classes": 20
+    },
+    {
+      "source": "data/testing/test7/testing_curl_output7/curls_dataset_reps.csv",
+      "rows": 20,
+      "matching_classes": 20
+    },
+    {
+      "source": "data/testing/test7/testing_curl_output8/curls_dataset_reps.csv",
+      "rows": 20,
+      "matching_classes": 20
+    },
+    {
+      "source": "data/trial_output/curls_dataset_reps.csv",
+      "rows": 20,
+      "matching_classes": 20
+    },
+    {
+      "source": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/new_rep_features.csv",
+      "rows": 8,
+      "matching_classes": 8
+    },
+    {
+      "source": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/new_rep_features.csv",
+      "rows": 20,
+      "matching_classes": 20
+    },
+    {
+      "source": "docs/evidence/test4_run1_reps_features.csv",
+      "rows": 20,
+      "matching_classes": 20
+    },
+    {
+      "source": "docs/evidence/test4_run2_reps_features.csv",
+      "rows": 20,
+      "matching_classes": 20
+    },
+    {
+      "source": "docs/evidence/test5_run1_reps_features.csv",
+      "rows": 20,
+      "matching_classes": 20
+    }
+  ],
+  "all_classes_match": true,
+  "math_check_csv": "docs/evidence/ios_probe/lr_math_check.csv"
+}
