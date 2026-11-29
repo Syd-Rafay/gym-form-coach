@@ -1,0 +1,28 @@
+{
+  "clip": "proper_curls.mov",
+  "existing_raw_angles": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/data/proper_curls_output/intermediate/proper_curls/angles.csv",
+  "existing_filtered_angles": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/data/proper_curls_output/intermediate/proper_curls/angles_filtered.csv",
+  "existing_rep_boundaries": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/data/proper_curls_output/intermediate/proper_curls/angles_reps.csv",
+  "existing_rep_features": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/data/proper_curls_output/curls_dataset_reps.csv",
+  "new_raw_angles": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles.csv",
+  "new_filtered_angles": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles_filtered.csv",
+  "new_rep_boundaries": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles_reps.csv",
+  "tasks_pose_file": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/tasks_landmarks.jsonl.gz",
+  "task_no_pose_frames": 0,
+  "existing_csv_all_angle_fields_blank_frames": 0,
+  "existing_legacy_reps": {
+    "left": 4,
+    "right": 4
+  },
+  "tasks_reps": {
+    "left": 4,
+    "right": 4
+  },
+  "prediction_matched_reps": 8,
+  "predictions_agree": 8,
+  "prediction_agreement_note": "Small N; indicative only.",
+  "comparison_frame_range": {
+    "start": 1,
+    "end": 900
+  }
+}

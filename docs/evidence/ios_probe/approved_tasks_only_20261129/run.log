@@ -1,0 +1,68 @@
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1795968882.051211 1121766 gl_context.cc:369] GL version: 2.1 (2.1 ATI-4.14.4), renderer: AMD Radeon Pro 555 OpenGL Engine
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+W0000 00:00:1795968882.458019 1122100 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1795968882.967994 1122100 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1795968883.672850 1122104 landmark_projection_calculator.cc:186] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX.
+W0000 00:00:1795968883.672850 1122098 landmark_projection_calculator.cc:186] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX.
+[timing] proper_curls.mov: 100 frames in 13.88s; 0.13877s/frame; projected 124.9s
+I0000 00:00:1795968896.952138 1121766 gl_context.cc:369] GL version: 2.1 (2.1 ATI-4.14.4), renderer: AMD Radeon Pro 555 OpenGL Engine
+W0000 00:00:1795968897.218114 1122550 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1795968897.415592 1122555 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[timing] swing1.mov: 100 frames in 11.86s; 0.11863s/frame; projected 106.1s
+[timing] projected total 4.28 minutes; proceeding.
+I0000 00:00:1795968909.477734 1121766 gl_context.cc:369] GL version: 2.1 (2.1 ATI-4.14.4), renderer: AMD Radeon Pro 555 OpenGL Engine
+W0000 00:00:1795968909.740368 1122866 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1795968909.942718 1122867 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[INFO] Applied personal biomechanical profile from 'data/ideal_curl_profile.json':
+       • Squeeze: 100.0° | Lockout: 140.0° | Tempo: 2.0s / 0.6s / 1.1s
+[INFO] ML Quality Score Model loaded successfully from models/curl_score_model.joblib.
+[INFO] Recording started. Saving angles to: /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles.csv
+[INFO] Starting Gym Form Coach Session...
+[INFO] Selected Exercise: Bicep Curl (Standard / Supinated Curl)
+[INFO] Target Reps: 999
+[INFO] Opening video file: /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/data/training_videos /proper_curls.mov...
+[INFO] Video opened successfully (59.88 FPS).
+[INFO] Controls:
+  - [1/2/3] Select Grip: 1=Supinated, 2=Neutral (Hammer), 3=Pronated (Reverse)
+  - [+/-] Adjust Target Reps
+  - [SPACE] Start Workout / Ready New Set (does NOT skip calibration)
+  - [k] Skip Practice Calibration (use during CALIBRATION stage)
+  - [s] Reset / Start New Set
+  - [r] Toggle CSV Recording
+  - [q] / ESC Quit
+[progress] 500/900 frames, elapsed 69.3s
+I0000 00:00:1795969034.788776 1121766 gl_context.cc:369] GL version: 2.1 (2.1 ATI-4.14.4), renderer: AMD Radeon Pro 555 OpenGL Engine
+W0000 00:00:1795969035.077108 1126401 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+W0000 00:00:1795969035.277232 1126402 inference_feedback_manager.cc:114] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[INFO] Reached end of video file. Session completed.
+[filter_csv] Wrote 900 rows, 19 filtered columns → /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles_filtered.csv
+[INFO] Finalized CSV recording at video EOF -> /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles.csv
+[INFO] Generated companion filtered CSV -> /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles_filtered.csv
+[INFO] Cleaning up and releasing resources...
+[INFO] Shutdown complete.
+[INFO] Applied personal biomechanical profile from 'data/ideal_curl_profile.json':
+       • Squeeze: 100.0° | Lockout: 140.0° | Tempo: 2.0s / 0.6s / 1.1s
+[INFO] ML Quality Score Model loaded successfully from models/curl_score_model.joblib.
+[INFO] Recording started. Saving angles to: /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles.csv
+[INFO] Starting Gym Form Coach Session...
+[INFO] Selected Exercise: Bicep Curl (Standard / Supinated Curl)
+[INFO] Target Reps: 999
+[INFO] Opening video file: /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/data/testing/testing_original/swing1.mov...
+[INFO] Video opened successfully (29.81 FPS).
+[INFO] Controls:
+  - [1/2/3] Select Grip: 1=Supinated, 2=Neutral (Hammer), 3=Pronated (Reverse)
+  - [+/-] Adjust Target Reps
+  - [SPACE] Start Workout / Ready New Set (does NOT skip calibration)
+  - [k] Skip Practice Calibration (use during CALIBRATION stage)
+  - [s] Reset / Start New Set
+  - [r] Toggle CSV Recording
+  - [q] / ESC Quit
+[progress] 500/894 frames, elapsed 63.3s
+[INFO] Reached end of video file. Session completed.
+[filter_csv] Wrote 894 rows, 19 filtered columns → /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles_filtered.csv
+[INFO] Finalized CSV recording at video EOF -> /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles.csv
+[INFO] Generated companion filtered CSV -> /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles_filtered.csv
+[INFO] Cleaning up and releasing resources...
+[INFO] Shutdown complete.
+[done] evidence saved in /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129

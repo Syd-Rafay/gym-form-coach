@@ -1,0 +1,11 @@
+{
+  "video": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/data/training_videos /proper_curls.mov",
+  "frames_written": 900,
+  "frame_index_start": 1,
+  "frame_index_end": 900,
+  "task_no_pose_frames": 0,
+  "raw_angles": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles.csv",
+  "filtered_angles": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles_filtered.csv",
+  "rep_boundaries": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles_reps.csv",
+  "pose_output": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/tasks_landmarks.jsonl.gz"
+}

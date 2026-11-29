@@ -1,0 +1,34 @@
+[
+  {
+    "clip": "proper_curls.mov",
+    "csv": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/data/proper_curls_output/intermediate/proper_curls/angles.csv",
+    "csv_total_rows": 21512,
+    "csv_frame_index_min": 1,
+    "csv_frame_index_max": 21512,
+    "comparison_rows": 900,
+    "comparison_frame_index_min": 1,
+    "comparison_frame_index_max": 900,
+    "aligned": true,
+    "source_metadata_frames": 21539,
+    "source_fps": 59.881843245372195,
+    "source_decoded_frames": "UNVERIFIED (only first 900 requested)",
+    "frames_decoded_in_approved_range": 900,
+    "source_total_decoded_frames": "UNVERIFIED (only first 900 frames were requested)"
+  },
+  {
+    "clip": "swing1.mov",
+    "csv": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/data/testing/test7/testing_curl_output7/intermediate/swing1/angles.csv",
+    "csv_total_rows": 894,
+    "csv_frame_index_min": 1,
+    "csv_frame_index_max": 894,
+    "comparison_rows": 894,
+    "comparison_frame_index_min": 1,
+    "comparison_frame_index_max": 894,
+    "aligned": true,
+    "source_metadata_frames": 901,
+    "source_fps": 29.811403992500274,
+    "source_decoded_frames": 894,
+    "frames_decoded_in_approved_range": 894,
+    "source_total_decoded_frames": 894
+  }
+]

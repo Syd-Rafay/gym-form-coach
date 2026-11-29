@@ -1,0 +1,24 @@
+{
+  "projected_total_seconds": 256.68758938542084,
+  "time_limit_seconds": 900,
+  "full_run_allowed": true,
+  "benchmark_overhead_seconds": 25.73993843700009,
+  "timings": [
+    {
+      "clip": "proper_curls.mov",
+      "frames_timed": 100,
+      "elapsed_seconds": 13.876688693999313,
+      "seconds_per_frame": 0.13876688693999312,
+      "projected_frames": 900,
+      "projected_seconds": 124.8901982459938
+    },
+    {
+      "clip": "swing1.mov",
+      "frames_timed": 100,
+      "elapsed_seconds": 11.863249743000779,
+      "seconds_per_frame": 0.11863249743000778,
+      "projected_frames": 894,
+      "projected_seconds": 106.05745270242696
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+clip,engine,left_reps,right_reps,total_reps,matched_predictions,predictions_agree
+proper_curls.mov,existing legacy outputs,4,4,8,8,8
+proper_curls.mov,Tasks,4,4,8,8,8
+swing1.mov,existing legacy outputs,10,10,20,20,17
+swing1.mov,Tasks,10,10,20,20,17

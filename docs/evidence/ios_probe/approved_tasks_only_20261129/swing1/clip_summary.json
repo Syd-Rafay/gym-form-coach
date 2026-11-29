@@ -1,0 +1,28 @@
+{
+  "clip": "swing1.mov",
+  "existing_raw_angles": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/data/testing/test7/testing_curl_output7/intermediate/swing1/angles.csv",
+  "existing_filtered_angles": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/data/testing/test7/testing_curl_output7/intermediate/swing1/angles_filtered.csv",
+  "existing_rep_boundaries": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/data/testing/test7/testing_curl_output7/intermediate/swing1/angles_reps.csv",
+  "existing_rep_features": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/data/testing/test7/testing_curl_output7/curls_dataset_reps.csv",
+  "new_raw_angles": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles.csv",
+  "new_filtered_angles": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles_filtered.csv",
+  "new_rep_boundaries": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles_reps.csv",
+  "tasks_pose_file": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/tasks_landmarks.jsonl.gz",
+  "task_no_pose_frames": 0,
+  "existing_csv_all_angle_fields_blank_frames": 0,
+  "existing_legacy_reps": {
+    "left": 10,
+    "right": 10
+  },
+  "tasks_reps": {
+    "left": 10,
+    "right": 10
+  },
+  "prediction_matched_reps": 20,
+  "predictions_agree": 17,
+  "prediction_agreement_note": "Small N; indicative only.",
+  "comparison_frame_range": {
+    "start": 1,
+    "end": 894
+  }
+}

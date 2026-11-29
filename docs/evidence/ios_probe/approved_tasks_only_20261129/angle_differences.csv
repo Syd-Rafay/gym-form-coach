@@ -1,0 +1,23 @@
+clip,angle_column,units,paired_valid_frames,median_absolute_difference,p95_absolute_difference,existing_csv_all_angle_fields_blank_frames,tasks_no_pose_frames,paired_frame_indices
+proper_curls.mov,left_elbow,degrees,900,2.4046072493631527,6.747780145252824,0 rows (blank-angle proxy only),0,900
+proper_curls.mov,right_elbow,degrees,820,2.5246948181184194,5.2669783889039525,0 rows (blank-angle proxy only),0,900
+proper_curls.mov,left_upper_arm,degrees,900,0.9914423480513763,2.957375778278685,0 rows (blank-angle proxy only),0,900
+proper_curls.mov,right_upper_arm,degrees,820,0.7818307238726847,2.456271258225935,0 rows (blank-angle proxy only),0,900
+proper_curls.mov,left_upper_arm_dev,degrees,900,0.9914423480513763,2.957375778278685,0 rows (blank-angle proxy only),0,900
+proper_curls.mov,right_upper_arm_dev,degrees,820,0.7818307238726847,2.456271258225935,0 rows (blank-angle proxy only),0,900
+proper_curls.mov,left_wrist_lateral_dev,normalized image coordinates,900,0.0031775593757629407,0.008015861988067623,0 rows (blank-angle proxy only),0,900
+proper_curls.mov,right_wrist_lateral_dev,normalized image coordinates,900,0.002812821865081791,0.007979200184345244,0 rows (blank-angle proxy only),0,900
+proper_curls.mov,torso,degrees,900,0.17619645983883903,0.5619625408378643,0 rows (blank-angle proxy only),0,900
+proper_curls.mov,torso_dev,degrees,900,0.17619645983883903,0.5619625408378643,0 rows (blank-angle proxy only),0,900
+proper_curls.mov,shoulder_tilt,degrees,900,0.15020432612724857,0.39583428283496125,0 rows (blank-angle proxy only),0,900
+swing1.mov,left_elbow,degrees,894,1.3974939727106062,5.375969523108462,0 rows (blank-angle proxy only),0,894
+swing1.mov,right_elbow,degrees,894,1.4195271477563693,6.573911850764551,0 rows (blank-angle proxy only),0,894
+swing1.mov,left_upper_arm,degrees,894,0.8377652964559168,2.783954728222258,0 rows (blank-angle proxy only),0,894
+swing1.mov,right_upper_arm,degrees,894,0.8218025651064611,2.222482042621712,0 rows (blank-angle proxy only),0,894
+swing1.mov,left_upper_arm_dev,degrees,894,0.8377652964559168,2.783954728222258,0 rows (blank-angle proxy only),0,894
+swing1.mov,right_upper_arm_dev,degrees,894,0.8218025651064611,2.222482042621712,0 rows (blank-angle proxy only),0,894
+swing1.mov,left_wrist_lateral_dev,normalized image coordinates,894,0.0028040146827697787,0.008020979523658751,0 rows (blank-angle proxy only),0,894
+swing1.mov,right_wrist_lateral_dev,normalized image coordinates,894,0.0032671639323234554,0.008653384804725646,0 rows (blank-angle proxy only),0,894
+swing1.mov,torso,degrees,894,0.21349844461917566,0.6519289564986096,0 rows (blank-angle proxy only),0,894
+swing1.mov,torso_dev,degrees,894,0.21349844461917566,0.6519289564986096,0 rows (blank-angle proxy only),0,894
+swing1.mov,shoulder_tilt,degrees,894,0.1699044954903198,0.6283213794383592,0 rows (blank-angle proxy only),0,894

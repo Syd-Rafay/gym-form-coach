@@ -1,0 +1,11 @@
+{
+  "video": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/data/testing/testing_original/swing1.mov",
+  "frames_written": 894,
+  "frame_index_start": 1,
+  "frame_index_end": 894,
+  "task_no_pose_frames": 0,
+  "raw_angles": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles.csv",
+  "filtered_angles": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles_filtered.csv",
+  "rep_boundaries": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles_reps.csv",
+  "pose_output": "/Users/drsyed/Downloads/CPP_file/AI/gym-form-coach-ios-port/docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/tasks_landmarks.jsonl.gz"
+}
