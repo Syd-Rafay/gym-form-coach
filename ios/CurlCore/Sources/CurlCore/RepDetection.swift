@@ -153,6 +153,170 @@ private final class WaveDetector {
     }
 }
 
+private struct CurlProgressTracker {
+    private enum State {
+        case extended
+        case curling
+        case contracted
+        case uncurling
+    }
+
+    private var state = State.extended
+    private var hasConfirmedExtension = false
+    private var previousAngle: Double?
+    private var previousTime: Double?
+    private var lastValidTime: Double?
+    private var velocityEMA = 0.0
+    private var negativeVelocityFrames = 0
+    private var positiveVelocityFrames = 0
+    private var missingFrames = 0
+    private var contractionFrames = 0
+    private var framesInRep = 0
+    private var repStartTime = 0.0
+    private var minimumAngle = 180.0
+
+    var isInProgress: Bool { state != .extended }
+
+    mutating func waveRepCompleted() {
+        state = .extended
+        framesInRep = 0
+        minimumAngle = 180
+        repStartTime = 0
+    }
+
+    mutating func update(_ angle: Double?, time: Double) {
+        guard let angle else {
+            missingFrames += 1
+            let elapsedMissing = lastValidTime.map { max(0, time - $0) } ?? 0
+            if missingFrames >= 180 || (lastValidTime != nil && elapsedMissing >= 3.0) {
+                state = .extended
+                hasConfirmedExtension = false
+                missingFrames = 0
+                previousAngle = nil
+                previousTime = nil
+                velocityEMA = 0
+                negativeVelocityFrames = 0
+                positiveVelocityFrames = 0
+            }
+            return
+        }
+
+        missingFrames = 0
+        lastValidTime = time
+        let adjustedTime: Double
+        if let previousTime, time <= previousTime {
+            adjustedTime = previousTime + 1.0 / 30.0
+        } else {
+            adjustedTime = time
+        }
+        let dt: Double
+        if let previousTime {
+            dt = adjustedTime > previousTime ? adjustedTime - previousTime : 1.0 / 30.0
+        } else {
+            dt = 0
+        }
+        let velocity = dt > 0 ? (angle - (previousAngle ?? angle)) / dt : 0
+        velocityEMA = dt > 0 ? 0.6 * velocity + 0.4 * velocityEMA : 0
+
+        if abs(velocityEMA) <= 15 {
+            negativeVelocityFrames = 0
+            positiveVelocityFrames = 0
+        } else if velocityEMA < -15 {
+            negativeVelocityFrames += 1
+            positiveVelocityFrames = 0
+        } else if velocityEMA > 15 {
+            positiveVelocityFrames += 1
+            negativeVelocityFrames = 0
+        }
+
+        if state == .extended && angle >= 140 {
+            negativeVelocityFrames = 0
+            positiveVelocityFrames = 0
+        }
+
+        if !hasConfirmedExtension {
+            guard angle >= 135 else {
+                previousAngle = angle
+                previousTime = adjustedTime
+                return
+            }
+            hasConfirmedExtension = true
+            state = .extended
+        }
+
+        switch state {
+        case .extended:
+            if angle < 125 && negativeVelocityFrames >= 1 {
+                state = .curling
+                framesInRep = 1
+                minimumAngle = angle
+                repStartTime = adjustedTime
+            }
+        case .curling:
+            framesInRep += 1
+            minimumAngle = min(minimumAngle, angle)
+            if angle <= 100 {
+                contractionFrames += 1
+                if contractionFrames >= 2 {
+                    state = .contracted
+                    positiveVelocityFrames = 0
+                    negativeVelocityFrames = 0
+                }
+            } else if angle >= 140 {
+                resetRep()
+            } else {
+                contractionFrames = 0
+            }
+        case .contracted:
+            framesInRep += 1
+            minimumAngle = min(minimumAngle, angle)
+            let releaseRise = angle - minimumAngle
+            let releaseReady =
+                ((angle >= 110 &&
+                    (positiveVelocityFrames >= 1 || velocityEMA > 25) &&
+                    releaseRise >= 6) ||
+                    angle >= 140)
+            if releaseReady {
+                state = .uncurling
+                if angle >= 140 {
+                    finishRep(at: adjustedTime)
+                }
+            }
+        case .uncurling:
+            framesInRep += 1
+            minimumAngle = min(minimumAngle, angle)
+            if angle >= 140 && positiveVelocityFrames >= 1 {
+                let duration = adjustedTime - repStartTime
+                if minimumAngle <= 100 && (duration >= 1 || framesInRep >= 4) {
+                    finishRep(at: adjustedTime)
+                }
+            }
+        }
+
+        previousAngle = angle
+        previousTime = adjustedTime
+    }
+
+    private mutating func finishRep(at time: Double) {
+        state = .extended
+        repStartTime = time
+        framesInRep = 0
+        contractionFrames = 0
+        minimumAngle = 180
+        velocityEMA = 0
+        negativeVelocityFrames = 0
+        positiveVelocityFrames = 0
+    }
+
+    private mutating func resetRep() {
+        state = .extended
+        framesInRep = 0
+        contractionFrames = 0
+        minimumAngle = 180
+        repStartTime = 0
+    }
+}
+
 public struct RepBoundary: Codable, Sendable {
     public let repNumber: Int
     public let arm: String
@@ -186,14 +350,19 @@ public final class RepTracker {
     private let rightSmoother = AngleSmoother()
     private let leftDetector = WaveDetector()
     private let rightDetector = WaveDetector()
+    private var leftProgress = CurlProgressTracker()
+    private var rightProgress = CurlProgressTracker()
     private var leftHasConfirmedExtension = false
     private var rightHasConfirmedExtension = false
     private var leftMissingFrames = 0
     private var rightMissingFrames = 0
+    private var leftCountedReps = 0
+    private var rightCountedReps = 0
     private var frameTimes: [(Int, Double)] = []
     private var samples: [(frame: Int, metrics: [String: Any])] = []
     public private(set) var leftDetectorAngle: Double?
     public private(set) var rightDetectorAngle: Double?
+    public private(set) var currentRepNumber: Int?
 
     public init() {}
 
@@ -222,11 +391,21 @@ public final class RepTracker {
         var records: [RepBoundary] = []
 
         if let event = leftDetector.update(leftInput, time: pose.timestampSec) {
-            records.append(boundary(event, arm: "left", endFrame: pose.frameIndex))
+            let record = boundary(event, arm: "left", endFrame: pose.frameIndex)
+            records.append(record)
+            if record.qualityStatus == "VALID" { leftCountedReps += 1 }
+            leftProgress.waveRepCompleted()
         }
         if let event = rightDetector.update(rightInput, time: pose.timestampSec) {
-            records.append(boundary(event, arm: "right", endFrame: pose.frameIndex))
+            let record = boundary(event, arm: "right", endFrame: pose.frameIndex)
+            records.append(record)
+            if record.qualityStatus == "VALID" { rightCountedReps += 1 }
+            rightProgress.waveRepCompleted()
         }
+        leftProgress.update(leftInput, time: pose.timestampSec)
+        rightProgress.update(rightInput, time: pose.timestampSec)
+        currentRepNumber = leftProgress.isInProgress || rightProgress.isInProgress
+            ? min(leftCountedReps, rightCountedReps) + 1 : nil
         return records
     }
 

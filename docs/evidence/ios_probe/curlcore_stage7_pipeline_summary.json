@@ -1,0 +1,28 @@
+[
+  {
+    "clip": "proper_curls",
+    "frames": 900,
+    "reps": 8,
+    "features": 8,
+    "predictions": 8,
+    "predicted_class_matches": "8/8",
+    "geometry_values": 39463,
+    "largest_geometry_difference": 7.958078640513122e-13,
+    "feature_numeric_values": 152,
+    "largest_feature_difference": 5.684341886080802e-14,
+    "largest_probability_difference": 2.220446049250313e-16
+  },
+  {
+    "clip": "swing1",
+    "frames": 894,
+    "reps": 20,
+    "features": 20,
+    "predictions": 20,
+    "predicted_class_matches": "20/20",
+    "geometry_values": 40230,
+    "largest_geometry_difference": 1.9895196601282805e-13,
+    "feature_numeric_values": 380,
+    "largest_feature_difference": 9.947598300641403e-14,
+    "largest_probability_difference": 2.220446049250313e-16
+  }
+]
