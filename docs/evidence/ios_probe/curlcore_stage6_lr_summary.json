@@ -1,0 +1,9 @@
+{
+  "datasets": 20,
+  "rows_compared": 735,
+  "class_matches": 735,
+  "largest_absolute_probability_difference": 4.440892098500626e-16,
+  "largest_difference_at": "data/elbow_faulty_output/curls_dataset_reps.csv:row 20:elbow",
+  "model_sha256": "fdeb6c5ef0d138db5c6d3474ac9f5c2a4d247519f6fcb161146d059fffc627a4",
+  "tolerance": 1e-06
+}
