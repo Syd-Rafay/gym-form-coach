@@ -1,0 +1,1148 @@
+{
+  "schema_version": 1,
+  "description": "Golden values generated only from saved CSV/JSON/JSONL.GZ artifacts; no video or pose engine APIs are used.",
+  "model_source_sha256": "fdeb6c5ef0d138db5c6d3474ac9f5c2a4d247519f6fcb161146d059fffc627a4",
+  "input_files": [
+    {
+      "path": "data/elbow_faulty_output/curls_dataset_reps.csv",
+      "sha256": "569889e51ed2dbbdda564fa556ceec9a8bae4d5896f9b1f5d034ca6a975752a1"
+    },
+    {
+      "path": "data/elbow_faulty_output/intermediate/elbow_faulty/angles.csv",
+      "sha256": "454d40b470aab85a990993e042d73a5f0d2d1133b6f2e76aa856525cc4118299"
+    },
+    {
+      "path": "data/elbow_faulty_output/intermediate/elbow_faulty/angles_filtered.csv",
+      "sha256": "f96b1a9a235a3b035ee712b0e0fe00bde9f4c2cc1e336ff7eb6d1525cd7a554d"
+    },
+    {
+      "path": "data/elbow_faulty_output/intermediate/elbow_faulty/angles_reps.csv",
+      "sha256": "e8ec8378feca69892ff3b80f6942ce1e91271242cde6f878f69e01134eedb236"
+    },
+    {
+      "path": "data/faulty_torso_hip_output/curls_dataset_reps.csv",
+      "sha256": "d4f7fcc4792d253408a3e6913c61dbd2b0c7e7904c9704e5d2c1a041d869e59f"
+    },
+    {
+      "path": "data/faulty_torso_hip_output/intermediate/faulty_torso_hip/angles.csv",
+      "sha256": "baaf89b1d9d503c59557a7253a3989171210a915124fd03222bf37a192c5d950"
+    },
+    {
+      "path": "data/faulty_torso_hip_output/intermediate/faulty_torso_hip/angles_filtered.csv",
+      "sha256": "8965f6fd945459de2e6f55dee0bdaf84a9b004157f53da6e7a67ee0ad051d6c6"
+    },
+    {
+      "path": "data/faulty_torso_hip_output/intermediate/faulty_torso_hip/angles_reps.csv",
+      "sha256": "1d4ad84988347757cc2aeba9302f421c28da0e6fe7b5706f13c40c76a765a4d2"
+    },
+    {
+      "path": "data/proper_curls_output/curls_dataset_reps.csv",
+      "sha256": "d09215cfd0cf74f5bebac1869e78c2e77efccf0fad301474b8c8bafb97f94f2e"
+    },
+    {
+      "path": "data/proper_curls_output/intermediate/proper_curls/angles.csv",
+      "sha256": "34f6d4fd9f7e75b7a57e2d1571deb4278c1f674bb906df4c999a00c55689747a"
+    },
+    {
+      "path": "data/proper_curls_output/intermediate/proper_curls/angles_filtered.csv",
+      "sha256": "35702df564a33347816d1d6c5c486b0d7a83e699950542913ea6f2bed4a9da63"
+    },
+    {
+      "path": "data/proper_curls_output/intermediate/proper_curls/angles_reps.csv",
+      "sha256": "71ca317f71d97e64b64015b89ab723fb131ddcc33d57121bf11ee0f53be6b985"
+    },
+    {
+      "path": "data/spine_shoulder_output/curls_dataset_reps.csv",
+      "sha256": "b25a3204e03d104b4aa6e3f1966f1f391f20463c870e5e4db921ae68d41018f1"
+    },
+    {
+      "path": "data/spine_shoulder_output/intermediate/spine_shoulder/angles.csv",
+      "sha256": "4a1aa72851e63a47659dbc77b1f9ead3f27175ad0b4b84fdddb3a2e034f16a16"
+    },
+    {
+      "path": "data/spine_shoulder_output/intermediate/spine_shoulder/angles_filtered.csv",
+      "sha256": "7d95cc32a4e9c268ea24b0694826359ba4175395635597fbb43b1f914ebbdddb"
+    },
+    {
+      "path": "data/spine_shoulder_output/intermediate/spine_shoulder/angles_reps.csv",
+      "sha256": "fc9bb6f7cd9ea4a85c48a5a3fb3127d4b45cf6801d56bf395d9f528b0b85d320"
+    },
+    {
+      "path": "data/spine_shoulder_output_new/curls_dataset_reps.csv",
+      "sha256": "b6adf13b72db8dde669b94e5274d7d736809a2d2825a3b73ae6cdf4aaf49c0a8"
+    },
+    {
+      "path": "data/spine_shoulder_output_new/intermediate/spine_shoulder/angles.csv",
+      "sha256": "3d580ab88814dc6adfefcaa13044dfc9fdc5f633d0337749d4f88e96e6726492"
+    },
+    {
+      "path": "data/spine_shoulder_output_new/intermediate/spine_shoulder/angles_filtered.csv",
+      "sha256": "ca8327e4abe81dcc42289fe0caa0229c8fd56db8ddc20d59a71947a47be028ee"
+    },
+    {
+      "path": "data/spine_shoulder_output_new/intermediate/spine_shoulder/angles_reps.csv",
+      "sha256": "050558c3d6a895659cfe166d14d8b7e177f66792d60c33730fe50e92ff26cb52"
+    },
+    {
+      "path": "data/spine_shoulder_output_recovered/curls_dataset_reps.csv",
+      "sha256": "9b085d7e9b4f0f02711ac8c871d2d012bdad35cf347a6b30d31ab41ed79bae27"
+    },
+    {
+      "path": "data/spine_shoulder_output_recovered/intermediate/spine_shoulder/angles.csv",
+      "sha256": "ab5f4426fc61b30767d00d6351d7ae7c19a494b11c7cafabc4a0f8024d2390c2"
+    },
+    {
+      "path": "data/spine_shoulder_output_recovered/intermediate/spine_shoulder/angles_filtered.csv",
+      "sha256": "b9212ca8dde042abff2653e24d688ab6d7be4710b8e31ca488928e2cbe197246"
+    },
+    {
+      "path": "data/spine_shoulder_output_recovered/intermediate/spine_shoulder/angles_reps.csv",
+      "sha256": "02bea6fd1435788fa25da415f2b14c54206e8022237fcf56210b034dbf12009c"
+    },
+    {
+      "path": "data/testing/test1/testing_curl_output/curls_dataset_reps.csv",
+      "sha256": "c55e051bf21563e9738aadac5cb3958f5bc5a5d90589d91a9ce0ebb846148adb"
+    },
+    {
+      "path": "data/testing/test1/testing_curl_output/intermediate/testing_curls2/angles.csv",
+      "sha256": "6caffd4a10e0997243bd131ffa48b56beec162d78140cbf8197b6c07f8e719f4"
+    },
+    {
+      "path": "data/testing/test1/testing_curl_output/intermediate/testing_curls2/angles_filtered.csv",
+      "sha256": "1f9492187da9600b218ac0e3a1c19f965b539869886b44ac9e72b51d39d6dd25"
+    },
+    {
+      "path": "data/testing/test1/testing_curl_output/intermediate/testing_curls2/angles_reps.csv",
+      "sha256": "02ffbddc15fb79e5e02df9cebd279340744abc4fecfacd19c02d3297a67bdb96"
+    },
+    {
+      "path": "data/testing/test2/testing_curl_output2/curls_dataset_reps.csv",
+      "sha256": "98415b338e330fa240f8dc524e9ba019041e4797cd09265ba8aad3fc99d1bb17"
+    },
+    {
+      "path": "data/testing/test2/testing_curl_output2/intermediate/testing_curls/angles.csv",
+      "sha256": "7d381bb03299f4bbaecc018753f3be56247ca4cc79c5a0dc70c208165a773e4a"
+    },
+    {
+      "path": "data/testing/test2/testing_curl_output2/intermediate/testing_curls/angles_filtered.csv",
+      "sha256": "6d4fa54f5342cf275a59663ea43bbc5b84e6c62631491f906d186a20b7a2d91f"
+    },
+    {
+      "path": "data/testing/test2/testing_curl_output2/intermediate/testing_curls/angles_reps.csv",
+      "sha256": "b49d0847310cb359a2910ea822e35d6df861484a9c20267b9d300b9fb46fbb22"
+    },
+    {
+      "path": "data/testing/test3/testing_curl_output3/curls_dataset_reps.csv",
+      "sha256": "4904dc1ec971d723b74d412d313a34a61a90064f6ba297be7a715464f3b2ad20"
+    },
+    {
+      "path": "data/testing/test3/testing_curl_output3/intermediate/my_curls/angles.csv",
+      "sha256": "414a9a2a2b898e1b7e39a85439c9b6dffb2fff11bcafc3f553113750a731f116"
+    },
+    {
+      "path": "data/testing/test3/testing_curl_output3/intermediate/my_curls/angles_filtered.csv",
+      "sha256": "ba04fbb0f90f8d32450d050e5be378914370c620cc00c3f815cff6322dcc3c69"
+    },
+    {
+      "path": "data/testing/test3/testing_curl_output3/intermediate/my_curls/angles_reps.csv",
+      "sha256": "daccee847518572d33e65c062dffaafef2e6c3de760787b089a64cb31f141062"
+    },
+    {
+      "path": "data/testing/test4/testing_curl_output4/curls_dataset_reps.csv",
+      "sha256": "3872b24193b293ed5330214c215a361efb1da1dde0be6043c897c0a1b702b73f"
+    },
+    {
+      "path": "data/testing/test4/testing_curl_output4/intermediate/without_weights/angles.csv",
+      "sha256": "15afbadeabf6313ab4a58862b9e6009c4f00f5a8a34072caf6ce9c864e775a33"
+    },
+    {
+      "path": "data/testing/test4/testing_curl_output4/intermediate/without_weights/angles_filtered.csv",
+      "sha256": "bacbc92b284e05f2e4f42ad0a32c7355be30c7417fb87e3ce4b172e690b2e6dd"
+    },
+    {
+      "path": "data/testing/test4/testing_curl_output4/intermediate/without_weights/angles_reps.csv",
+      "sha256": "b7f3928b5db3433ef7ea50f8aace6811bc8689aed5456e735930b1dc92a4e713"
+    },
+    {
+      "path": "data/testing/test5/testing_curl_output5/curls_dataset_reps.csv",
+      "sha256": "bcf3f499d6199cbb7430ae09b43c4031fbb114e10e568058cf50308b3dce8933"
+    },
+    {
+      "path": "data/testing/test5/testing_curl_output5/intermediate/without_weights2/angles.csv",
+      "sha256": "95ffeeb0765e07a8f3a7dddbe851fe02fb97da42cba23ba978920b95a0acda9f"
+    },
+    {
+      "path": "data/testing/test5/testing_curl_output5/intermediate/without_weights2/angles_filtered.csv",
+      "sha256": "9e3714ad4f6ee85b4a540c2542fe1058f15f3e36e5dddb52a4f3fc3b1a3ea8b5"
+    },
+    {
+      "path": "data/testing/test5/testing_curl_output5/intermediate/without_weights2/angles_reps.csv",
+      "sha256": "1e18f7ae9337e08e2ecd075a9407edb05f01819e2d2755c664fccde08f7d4704"
+    },
+    {
+      "path": "data/testing/test6/testing_curl_output6/curls_dataset_reps.csv",
+      "sha256": "91f01703949eed05cfdf92963708439ccd92ec4a9d280007bee777e51a4847e7"
+    },
+    {
+      "path": "data/testing/test6/testing_curl_output6/intermediate/elbow_flared/angles.csv",
+      "sha256": "75ecf3fe628aba9a0c6b34eb3384807bf6bdd05b7905cfd8173ead6a9450b209"
+    },
+    {
+      "path": "data/testing/test6/testing_curl_output6/intermediate/elbow_flared/angles_filtered.csv",
+      "sha256": "e9de31707d4f64aee080a3ba755fa37a0efdfa3f53d15de20f209143378bd59a"
+    },
+    {
+      "path": "data/testing/test6/testing_curl_output6/intermediate/elbow_flared/angles_reps.csv",
+      "sha256": "c00d8109f52ee4685ce3e724b8ddbd76389e4ffa207632f226ad83a54262ed0d"
+    },
+    {
+      "path": "data/testing/test7/testing_curl_output7/curls_dataset_reps.csv",
+      "sha256": "95695aa2225e0a875f0a08725e4e029f0f75aaf14d0c99b04e87191b50d2e00a"
+    },
+    {
+      "path": "data/testing/test7/testing_curl_output7/intermediate/swing1/angles.csv",
+      "sha256": "b10f2d974d2eca59b8329894a7300e755035231d0f6562d350153b729e1d5885"
+    },
+    {
+      "path": "data/testing/test7/testing_curl_output7/intermediate/swing1/angles_filtered.csv",
+      "sha256": "378c2bdcdefc5195038e14f0e4ce9576ffc59db35077aab4b7bff8b37155c147"
+    },
+    {
+      "path": "data/testing/test7/testing_curl_output7/intermediate/swing1/angles_reps.csv",
+      "sha256": "5bf4ce70d750b125a50b96370b51a46e77b3510907bd3b3dee139bfdd6a71775"
+    },
+    {
+      "path": "data/testing/test7/testing_curl_output8/curls_dataset_reps.csv",
+      "sha256": "f43759ee2fca57f67c5142c2a1f2c1a5f2fa4ba736cbe37aa0a60d4bc98a1a77"
+    },
+    {
+      "path": "data/testing/test7/testing_curl_output8/intermediate/swing2/angles.csv",
+      "sha256": "226c397a130957f349b44192d331b916be4e3043ee028d4559626e4b62c99a75"
+    },
+    {
+      "path": "data/testing/test7/testing_curl_output8/intermediate/swing2/angles_filtered.csv",
+      "sha256": "f7915e8f0ea53200f43d1ccbf686d52ded7484188818b3a0efeff888e260aabc"
+    },
+    {
+      "path": "data/testing/test7/testing_curl_output8/intermediate/swing2/angles_reps.csv",
+      "sha256": "7550059d5454b96b414d0292907581dcc0be777624aec75effa309aa957b597f"
+    },
+    {
+      "path": "data/trial_output/curls_dataset_reps.csv",
+      "sha256": "fe232b891b5cc6b076468401a83e1d9c342e1c1f534267e58999e0f410d3f718"
+    },
+    {
+      "path": "data/trial_output/intermediate/testing_curls/angles.csv",
+      "sha256": "54a8c14f570dd749df003dc5b7ddb134e3de257e3eaccecdf6d0748b0d674d6c"
+    },
+    {
+      "path": "data/trial_output/intermediate/testing_curls/angles_filtered.csv",
+      "sha256": "c809984c3b26e61c7304906644e8693a0eadcaf354a39638f62274c7e326424a"
+    },
+    {
+      "path": "data/trial_output/intermediate/testing_curls/angles_reps.csv",
+      "sha256": "910e6e1bbfa5ad0e53cafb1d14d85292640c9d9e6c3e17df664e5442ffb0a20b"
+    },
+    {
+      "path": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles.csv",
+      "sha256": "a3ad5d5673fb76f8b3ceb9638ffeb9881220b6daa6830103d19dc8adc0bfae2e"
+    },
+    {
+      "path": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles_filtered.csv",
+      "sha256": "ff6c3c33f6374d61f801c655c965e1cd5f68cac43b8fa499830d18211943249c"
+    },
+    {
+      "path": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles_reps.csv",
+      "sha256": "2d0edf136e28cf09e2b2ecffc2062e3d02e049a0c1faff2a2db77595766c05f2"
+    },
+    {
+      "path": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/new_rep_features.csv",
+      "sha256": "faaf0938a630e113e90fdd71c7ec50db53218e74fbae6f4664b4bc83ee665198"
+    },
+    {
+      "path": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/tasks_landmarks.jsonl.gz",
+      "sha256": "0d1ca7c782a98a3b851d2ad1be7c23ab49c39d958297f9c8f0636856d1a1dd0e"
+    },
+    {
+      "path": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles.csv",
+      "sha256": "9e417d195417ecc2d64f8c8d5cacab286de6995af2f3e23c9e757615f4010e87"
+    },
+    {
+      "path": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles_filtered.csv",
+      "sha256": "8063a6969d79a765586e4ce25b1ae7cf282619f276ffc5746416918c8a64e908"
+    },
+    {
+      "path": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles_reps.csv",
+      "sha256": "02742c60998994f990b9ce250bcc8b024c000077488c0b6818323bc4bce80570"
+    },
+    {
+      "path": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/new_rep_features.csv",
+      "sha256": "de5ac1654dc376c3e5ca697953187d22163266a1a9452da8fdda58687b60cdb8"
+    },
+    {
+      "path": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/tasks_landmarks.jsonl.gz",
+      "sha256": "e5222d2c55f2171913df452eddb2d316130d35f5493f4a885d85f6b8d34b766e"
+    },
+    {
+      "path": "docs/evidence/ios_probe/lr_math_check_summary.json",
+      "sha256": "800a745dfed03de56a29cdd3202cf90d7ca4a51431ec0f1cd14b1d363ba1bfa4"
+    },
+    {
+      "path": "docs/evidence/ios_probe/lr_model_export.json",
+      "sha256": "18c652d70fcb7e2ce8b9a6f7303ce84d633c0f6dd461c7f3f7d415d49ba1eaa4"
+    },
+    {
+      "path": "docs/evidence/ios_probe/lr_sklearn_reference.csv",
+      "sha256": "134962c22048416c43b634092e74cf60fa0853ff3887f80bcf1b09f6a8e07f57"
+    },
+    {
+      "path": "docs/evidence/test4_run1_reps_features.csv",
+      "sha256": "48dc2cfaa54f9266aa1ba5a710ef02b5f519b0b54040c0653aef0f4fab9f6d1a"
+    },
+    {
+      "path": "docs/evidence/test4_run2_reps_features.csv",
+      "sha256": "0fce2ea80196674a99739010b9c46817a1bc134d3424c8575b1f60b612d06d28"
+    },
+    {
+      "path": "docs/evidence/test5_run1_reps_features.csv",
+      "sha256": "d3b70d323ce62942effea02e4042d75b2bd18517fc8f1f356d5d0ac17e987f5d"
+    },
+    {
+      "path": "models/curl_form_classifier.joblib",
+      "sha256": "fdeb6c5ef0d138db5c6d3474ac9f5c2a4d247519f6fcb161146d059fffc627a4"
+    }
+  ],
+  "geometry": [
+    {
+      "clip": "proper_curls",
+      "source_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/tasks_landmarks.jsonl.gz",
+      "source_sha256": "0d1ca7c782a98a3b851d2ad1be7c23ab49c39d958297f9c8f0636856d1a1dd0e",
+      "frames": 900
+    },
+    {
+      "clip": "swing1",
+      "source_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/tasks_landmarks.jsonl.gz",
+      "source_sha256": "e5222d2c55f2171913df452eddb2d316130d35f5493f4a885d85f6b8d34b766e",
+      "frames": 894
+    }
+  ],
+  "filter": {
+    "source_output_pairs": [
+      {
+        "raw_path": "data/elbow_faulty_output/intermediate/elbow_faulty/angles.csv",
+        "raw_sha256": "454d40b470aab85a990993e042d73a5f0d2d1133b6f2e76aa856525cc4118299",
+        "saved_output_path": "data/elbow_faulty_output/intermediate/elbow_faulty/angles_filtered.csv",
+        "rows": 4990,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/faulty_torso_hip_output/intermediate/faulty_torso_hip/angles.csv",
+        "raw_sha256": "baaf89b1d9d503c59557a7253a3989171210a915124fd03222bf37a192c5d950",
+        "saved_output_path": "data/faulty_torso_hip_output/intermediate/faulty_torso_hip/angles_filtered.csv",
+        "rows": 5173,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/proper_curls_output/intermediate/proper_curls/angles.csv",
+        "raw_sha256": "34f6d4fd9f7e75b7a57e2d1571deb4278c1f674bb906df4c999a00c55689747a",
+        "saved_output_path": "data/proper_curls_output/intermediate/proper_curls/angles_filtered.csv",
+        "rows": 21512,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/spine_shoulder_output/intermediate/spine_shoulder/angles.csv",
+        "raw_sha256": "4a1aa72851e63a47659dbc77b1f9ead3f27175ad0b4b84fdddb3a2e034f16a16",
+        "saved_output_path": "data/spine_shoulder_output/intermediate/spine_shoulder/angles_filtered.csv",
+        "rows": 4921,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/spine_shoulder_output_new/intermediate/spine_shoulder/angles.csv",
+        "raw_sha256": "3d580ab88814dc6adfefcaa13044dfc9fdc5f633d0337749d4f88e96e6726492",
+        "saved_output_path": "data/spine_shoulder_output_new/intermediate/spine_shoulder/angles_filtered.csv",
+        "rows": 4921,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/spine_shoulder_output_recovered/intermediate/spine_shoulder/angles.csv",
+        "raw_sha256": "ab5f4426fc61b30767d00d6351d7ae7c19a494b11c7cafabc4a0f8024d2390c2",
+        "saved_output_path": "data/spine_shoulder_output_recovered/intermediate/spine_shoulder/angles_filtered.csv",
+        "rows": 4921,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/testing/test1/testing_curl_output/intermediate/testing_curls2/angles.csv",
+        "raw_sha256": "6caffd4a10e0997243bd131ffa48b56beec162d78140cbf8197b6c07f8e719f4",
+        "saved_output_path": "data/testing/test1/testing_curl_output/intermediate/testing_curls2/angles_filtered.csv",
+        "rows": 2669,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/testing/test2/testing_curl_output2/intermediate/testing_curls/angles.csv",
+        "raw_sha256": "7d381bb03299f4bbaecc018753f3be56247ca4cc79c5a0dc70c208165a773e4a",
+        "saved_output_path": "data/testing/test2/testing_curl_output2/intermediate/testing_curls/angles_filtered.csv",
+        "rows": 2712,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/testing/test3/testing_curl_output3/intermediate/my_curls/angles.csv",
+        "raw_sha256": "414a9a2a2b898e1b7e39a85439c9b6dffb2fff11bcafc3f553113750a731f116",
+        "saved_output_path": "data/testing/test3/testing_curl_output3/intermediate/my_curls/angles_filtered.csv",
+        "rows": 2745,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/testing/test4/testing_curl_output4/intermediate/without_weights/angles.csv",
+        "raw_sha256": "15afbadeabf6313ab4a58862b9e6009c4f00f5a8a34072caf6ce9c864e775a33",
+        "saved_output_path": "data/testing/test4/testing_curl_output4/intermediate/without_weights/angles_filtered.csv",
+        "rows": 2027,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/testing/test5/testing_curl_output5/intermediate/without_weights2/angles.csv",
+        "raw_sha256": "95ffeeb0765e07a8f3a7dddbe851fe02fb97da42cba23ba978920b95a0acda9f",
+        "saved_output_path": "data/testing/test5/testing_curl_output5/intermediate/without_weights2/angles_filtered.csv",
+        "rows": 3217,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/testing/test6/testing_curl_output6/intermediate/elbow_flared/angles.csv",
+        "raw_sha256": "75ecf3fe628aba9a0c6b34eb3384807bf6bdd05b7905cfd8173ead6a9450b209",
+        "saved_output_path": "data/testing/test6/testing_curl_output6/intermediate/elbow_flared/angles_filtered.csv",
+        "rows": 1150,
+        "sample_rate_hz": 29.4,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/testing/test7/testing_curl_output7/intermediate/swing1/angles.csv",
+        "raw_sha256": "b10f2d974d2eca59b8329894a7300e755035231d0f6562d350153b729e1d5885",
+        "saved_output_path": "data/testing/test7/testing_curl_output7/intermediate/swing1/angles_filtered.csv",
+        "rows": 894,
+        "sample_rate_hz": 29.4,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/testing/test7/testing_curl_output8/intermediate/swing2/angles.csv",
+        "raw_sha256": "226c397a130957f349b44192d331b916be4e3043ee028d4559626e4b62c99a75",
+        "saved_output_path": "data/testing/test7/testing_curl_output8/intermediate/swing2/angles_filtered.csv",
+        "rows": 2007,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "data/trial_output/intermediate/testing_curls/angles.csv",
+        "raw_sha256": "54a8c14f570dd749df003dc5b7ddb134e3de257e3eaccecdf6d0748b0d674d6c",
+        "saved_output_path": "data/trial_output/intermediate/testing_curls/angles_filtered.csv",
+        "rows": 2712,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles.csv",
+        "raw_sha256": "a3ad5d5673fb76f8b3ceb9638ffeb9881220b6daa6830103d19dc8adc0bfae2e",
+        "saved_output_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles_filtered.csv",
+        "rows": 900,
+        "sample_rate_hz": 58.8,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      },
+      {
+        "raw_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles.csv",
+        "raw_sha256": "9e417d195417ecc2d64f8c8d5cacab286de6995af2f3e23c9e757615f4010e87",
+        "saved_output_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles_filtered.csv",
+        "rows": 894,
+        "sample_rate_hz": 29.4,
+        "cutoff_hz": 6.0,
+        "filter_order": 4,
+        "sos_sections": 2,
+        "default_padtype": "odd",
+        "default_padlen_samples": 15,
+        "angle_columns": [
+          "left_knee",
+          "right_knee",
+          "left_hip",
+          "right_hip",
+          "torso",
+          "left_elbow",
+          "right_elbow",
+          "left_upper_arm",
+          "right_upper_arm",
+          "left_upper_arm_dev",
+          "right_upper_arm_dev",
+          "left_wrist_lateral_dev",
+          "right_wrist_lateral_dev",
+          "torso_dev",
+          "shoulder_tilt",
+          "left_shoulder_x",
+          "left_shoulder_y",
+          "right_shoulder_x",
+          "right_shoulder_y"
+        ],
+        "formatted_csv_exact": true
+      }
+    ],
+    "rows": 68365
+  },
+  "features": [
+    {
+      "filtered_path": "data/proper_curls_output/intermediate/proper_curls/angles_filtered.csv",
+      "filtered_sha256": "35702df564a33347816d1d6c5c486b0d7a83e699950542913ea6f2bed4a9da63",
+      "rep_boundaries_path": "data/proper_curls_output/intermediate/proper_curls/angles_reps.csv",
+      "rep_boundaries_sha256": "71ca317f71d97e64b64015b89ab723fb131ddcc33d57121bf11ee0f53be6b985",
+      "saved_feature_path": "data/proper_curls_output/curls_dataset_reps.csv",
+      "saved_feature_sha256": "d09215cfd0cf74f5bebac1869e78c2e77efccf0fad301474b8c8bafb97f94f2e",
+      "rep_rows": 200,
+      "formatted_csv_exact": true,
+      "frame_headers": [
+        "timestamp_sec",
+        "frame_index",
+        "left_knee",
+        "right_knee",
+        "left_hip",
+        "right_hip",
+        "torso",
+        "left_elbow",
+        "right_elbow",
+        "left_upper_arm",
+        "right_upper_arm",
+        "left_upper_arm_dev",
+        "right_upper_arm_dev",
+        "left_wrist_lateral_dev",
+        "right_wrist_lateral_dev",
+        "torso_dev",
+        "shoulder_tilt",
+        "left_shoulder_x",
+        "left_shoulder_y",
+        "right_shoulder_x",
+        "right_shoulder_y",
+        "exercise",
+        "session_id",
+        "arm_variation",
+        "rep_number"
+      ],
+      "rep_headers": [
+        "rep_number",
+        "arm",
+        "start_frame",
+        "end_frame",
+        "start_time_sec",
+        "end_time_sec",
+        "duration_sec",
+        "quality",
+        "quality_status",
+        "quality_faults"
+      ],
+      "dataset": "proper_curls_legacy"
+    },
+    {
+      "filtered_path": "data/testing/test7/testing_curl_output7/intermediate/swing1/angles_filtered.csv",
+      "filtered_sha256": "378c2bdcdefc5195038e14f0e4ce9576ffc59db35077aab4b7bff8b37155c147",
+      "rep_boundaries_path": "data/testing/test7/testing_curl_output7/intermediate/swing1/angles_reps.csv",
+      "rep_boundaries_sha256": "5bf4ce70d750b125a50b96370b51a46e77b3510907bd3b3dee139bfdd6a71775",
+      "saved_feature_path": "data/testing/test7/testing_curl_output7/curls_dataset_reps.csv",
+      "saved_feature_sha256": "95695aa2225e0a875f0a08725e4e029f0f75aaf14d0c99b04e87191b50d2e00a",
+      "rep_rows": 20,
+      "formatted_csv_exact": true,
+      "frame_headers": [
+        "timestamp_sec",
+        "frame_index",
+        "left_knee",
+        "right_knee",
+        "left_hip",
+        "right_hip",
+        "torso",
+        "left_elbow",
+        "right_elbow",
+        "left_upper_arm",
+        "right_upper_arm",
+        "left_upper_arm_dev",
+        "right_upper_arm_dev",
+        "left_wrist_lateral_dev",
+        "right_wrist_lateral_dev",
+        "torso_dev",
+        "shoulder_tilt",
+        "left_shoulder_x",
+        "left_shoulder_y",
+        "right_shoulder_x",
+        "right_shoulder_y",
+        "exercise",
+        "session_id",
+        "arm_variation",
+        "rep_number"
+      ],
+      "rep_headers": [
+        "rep_number",
+        "arm",
+        "start_frame",
+        "end_frame",
+        "start_time_sec",
+        "end_time_sec",
+        "duration_sec",
+        "quality",
+        "quality_status",
+        "quality_faults",
+        "discard_reason"
+      ],
+      "dataset": "swing1_legacy"
+    },
+    {
+      "filtered_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles_filtered.csv",
+      "filtered_sha256": "ff6c3c33f6374d61f801c655c965e1cd5f68cac43b8fa499830d18211943249c",
+      "rep_boundaries_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles_reps.csv",
+      "rep_boundaries_sha256": "2d0edf136e28cf09e2b2ecffc2062e3d02e049a0c1faff2a2db77595766c05f2",
+      "saved_feature_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/new_rep_features.csv",
+      "saved_feature_sha256": "faaf0938a630e113e90fdd71c7ec50db53218e74fbae6f4664b4bc83ee665198",
+      "rep_rows": 8,
+      "formatted_csv_exact": true,
+      "frame_headers": [
+        "timestamp_sec",
+        "frame_index",
+        "left_knee",
+        "right_knee",
+        "left_hip",
+        "right_hip",
+        "torso",
+        "left_elbow",
+        "right_elbow",
+        "left_upper_arm",
+        "right_upper_arm",
+        "left_upper_arm_dev",
+        "right_upper_arm_dev",
+        "left_wrist_lateral_dev",
+        "right_wrist_lateral_dev",
+        "torso_dev",
+        "shoulder_tilt",
+        "left_shoulder_x",
+        "left_shoulder_y",
+        "right_shoulder_x",
+        "right_shoulder_y",
+        "exercise",
+        "session_id",
+        "arm_variation",
+        "rep_number"
+      ],
+      "rep_headers": [
+        "rep_number",
+        "arm",
+        "start_frame",
+        "end_frame",
+        "start_time_sec",
+        "end_time_sec",
+        "duration_sec",
+        "quality",
+        "quality_status",
+        "quality_faults",
+        "discard_reason"
+      ],
+      "dataset": "proper_curls_tasks"
+    },
+    {
+      "filtered_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles_filtered.csv",
+      "filtered_sha256": "8063a6969d79a765586e4ce25b1ae7cf282619f276ffc5746416918c8a64e908",
+      "rep_boundaries_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles_reps.csv",
+      "rep_boundaries_sha256": "02742c60998994f990b9ce250bcc8b024c000077488c0b6818323bc4bce80570",
+      "saved_feature_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/new_rep_features.csv",
+      "saved_feature_sha256": "de5ac1654dc376c3e5ca697953187d22163266a1a9452da8fdda58687b60cdb8",
+      "rep_rows": 20,
+      "formatted_csv_exact": true,
+      "frame_headers": [
+        "timestamp_sec",
+        "frame_index",
+        "left_knee",
+        "right_knee",
+        "left_hip",
+        "right_hip",
+        "torso",
+        "left_elbow",
+        "right_elbow",
+        "left_upper_arm",
+        "right_upper_arm",
+        "left_upper_arm_dev",
+        "right_upper_arm_dev",
+        "left_wrist_lateral_dev",
+        "right_wrist_lateral_dev",
+        "torso_dev",
+        "shoulder_tilt",
+        "left_shoulder_x",
+        "left_shoulder_y",
+        "right_shoulder_x",
+        "right_shoulder_y",
+        "exercise",
+        "session_id",
+        "arm_variation",
+        "rep_number"
+      ],
+      "rep_headers": [
+        "rep_number",
+        "arm",
+        "start_frame",
+        "end_frame",
+        "start_time_sec",
+        "end_time_sec",
+        "duration_sec",
+        "quality",
+        "quality_status",
+        "quality_faults",
+        "discard_reason"
+      ],
+      "dataset": "swing1_tasks"
+    }
+  ],
+  "lr_rows": 735,
+  "rep_boundaries": [
+    {
+      "engine": "Tasks",
+      "clip": "proper_curls",
+      "source_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/proper_curls/angles_reps.csv",
+      "source_sha256": "2d0edf136e28cf09e2b2ecffc2062e3d02e049a0c1faff2a2db77595766c05f2",
+      "rep_rows": 8,
+      "replay_status": "saved boundaries; Python replay verified before CurlCore work"
+    },
+    {
+      "engine": "Tasks",
+      "clip": "swing1",
+      "source_path": "docs/evidence/ios_probe/approved_tasks_only_20261129/swing1/angles_reps.csv",
+      "source_sha256": "02742c60998994f990b9ce250bcc8b024c000077488c0b6818323bc4bce80570",
+      "rep_rows": 20,
+      "replay_status": "saved boundaries; Python replay verified before CurlCore work"
+    },
+    {
+      "engine": "legacy",
+      "clip": "proper_curls",
+      "replay_status": "UNVERIFIED: legacy pose landmarks and complete detector inputs are not saved"
+    },
+    {
+      "engine": "legacy",
+      "clip": "swing1",
+      "replay_status": "UNVERIFIED: legacy pose landmarks and complete detector inputs are not saved"
+    }
+  ],
+  "rep_detector_input_order": "raw online metrics -> smoothing/state machine -> record boundaries -> offline zero-phase filter",
+  "numeric_tolerance": 1e-06
+}
