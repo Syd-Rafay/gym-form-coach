@@ -119,6 +119,9 @@ def _load_oracle(path: Path, classes: list[str]) -> dict[str, dict[str, str]]:
 
 
 def run(model_path: Path, oracle_path: Path, output_path: Path) -> dict[str, Any]:
+    model_path = model_path.expanduser().resolve()
+    oracle_path = oracle_path.expanduser().resolve()
+    output_path = output_path.expanduser().resolve()
     model = _read_model(model_path)
     model_file = ROOT / model["source_model_path"]
     actual_hash = hashlib.sha256(model_file.read_bytes()).hexdigest()
@@ -229,7 +232,11 @@ def run(model_path: Path, oracle_path: Path, output_path: Path) -> dict[str, Any
         "source_csv_count": len(per_file),
         "source_csvs": per_file,
         "all_classes_match": matched == total,
-        "math_check_csv": output_path.relative_to(ROOT).as_posix(),
+        "math_check_csv": (
+            output_path.relative_to(ROOT).as_posix()
+            if output_path.is_relative_to(ROOT)
+            else str(output_path)
+        ),
     }
     return result
 
