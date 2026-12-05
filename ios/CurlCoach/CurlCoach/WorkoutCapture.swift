@@ -187,9 +187,7 @@ final class WorkoutCapture: NSObject, ObservableObject, AVCaptureVideoDataOutput
 
         do {
             let image = try MPImage(pixelBuffer: pixelBuffer, orientation: .right)
-            guard let result = try landmarker.detect(videoFrame: image, timestampInMilliseconds: milliseconds) else {
-                return
-            }
+            let result = try landmarker.detect(videoFrame: image, timestampInMilliseconds: milliseconds)
             let pose = makePose(result, frameIndex: frameIndex, timestamp: Double(milliseconds) / 1000)
             poses.append(pose)
             let events = tracker.update(pose)
@@ -205,7 +203,7 @@ final class WorkoutCapture: NSObject, ObservableObject, AVCaptureVideoDataOutput
         let imagePoints = result.landmarks.first ?? []
         let worldPoints = result.worldLandmarks.first ?? []
         let image = imagePoints.enumerated().map { index, point in
-            Landmark(
+            CurlCore.Landmark(
                 id: index,
                 name: index < landmarkNames.count ? landmarkNames[index] : "LANDMARK_\(index)",
                 x: Double(point.x),
@@ -215,7 +213,7 @@ final class WorkoutCapture: NSObject, ObservableObject, AVCaptureVideoDataOutput
             )
         }
         let world = worldPoints.enumerated().map { index, point in
-            Landmark(
+            CurlCore.Landmark(
                 id: index,
                 name: index < landmarkNames.count ? landmarkNames[index] : "LANDMARK_\(index)",
                 x: Double(point.x),
