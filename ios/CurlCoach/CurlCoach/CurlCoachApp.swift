@@ -192,10 +192,12 @@ private struct VideoReportView: View {
                         .font(.headline)
                     Text(
                         String(
-                            format: "Measured FPS: %.1f  •  Size: %d×%d",
+                            format: "Measured FPS: %.1f  •  Processed: %d×%d (Source: %d×%d)",
                             report.measuredFps,
                             Int(report.pixelSize.width),
-                            Int(report.pixelSize.height)
+                            Int(report.pixelSize.height),
+                            Int(report.sourceSize.width),
+                            Int(report.sourceSize.height)
                         )
                     )
                     .font(.caption.monospacedDigit())
@@ -273,15 +275,25 @@ private struct VideoReportView: View {
 
                 if !report.rejectedReps.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Rejected / Aborted Reps (\(report.rejectedReps.count))")
+                        Text("Rejected / Quality-Flagged Reps (\(report.rejectedReps.count))")
                             .font(.subheadline.bold())
                         ForEach(report.rejectedReps) { rep in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Rep #\(rep.repNumber) (\(rep.arm)) • \(rep.startTimeSec)s – \(rep.endTimeSec)s")
                                     .font(.caption.bold())
-                                Text(rep.discardReason)
-                                    .font(.caption2)
+                                Text("status: \(rep.qualityStatus.isEmpty ? "UNKNOWN" : rep.qualityStatus)")
+                                    .font(.caption2.monospaced())
                                     .foregroundStyle(.secondary)
+                                if !rep.qualityFaults.isEmpty {
+                                    Text("faults: \(rep.qualityFaults)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                if !rep.discardReason.isEmpty {
+                                    Text("discard: \(rep.discardReason)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(8)
@@ -295,10 +307,10 @@ private struct VideoReportView: View {
                         Text("Diagnostics")
                             .font(.subheadline.bold())
                         Spacer()
-                        Button("Share JSON") {
+                        Button("Share JSON + Images") {
                             do {
-                                let url = try VideoFileAnalyzer.exportDiagnosticsFile(for: report)
-                                shareItem = ShareFileItem(url: url)
+                                let urls = try VideoFileAnalyzer.exportDiagnosticsFiles(for: report)
+                                shareItem = ShareFileItem(urls: urls)
                                 exportError = nil
                             } catch {
                                 exportError = error.localizedDescription
@@ -313,34 +325,67 @@ private struct VideoReportView: View {
                             .foregroundStyle(.red)
                     }
 
-                    Text("MPImage orientation: \(report.orientationLabel)")
+                    Text("Source orientation: \(report.sourceOrientationLabel)  •  MPImage: up")
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
 
-                    if let firstFrame = report.firstFrameAnnotated {
-                        Image(uiImage: firstFrame)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxHeight: 260)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                    }
-
-                    if !report.firstFrameLandmarks.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Frame 1 Landmarks (normalized x, y, vis)")
-                                .font(.caption.bold())
-                            ForEach(report.firstFrameLandmarks) { lm in
-                                Text(
-                                    String(
-                                        format: "%@ (%d): x=%.4f y=%.4f vis=%.3f",
-                                        lm.label,
-                                        lm.id,
-                                        lm.x,
-                                        lm.y,
-                                        lm.visibility
-                                    )
+                    ForEach(report.frameDiagnostics) { snap in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(
+                                String(
+                                    format: "Frame #%d (%.3fs)  •  %d×%d px",
+                                    snap.frameIndex,
+                                    snap.timestampSec,
+                                    Int(snap.pixelSize.width),
+                                    Int(snap.pixelSize.height)
                                 )
-                                .font(.caption2.monospacedDigit())
+                            )
+                            .font(.caption.bold().monospacedDigit())
+
+                            Text(
+                                "torso_dev: \(snap.torsoDevDeg.map { String(format: "%.2f°", $0) } ?? "nil")  •  shoulder_tilt: \(snap.shoulderTiltDeg.map { String(format: "%.2f°", $0) } ?? "nil")"
+                            )
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+
+                            if let image = snap.annotatedImage {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(maxHeight: 260)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                            }
+
+                            if !snap.imageLandmarks.isEmpty {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Image Landmarks (normalized x, y, z, vis)")
+                                        .font(.caption2.bold())
+                                    ForEach(snap.imageLandmarks) { lm in
+                                        Text(
+                                            String(
+                                                format: "%@ (%d): x=%.4f y=%.4f z=%.4f vis=%.3f",
+                                                lm.label, lm.id, lm.x, lm.y, lm.z, lm.visibility
+                                            )
+                                        )
+                                        .font(.caption2.monospacedDigit())
+                                    }
+                                }
+                            }
+
+                            if !snap.worldLandmarks.isEmpty {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("World Landmarks (meters x, y, z, vis)")
+                                        .font(.caption2.bold())
+                                    ForEach(snap.worldLandmarks) { lm in
+                                        Text(
+                                            String(
+                                                format: "%@ (%d): x=%.4f y=%.4f z=%.4f vis=%.3f",
+                                                lm.label, lm.id, lm.x, lm.y, lm.z, lm.visibility
+                                            )
+                                        )
+                                        .font(.caption2.monospacedDigit())
+                                    }
+                                }
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -375,21 +420,21 @@ private struct VideoReportView: View {
             }
         }
         .sheet(item: $shareItem) { item in
-            ShareSheet(url: item.url)
+            ShareSheet(activityItems: item.urls)
         }
     }
 }
 
 private struct ShareFileItem: Identifiable {
     let id = UUID()
-    let url: URL
+    let urls: [URL]
 }
 
 private struct ShareSheet: UIViewControllerRepresentable {
-    let url: URL
+    let activityItems: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}

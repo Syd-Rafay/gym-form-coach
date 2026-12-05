@@ -4,6 +4,7 @@ import CoreMedia
 import CoreVideo
 import CurlCore
 import Foundation
+import ImageIO
 import MediaPipeTasksVision
 import UIKit
 
@@ -12,7 +13,20 @@ struct DiagnosticLandmarkPoint: Identifiable, Codable {
     let label: String
     let x: Double
     let y: Double
+    let z: Double
     let visibility: Double
+}
+
+struct DiagnosticFrameSnapshot: Identifiable {
+    var id: Int { frameIndex }
+    let frameIndex: Int
+    let timestampSec: Double
+    let pixelSize: CGSize
+    let annotatedImage: UIImage?
+    let imageLandmarks: [DiagnosticLandmarkPoint]
+    let worldLandmarks: [DiagnosticLandmarkPoint]
+    let torsoDevDeg: Double?
+    let shoulderTiltDeg: Double?
 }
 
 struct DiagnosticFeatureValue: Identifiable, Codable {
@@ -38,6 +52,8 @@ struct VideoRejectedRepItem: Identifiable, Codable {
     let id: String
     let repNumber: String
     let arm: String
+    let qualityStatus: String
+    let qualityFaults: String
     let discardReason: String
     let startTimeSec: String
     let endTimeSec: String
@@ -53,15 +69,15 @@ struct VideoAnalysisReport {
     let fileName: String
     let measuredFps: Double
     let pixelSize: CGSize
+    let sourceSize: CGSize
     let frameCount: Int
     let analysisSeconds: Double
     let reps: [VideoRepItem]
     let rejectedReps: [VideoRejectedRepItem]
     let classCounts: [VideoClassCount]
     let lowFpsWarning: String?
-    let firstFrameAnnotated: UIImage?
-    let firstFrameLandmarks: [DiagnosticLandmarkPoint]
-    let orientationLabel: String
+    let sourceOrientationLabel: String
+    let frameDiagnostics: [DiagnosticFrameSnapshot]
 }
 
 final class VideoFileAnalyzer: ObservableObject {
@@ -106,11 +122,13 @@ final class VideoFileAnalyzer: ObservableObject {
                 let videoTrack = try self.loadFirstVideoTrack(from: asset)
                 let durationSeconds = max(0, CMTimeGetSeconds(asset.duration))
                 let transform = videoTrack.preferredTransform
-                let orientation = Self.imageOrientation(for: transform)
-                let transformed = videoTrack.naturalSize.applying(transform)
-                let rotatedSize = CGSize(
-                    width: abs(transformed.width).rounded(),
-                    height: abs(transformed.height).rounded()
+                let cgOrientation = Self.cgImageOrientation(for: transform)
+                let naturalSize = videoTrack.naturalSize
+                let uprightSize = Self.orientedSize(for: naturalSize, orientation: cgOrientation)
+                let processedSize = Self.pythonScaledSize(for: uprightSize)
+                let pixelBufferPool = try Self.makePixelBufferPool(
+                    width: Int(processedSize.width),
+                    height: Int(processedSize.height)
                 )
 
                 let reader = try AVAssetReader(asset: asset)
@@ -133,9 +151,9 @@ final class VideoFileAnalyzer: ObservableObject {
                 var lastTimestampMilliseconds = -1
                 var frameIndex = 0
                 var loopError: Error?
-                var firstFrameAnnotated: UIImage?
-                var firstFrameLandmarks: [DiagnosticLandmarkPoint] = []
-                let ciContext = CIContext()
+                var frameDiagnostics: [DiagnosticFrameSnapshot] = []
+                let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+                let renderColorSpace = CGColorSpaceCreateDeviceRGB()
 
                 DispatchQueue.main.async {
                     self.status = "Processing frames…"
@@ -148,7 +166,7 @@ final class VideoFileAnalyzer: ObservableObject {
                             reachedEnd = true
                             return
                         }
-                        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+                        guard let rawPixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
                         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
                         if firstTimestamp == nil { firstTimestamp = pts }
                         let elapsed = CMTimeSubtract(pts, firstTimestamp ?? pts)
@@ -161,7 +179,15 @@ final class VideoFileAnalyzer: ObservableObject {
                         timestampsSec.append(seconds)
 
                         do {
-                            let image = try MPImage(pixelBuffer: pixelBuffer, orientation: orientation)
+                            let processedBuffer = try Self.makeProcessedPixelBuffer(
+                                from: rawPixelBuffer,
+                                cgOrientation: cgOrientation,
+                                targetSize: processedSize,
+                                pool: pixelBufferPool,
+                                ciContext: ciContext,
+                                fallbackColorSpace: renderColorSpace
+                            )
+                            let image = try MPImage(pixelBuffer: processedBuffer, orientation: .up)
                             let result = try landmarker.detect(
                                 videoFrame: image,
                                 timestampInMilliseconds: milliseconds
@@ -172,15 +198,16 @@ final class VideoFileAnalyzer: ObservableObject {
                                 timestamp: Double(milliseconds) / 1000
                             )
                             poses.append(pose)
-                            if frameIndex == 1 {
-                                let (annotated, points) = Self.renderFirstFrameDiagnostics(
-                                    pixelBuffer: pixelBuffer,
-                                    orientation: orientation,
+                            if frameIndex == 1 || frameIndex == 300 {
+                                let snapshot = Self.captureFrameDiagnostics(
+                                    frameIndex: frameIndex,
+                                    timestampSec: pose.timestampSec,
+                                    pixelBuffer: processedBuffer,
                                     result: result,
+                                    pose: pose,
                                     ciContext: ciContext
                                 )
-                                firstFrameAnnotated = annotated
-                                firstFrameLandmarks = points
+                                frameDiagnostics.append(snapshot)
                             }
                         } catch {
                             loopError = error
@@ -234,14 +261,14 @@ final class VideoFileAnalyzer: ObservableObject {
                 let builtReport = Self.buildReport(
                     fileName: displayName,
                     measuredFps: measuredFps,
-                    pixelSize: rotatedSize,
+                    pixelSize: processedSize,
+                    sourceSize: uprightSize,
                     frameCount: frameIndex,
                     analysisSeconds: analysisSeconds,
                     result: result,
                     scalerMetadata: scalerMetadata,
-                    firstFrameAnnotated: firstFrameAnnotated,
-                    firstFrameLandmarks: firstFrameLandmarks,
-                    orientationLabel: Self.orientationName(orientation)
+                    sourceOrientationLabel: Self.orientationName(cgOrientation),
+                    frameDiagnostics: frameDiagnostics
                 )
 
                 DispatchQueue.main.async {
@@ -301,18 +328,125 @@ final class VideoFileAnalyzer: ObservableObject {
         return loadedTrack
     }
 
-    static func imageOrientation(for transform: CGAffineTransform) -> UIImage.Orientation {
-        let angle = atan2(transform.b, transform.a)
-        let isMirrored = (transform.a * transform.d - transform.b * transform.c) < 0
-        if abs(angle) < .pi / 4 {
-            return isMirrored ? .upMirrored : .up
-        } else if angle >= .pi / 4 && angle <= 3 * .pi / 4 {
-            return isMirrored ? .rightMirrored : .right
-        } else if angle <= -.pi / 4 && angle >= -3 * .pi / 4 {
-            return isMirrored ? .leftMirrored : .left
+    /// Maps `AVAssetTrack.preferredTransform` (Y-down display coordinates) to `CGImagePropertyOrientation`.
+    static func cgImageOrientation(for transform: CGAffineTransform) -> CGImagePropertyOrientation {
+        if abs(transform.a) >= abs(transform.b) {
+            if transform.a >= 0 {
+                return transform.d >= 0 ? .up : .downMirrored
+            } else {
+                return transform.d >= 0 ? .upMirrored : .down
+            }
         } else {
-            return isMirrored ? .downMirrored : .down
+            if transform.c < 0 {
+                return transform.b >= 0 ? .right : .rightMirrored
+            } else {
+                return transform.b < 0 ? .left : .leftMirrored
+            }
         }
+    }
+
+    static func orientedSize(for naturalSize: CGSize, orientation: CGImagePropertyOrientation) -> CGSize {
+        let w = abs(naturalSize.width)
+        let h = abs(naturalSize.height)
+        switch orientation {
+        case .left, .leftMirrored, .right, .rightMirrored:
+            return CGSize(width: h, height: w)
+        default:
+            return CGSize(width: w, height: h)
+        }
+    }
+
+    /// Matches Python `Camera._normalize_frame` (`width=1280, height=720`, aspect-preserving downscale).
+    static func pythonScaledSize(for size: CGSize) -> CGSize {
+        let targetWidth = 1280.0
+        let targetHeight = 720.0
+        let w = Double(size.width)
+        let h = Double(size.height)
+        guard w > 0, h > 0 else { return size }
+        if w > targetWidth || h > targetHeight {
+            let scale = min(targetWidth / w, targetHeight / h)
+            let newW = max(1, Int(w * scale))
+            let newH = max(1, Int(h * scale))
+            return CGSize(width: newW, height: newH)
+        }
+        return CGSize(width: max(1, Int(w.rounded())), height: max(1, Int(h.rounded())))
+    }
+
+    private static func makePixelBufferPool(width: Int, height: Int) throws -> CVPixelBufferPool {
+        let attributes: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: width,
+            kCVPixelBufferHeightKey as String: height,
+            kCVPixelBufferCGImageCompatibilityKey as String: true,
+            kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any],
+        ]
+        var pool: CVPixelBufferPool?
+        let status = CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &pool)
+        guard status == kCVReturnSuccess, let pool else {
+            throw VideoError.cannotCreatePixelBufferPool
+        }
+        return pool
+    }
+
+    private static func makeProcessedPixelBuffer(
+        from sourceBuffer: CVPixelBuffer,
+        cgOrientation: CGImagePropertyOrientation,
+        targetSize: CGSize,
+        pool: CVPixelBufferPool,
+        ciContext: CIContext,
+        fallbackColorSpace: CGColorSpace
+    ) throws -> CVPixelBuffer {
+        let srcW = CVPixelBufferGetWidth(sourceBuffer)
+        let srcH = CVPixelBufferGetHeight(sourceBuffer)
+        let dstW = Int(targetSize.width)
+        let dstH = Int(targetSize.height)
+        if cgOrientation == .up && srcW == dstW && srcH == dstH {
+            return sourceBuffer
+        }
+
+        var outputBuffer: CVPixelBuffer?
+        let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &outputBuffer)
+        guard status == kCVReturnSuccess, let outputBuffer else {
+            throw VideoError.cannotAllocatePixelBuffer
+        }
+
+        var image = CIImage(cvPixelBuffer: sourceBuffer)
+        let colorSpace = image.colorSpace ?? fallbackColorSpace
+        if cgOrientation != .up {
+            image = image.oriented(cgOrientation)
+        }
+        let orientedExtent = image.extent
+        if orientedExtent.origin != .zero {
+            image = image.transformed(
+                by: CGAffineTransform(translationX: -orientedExtent.origin.x, y: -orientedExtent.origin.y)
+            )
+        }
+
+        let currentW = image.extent.width
+        let currentH = image.extent.height
+        if abs(currentW - targetSize.width) > 0.5 || abs(currentH - targetSize.height) > 0.5,
+           currentW > 0, currentH > 0 {
+            let scaleY = targetSize.height / currentH
+            let scaleX = targetSize.width / currentW
+            let clamped = image.clampedToExtent()
+            if let lanczos = CIFilter(name: "CILanczosScaleTransform") {
+                lanczos.setValue(clamped, forKey: kCIInputImageKey)
+                lanczos.setValue(scaleY, forKey: kCIInputScaleKey)
+                lanczos.setValue(scaleX / scaleY, forKey: kCIInputAspectRatioKey)
+                if let scaled = lanczos.outputImage {
+                    image = scaled
+                } else {
+                    image = clamped.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+                }
+            } else {
+                image = clamped.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+            }
+        }
+
+        let bounds = CGRect(origin: .zero, size: targetSize)
+        ciContext.render(image.cropped(to: bounds), to: outputBuffer, bounds: bounds, colorSpace: colorSpace)
+        return outputBuffer
     }
 
     static func measureFPS(from timestamps: [Double]) -> Double {
@@ -333,13 +467,13 @@ final class VideoFileAnalyzer: ObservableObject {
         fileName: String,
         measuredFps: Double,
         pixelSize: CGSize,
+        sourceSize: CGSize,
         frameCount: Int,
         analysisSeconds: Double,
         result: CurlPipelineResult,
         scalerMetadata: [(name: String, mean: Double, scale: Double)],
-        firstFrameAnnotated: UIImage?,
-        firstFrameLandmarks: [DiagnosticLandmarkPoint],
-        orientationLabel: String
+        sourceOrientationLabel: String,
+        frameDiagnostics: [DiagnosticFrameSnapshot]
     ) -> VideoAnalysisReport {
         let keptFeatures = result.features.filter {
             ($0.formattedRow["discard_reason"] ?? "").uppercased() != "ABORTED_RETURNED_TO_REST"
@@ -378,12 +512,17 @@ final class VideoFileAnalyzer: ObservableObject {
         }
 
         let rejectedReps: [VideoRejectedRepItem] = result.boundaries.enumerated().compactMap { index, row in
+            let qualityStatus = (row["quality_status"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let qualityFaults = (row["quality_faults"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let reason = (row["discard_reason"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !reason.isEmpty else { return nil }
+            let isHeuristicReject = qualityStatus.uppercased() == "HEURISTIC_REJECT"
+            guard !reason.isEmpty || isHeuristicReject else { return nil }
             return VideoRejectedRepItem(
                 id: "rej-\(index)-\(row["rep_number"] ?? "")-\(row["arm"] ?? "")",
                 repNumber: row["rep_number"] ?? "?",
                 arm: row["arm"] ?? "?",
+                qualityStatus: qualityStatus,
+                qualityFaults: qualityFaults,
                 discardReason: reason,
                 startTimeSec: row["start_time_sec"] ?? "?",
                 endTimeSec: row["end_time_sec"] ?? "?"
@@ -412,38 +551,39 @@ final class VideoFileAnalyzer: ObservableObject {
             fileName: fileName,
             measuredFps: measuredFps,
             pixelSize: pixelSize,
+            sourceSize: sourceSize,
             frameCount: frameCount,
             analysisSeconds: analysisSeconds,
             reps: reps,
             rejectedReps: rejectedReps,
             classCounts: classCounts,
             lowFpsWarning: warning,
-            firstFrameAnnotated: firstFrameAnnotated,
-            firstFrameLandmarks: firstFrameLandmarks,
-            orientationLabel: orientationLabel
+            sourceOrientationLabel: sourceOrientationLabel,
+            frameDiagnostics: frameDiagnostics
         )
     }
 
-    private static func orientationName(_ orientation: UIImage.Orientation) -> String {
+    private static func orientationName(_ orientation: CGImagePropertyOrientation) -> String {
         switch orientation {
-        case .up: return "up"
-        case .down: return "down"
-        case .left: return "left"
-        case .right: return "right"
-        case .upMirrored: return "upMirrored"
-        case .downMirrored: return "downMirrored"
-        case .leftMirrored: return "leftMirrored"
-        case .rightMirrored: return "rightMirrored"
-        @unknown default: return "unknown"
+        case .up: return "up (1)"
+        case .upMirrored: return "upMirrored (2)"
+        case .down: return "down (3)"
+        case .downMirrored: return "downMirrored (4)"
+        case .leftMirrored: return "leftMirrored (5)"
+        case .right: return "right (6)"
+        case .rightMirrored: return "rightMirrored (7)"
+        case .left: return "left (8)"
         }
     }
 
-    private static func renderFirstFrameDiagnostics(
+    private static func captureFrameDiagnostics(
+        frameIndex: Int,
+        timestampSec: Double,
         pixelBuffer: CVPixelBuffer,
-        orientation: UIImage.Orientation,
         result: PoseLandmarkerResult,
+        pose: Pose,
         ciContext: CIContext
-    ) -> (UIImage?, [DiagnosticLandmarkPoint]) {
+    ) -> DiagnosticFrameSnapshot {
         let targets: [(id: Int, label: String, isLeft: Bool)] = [
             (11, "L Sh", true),
             (12, "R Sh", false),
@@ -454,102 +594,190 @@ final class VideoFileAnalyzer: ObservableObject {
             (23, "L Hip", true),
             (24, "R Hip", false),
         ]
-        let landmarks = result.landmarks.first ?? []
-        let points: [DiagnosticLandmarkPoint] = targets.compactMap { target in
-            guard target.id < landmarks.count else { return nil }
-            let lm = landmarks[target.id]
+        let rawImageLandmarks = result.landmarks.first ?? []
+        let rawWorldLandmarks = result.worldLandmarks.first ?? []
+
+        let imagePoints: [DiagnosticLandmarkPoint] = targets.compactMap { target in
+            guard target.id < rawImageLandmarks.count else { return nil }
+            let lm = rawImageLandmarks[target.id]
             return DiagnosticLandmarkPoint(
                 id: target.id,
                 label: target.label,
                 x: Double(lm.x),
                 y: Double(lm.y),
+                z: Double(lm.z),
+                visibility: lm.visibility?.doubleValue ?? 1.0
+            )
+        }
+        let worldPoints: [DiagnosticLandmarkPoint] = targets.compactMap { target in
+            guard target.id < rawWorldLandmarks.count else { return nil }
+            let lm = rawWorldLandmarks[target.id]
+            return DiagnosticLandmarkPoint(
+                id: target.id,
+                label: target.label,
+                x: Double(lm.x),
+                y: Double(lm.y),
+                z: Double(lm.z),
                 visibility: lm.visibility?.doubleValue ?? 1.0
             )
         }
 
-        let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
-        guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else {
-            return (nil, points)
-        }
-        let upright = UIImage(cgImage: cgImage, scale: 1.0, orientation: orientation)
-        let size = upright.size
-        guard size.width > 0, size.height > 0 else { return (upright, points) }
+        let geometry = Geometry.extract(pose).values
+        let torsoDev = geometry["torso_dev"] as? Double
+        let shoulderTilt = geometry["shoulder_tilt"] as? Double
 
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1.0
-        let renderer = UIGraphicsImageRenderer(size: size, format: format)
-        let annotated = renderer.image { context in
-            upright.draw(in: CGRect(origin: .zero, size: size))
-            let cg = context.cgContext
-            let radius = max(6.0, min(size.width, size.height) * 0.012)
-            let fontSize = max(16.0, min(size.width, size.height) * 0.025)
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.boldSystemFont(ofSize: fontSize),
-                .foregroundColor: UIColor.white,
-                .backgroundColor: UIColor.black.withAlphaComponent(0.75),
-            ]
-            for target in targets {
-                guard target.id < landmarks.count else { continue }
-                let lm = landmarks[target.id]
-                let px = CGFloat(lm.x) * size.width
-                let py = CGFloat(lm.y) * size.height
-                let color = target.isLeft ? UIColor.systemCyan : UIColor.systemOrange
-                cg.setFillColor(color.cgColor)
-                cg.fillEllipse(in: CGRect(x: px - radius, y: py - radius, width: radius * 2, height: radius * 2))
-                (target.label as NSString).draw(
-                    at: CGPoint(x: px + radius + 4, y: py - fontSize * 0.6),
-                    withAttributes: attrs
-                )
+        let bufW = CVPixelBufferGetWidth(pixelBuffer)
+        let bufH = CVPixelBufferGetHeight(pixelBuffer)
+        let frameSize = CGSize(width: bufW, height: bufH)
+
+        let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+        let annotatedImage: UIImage?
+        if let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) {
+            let upright = UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
+            let size = upright.size
+            if size.width > 0, size.height > 0 {
+                let format = UIGraphicsImageRendererFormat.default()
+                format.scale = 1.0
+                let renderer = UIGraphicsImageRenderer(size: size, format: format)
+                annotatedImage = renderer.image { context in
+                    upright.draw(in: CGRect(origin: .zero, size: size))
+                    let cg = context.cgContext
+                    let radius = max(3.5, min(size.width, size.height) * 0.012)
+                    let fontSize = max(10.0, min(size.width, size.height) * 0.028)
+                    let attrs: [NSAttributedString.Key: Any] = [
+                        .font: UIFont.boldSystemFont(ofSize: fontSize),
+                        .foregroundColor: UIColor.white,
+                        .backgroundColor: UIColor.black.withAlphaComponent(0.75),
+                    ]
+                    for target in targets {
+                        guard target.id < rawImageLandmarks.count else { continue }
+                        let lm = rawImageLandmarks[target.id]
+                        let px = CGFloat(lm.x) * size.width
+                        let py = CGFloat(lm.y) * size.height
+                        let color = target.isLeft ? UIColor.systemCyan : UIColor.systemOrange
+                        cg.setFillColor(color.cgColor)
+                        cg.fillEllipse(in: CGRect(x: px - radius, y: py - radius, width: radius * 2, height: radius * 2))
+                        (target.label as NSString).draw(
+                            at: CGPoint(x: px + radius + 3, y: py - fontSize * 0.6),
+                            withAttributes: attrs
+                        )
+                    }
+                }
+            } else {
+                annotatedImage = upright
             }
+        } else {
+            annotatedImage = nil
         }
-        return (annotated, points)
+
+        return DiagnosticFrameSnapshot(
+            frameIndex: frameIndex,
+            timestampSec: timestampSec,
+            pixelSize: frameSize,
+            annotatedImage: annotatedImage,
+            imageLandmarks: imagePoints,
+            worldLandmarks: worldPoints,
+            torsoDevDeg: torsoDev,
+            shoulderTiltDeg: shoulderTilt
+        )
     }
 
-    static func exportDiagnosticsFile(for report: VideoAnalysisReport) throws -> URL {
+    static func exportDiagnosticsFiles(for report: VideoAnalysisReport) throws -> [URL] {
+        struct ExportFrameSnapshot: Codable {
+            let frameIndex: Int
+            let timestampSec: Double
+            let pixelWidth: Int
+            let pixelHeight: Int
+            let mpImageOrientation: String
+            let annotatedImageFile: String?
+            let torsoDevDeg: Double?
+            let shoulderTiltDeg: Double?
+            let imageLandmarks: [DiagnosticLandmarkPoint]
+            let worldLandmarks: [DiagnosticLandmarkPoint]
+        }
         struct ExportPayload: Codable {
             let fileName: String
-            let orientation: String
+            let sourceOrientation: String
+            let sourceWidth: Int
+            let sourceHeight: Int
+            let mpImageOrientation: String
+            let processedWidth: Int
+            let processedHeight: Int
             let measuredFps: Double
-            let width: Int
-            let height: Int
             let frameCount: Int
             let analysisSeconds: Double
             let classCounts: [VideoClassCount]
-            let firstFrameLandmarks: [DiagnosticLandmarkPoint]
+            let frameDiagnostics: [ExportFrameSnapshot]
             let reps: [VideoRepItem]
             let rejectedReps: [VideoRejectedRepItem]
         }
+
+        let stamp = Int(Date().timeIntervalSince1970)
+        var imageURLs: [URL] = []
+        var exportedFrames: [ExportFrameSnapshot] = []
+        for snap in report.frameDiagnostics {
+            var fileName: String?
+            if let img = snap.annotatedImage, let pngData = img.pngData() {
+                let name = "curlcoach_frame_\(snap.frameIndex)_\(stamp).png"
+                let imgURL = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+                try pngData.write(to: imgURL, options: .atomic)
+                imageURLs.append(imgURL)
+                fileName = name
+            }
+            exportedFrames.append(
+                ExportFrameSnapshot(
+                    frameIndex: snap.frameIndex,
+                    timestampSec: snap.timestampSec,
+                    pixelWidth: Int(snap.pixelSize.width),
+                    pixelHeight: Int(snap.pixelSize.height),
+                    mpImageOrientation: "up",
+                    annotatedImageFile: fileName,
+                    torsoDevDeg: snap.torsoDevDeg,
+                    shoulderTiltDeg: snap.shoulderTiltDeg,
+                    imageLandmarks: snap.imageLandmarks,
+                    worldLandmarks: snap.worldLandmarks
+                )
+            )
+        }
+
         let payload = ExportPayload(
             fileName: report.fileName,
-            orientation: report.orientationLabel,
+            sourceOrientation: report.sourceOrientationLabel,
+            sourceWidth: Int(report.sourceSize.width),
+            sourceHeight: Int(report.sourceSize.height),
+            mpImageOrientation: "up",
+            processedWidth: Int(report.pixelSize.width),
+            processedHeight: Int(report.pixelSize.height),
             measuredFps: report.measuredFps,
-            width: Int(report.pixelSize.width),
-            height: Int(report.pixelSize.height),
             frameCount: report.frameCount,
             analysisSeconds: report.analysisSeconds,
             classCounts: report.classCounts,
-            firstFrameLandmarks: report.firstFrameLandmarks,
+            frameDiagnostics: exportedFrames,
             reps: report.reps,
             rejectedReps: report.rejectedReps
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(payload)
-        let fileURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("curlcoach_diagnostics_\(Int(Date().timeIntervalSince1970)).json")
-        try data.write(to: fileURL, options: .atomic)
-        return fileURL
+        let jsonURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("curlcoach_diagnostics_\(stamp).json")
+        try data.write(to: jsonURL, options: .atomic)
+        return [jsonURL] + imageURLs
     }
 
     enum VideoError: LocalizedError {
         case noVideoTrack
         case cannotConfigureReader
+        case cannotCreatePixelBufferPool
+        case cannotAllocatePixelBuffer
         case readFailed
 
         var errorDescription: String? {
             switch self {
             case .noVideoTrack: return "Selected file has no video track."
             case .cannotConfigureReader: return "Could not configure video reader output."
+            case .cannotCreatePixelBufferPool: return "Could not create pixel buffer pool."
+            case .cannotAllocatePixelBuffer: return "Could not allocate processed pixel buffer."
             case .readFailed: return "Failed while decoding video frames."
             }
         }
