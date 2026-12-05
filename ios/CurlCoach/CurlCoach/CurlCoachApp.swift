@@ -181,6 +181,8 @@ private struct VideoAnalysisView: View {
 
 private struct VideoReportView: View {
     let report: VideoAnalysisReport
+    @State private var shareItem: ShareFileItem?
+    @State private var exportError: String?
 
     var body: some View {
         ScrollView {
@@ -287,9 +289,110 @@ private struct VideoReportView: View {
                         }
                     }
                 }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Diagnostics")
+                            .font(.subheadline.bold())
+                        Spacer()
+                        Button("Share JSON") {
+                            do {
+                                let url = try VideoFileAnalyzer.exportDiagnosticsFile(for: report)
+                                shareItem = ShareFileItem(url: url)
+                                exportError = nil
+                            } catch {
+                                exportError = error.localizedDescription
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+
+                    if let exportError {
+                        Text(exportError)
+                            .font(.caption2)
+                            .foregroundStyle(.red)
+                    }
+
+                    Text("MPImage orientation: \(report.orientationLabel)")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+
+                    if let firstFrame = report.firstFrameAnnotated {
+                        Image(uiImage: firstFrame)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxHeight: 260)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+
+                    if !report.firstFrameLandmarks.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Frame 1 Landmarks (normalized x, y, vis)")
+                                .font(.caption.bold())
+                            ForEach(report.firstFrameLandmarks) { lm in
+                                Text(
+                                    String(
+                                        format: "%@ (%d): x=%.4f y=%.4f vis=%.3f",
+                                        lm.label,
+                                        lm.id,
+                                        lm.x,
+                                        lm.y,
+                                        lm.visibility
+                                    )
+                                )
+                                .font(.caption2.monospacedDigit())
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                    }
+
+                    ForEach(report.reps) { rep in
+                        DisclosureGroup("Rep #\(rep.repNumber) (\(rep.arm)) • \(rep.predictedClass) (\(rep.confidencePercent)%)") {
+                            VStack(alignment: .leading, spacing: 3) {
+                                ForEach(rep.features) { feat in
+                                    Text(
+                                        String(
+                                            format: "%@: %@ (mean %.3f, scale %.3f)",
+                                            feat.name,
+                                            feat.value,
+                                            feat.trainingMean,
+                                            feat.trainingScale
+                                        )
+                                    )
+                                    .font(.caption2.monospacedDigit())
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 4)
+                        }
+                        .font(.caption)
+                        .padding(8)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
             }
         }
+        .sheet(item: $shareItem) { item in
+            ShareSheet(url: item.url)
+        }
     }
+}
+
+private struct ShareFileItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct ShareSheet: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
 private struct CameraPreview: UIViewRepresentable {

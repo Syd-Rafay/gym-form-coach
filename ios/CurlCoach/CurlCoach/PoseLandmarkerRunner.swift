@@ -51,6 +51,24 @@ enum PoseLandmarkerFactory {
         return try CurlLogisticRegression(modelJSON: Data(contentsOf: exportURL))
     }
 
+    static func loadScalerMetadata() throws -> [(name: String, mean: Double, scale: Double)] {
+        guard let exportURL = Bundle.main.url(forResource: "lr_model_export", withExtension: "json") else {
+            throw PoseLandmarkerRunnerError.missingClassifierModel
+        }
+        let data = try Data(contentsOf: exportURL)
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let names = root["feature_names"] as? [String],
+              let preprocessing = root["preprocessing"] as? [String: Any],
+              let scaler = preprocessing["standard_scaler"] as? [String: Any],
+              let means = scaler["mean"] as? [Double],
+              let scales = scaler["scale"] as? [Double],
+              names.count == means.count,
+              names.count == scales.count else {
+            throw PoseLandmarkerRunnerError.missingClassifierModel
+        }
+        return zip(names, zip(means, scales)).map { ($0.0, $0.1.0, $0.1.1) }
+    }
+
     static func makePose(_ result: PoseLandmarkerResult, frameIndex: Int, timestamp: Double) -> Pose {
         let imagePoints = result.landmarks.first ?? []
         let worldPoints = result.worldLandmarks.first ?? []
