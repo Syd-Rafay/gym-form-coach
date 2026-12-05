@@ -9,6 +9,9 @@
 /* Begin PBXBuildFile section */
 		A10000000000000000000010 /* CurlCoachApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000020 /* CurlCoachApp.swift */; };
 		A10000000000000000000011 /* WorkoutCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000021 /* WorkoutCapture.swift */; };
+		A10000000000000000000016 /* PoseLandmarkerRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000026 /* PoseLandmarkerRunner.swift */; };
+		A10000000000000000000017 /* VideoFileAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000027 /* VideoFileAnalyzer.swift */; };
+		A10000000000000000000018 /* VideoPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000028 /* VideoPicker.swift */; };
 		A10000000000000000000012 /* pose_landmarker_heavy.task in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000022 /* pose_landmarker_heavy.task */; };
 		A10000000000000000000013 /* ../../docs/evidence/ios_probe/lr_model_export.json in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000023 /* ../../docs/evidence/ios_probe/lr_model_export.json */; };
 		A10000000000000000000014 /* CurlCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000051 /* CurlCore */; };
@@ -18,6 +21,9 @@
 /* Begin PBXFileReference section */
 		A10000000000000000000020 /* CurlCoachApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurlCoachApp.swift; sourceTree = "<group>"; };
 		A10000000000000000000021 /* WorkoutCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutCapture.swift; sourceTree = "<group>"; };
+		A10000000000000000000026 /* PoseLandmarkerRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseLandmarkerRunner.swift; sourceTree = "<group>"; };
+		A10000000000000000000027 /* VideoFileAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoFileAnalyzer.swift; sourceTree = "<group>"; };
+		A10000000000000000000028 /* VideoPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPicker.swift; sourceTree = "<group>"; };
 		A10000000000000000000022 /* pose_landmarker_heavy.task */ = {isa = PBXFileReference; lastKnownFileType = file; path = pose_landmarker_heavy.task; sourceTree = "<group>"; };
 		A10000000000000000000023 /* ../../docs/evidence/ios_probe/lr_model_export.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ../../docs/evidence/ios_probe/lr_model_export.json; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000025 /* CurlCoach.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CurlCoach.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -50,6 +56,9 @@
 			children = (
 				A10000000000000000000020 /* CurlCoachApp.swift */,
 				A10000000000000000000021 /* WorkoutCapture.swift */,
+				A10000000000000000000026 /* PoseLandmarkerRunner.swift */,
+				A10000000000000000000027 /* VideoFileAnalyzer.swift */,
+				A10000000000000000000028 /* VideoPicker.swift */,
 				A10000000000000000000044 /* Resources */,
 			);
 			path = CurlCoach;
@@ -159,6 +168,9 @@
 			files = (
 				A10000000000000000000010 /* CurlCoachApp.swift in Sources */,
 				A10000000000000000000011 /* WorkoutCapture.swift in Sources */,
+				A10000000000000000000016 /* PoseLandmarkerRunner.swift in Sources */,
+				A10000000000000000000017 /* VideoFileAnalyzer.swift in Sources */,
+				A10000000000000000000018 /* VideoPicker.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

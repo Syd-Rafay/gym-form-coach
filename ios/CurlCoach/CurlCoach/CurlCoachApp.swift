@@ -1,27 +1,61 @@
 import AVFoundation
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 @main
 struct CurlCoachApp: App {
     @StateObject private var capture = WorkoutCapture()
+    @StateObject private var videoAnalyzer = VideoFileAnalyzer()
 
     var body: some Scene {
         WindowGroup {
-            ContentView(capture: capture)
+            ContentView(capture: capture, videoAnalyzer: videoAnalyzer)
                 .preferredColorScheme(.light)
         }
     }
 }
 
+private enum AppMode: String, CaseIterable, Identifiable {
+    case live = "Live Camera"
+    case video = "Analyze Video"
+
+    var id: String { rawValue }
+}
+
 private struct ContentView: View {
+    @ObservedObject var capture: WorkoutCapture
+    @ObservedObject var videoAnalyzer: VideoFileAnalyzer
+    @State private var mode: AppMode = .live
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("CurlCoach")
+                .font(.largeTitle.bold())
+
+            Picker("Mode", selection: $mode) {
+                ForEach(AppMode.allCases) { item in
+                    Text(item.rawValue).tag(item)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            switch mode {
+            case .live:
+                LiveCameraView(capture: capture)
+            case .video:
+                VideoAnalysisView(analyzer: videoAnalyzer)
+            }
+        }
+        .padding()
+    }
+}
+
+private struct LiveCameraView: View {
     @ObservedObject var capture: WorkoutCapture
 
     var body: some View {
         VStack(spacing: 16) {
-            Text("CurlCoach")
-                .font(.largeTitle.bold())
-
             CameraPreview(session: capture.session)
                 .frame(maxWidth: .infinity)
                 .aspectRatio(3 / 4, contentMode: .fit)
@@ -59,8 +93,202 @@ private struct ContentView: View {
 
             Spacer(minLength: 0)
         }
-        .padding()
         .task { capture.prepare() }
+    }
+}
+
+private struct VideoAnalysisView: View {
+    @ObservedObject var analyzer: VideoFileAnalyzer
+    @State private var showingPhotoPicker = false
+    @State private var showingFileImporter = false
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                Button("Choose from Photos") {
+                    showingPhotoPicker = true
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(analyzer.isAnalyzing)
+
+                Button("Choose from Files") {
+                    showingFileImporter = true
+                }
+                .buttonStyle(.bordered)
+                .disabled(analyzer.isAnalyzing)
+            }
+
+            if analyzer.isAnalyzing {
+                VStack(spacing: 8) {
+                    ProgressView(value: analyzer.progress)
+                    Text(analyzer.status)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Cancel", role: .destructive) {
+                        analyzer.cancel()
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(.vertical, 4)
+            } else {
+                Text(analyzer.status)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if let report = analyzer.report {
+                VideoReportView(report: report)
+            } else {
+                Spacer(minLength: 0)
+            }
+        }
+        .sheet(isPresented: $showingPhotoPicker) {
+            PhotoVideoPicker(
+                onPick: { tempURL, displayName in
+                    analyzer.analyze(temporaryFileURL: tempURL, displayName: displayName)
+                },
+                onError: { message in
+                    analyzer.reportError(message)
+                }
+            )
+        }
+        .fileImporter(
+            isPresented: $showingFileImporter,
+            allowedContentTypes: [.movie, .mpeg4Movie, .quickTimeMovie]
+        ) { result in
+            switch result {
+            case .success(let url):
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer {
+                    if accessed { url.stopAccessingSecurityScopedResource() }
+                }
+                let displayName = url.lastPathComponent
+                let tempURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("\(UUID().uuidString)_\(displayName)")
+                do {
+                    try FileManager.default.copyItem(at: url, to: tempURL)
+                    analyzer.analyze(temporaryFileURL: tempURL, displayName: displayName)
+                } catch {
+                    analyzer.reportError("Could not copy selected file: \(error.localizedDescription)")
+                }
+            case .failure(let error):
+                analyzer.reportError("File selection failed: \(error.localizedDescription)")
+            }
+        }
+    }
+}
+
+private struct VideoReportView: View {
+    let report: VideoAnalysisReport
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(report.fileName)
+                        .font(.headline)
+                    Text(
+                        String(
+                            format: "Measured FPS: %.1f  •  Size: %d×%d",
+                            report.measuredFps,
+                            Int(report.pixelSize.width),
+                            Int(report.pixelSize.height)
+                        )
+                    )
+                    .font(.caption.monospacedDigit())
+                    Text(
+                        String(
+                            format: "Frames: %d  •  Analysis time: %.2f s",
+                            report.frameCount,
+                            report.analysisSeconds
+                        )
+                    )
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+
+                if let warning = report.lowFpsWarning {
+                    Text(warning)
+                        .font(.caption)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.orange.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Class Counts")
+                        .font(.subheadline.bold())
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        ForEach(report.classCounts) { item in
+                            HStack {
+                                Text(item.label)
+                                    .font(.caption)
+                                Spacer()
+                                Text("\(item.count)")
+                                    .font(.caption.bold().monospacedDigit())
+                            }
+                            .padding(8)
+                            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Per-Rep Predictions (\(report.reps.count))")
+                        .font(.subheadline.bold())
+                    if report.reps.isEmpty {
+                        Text("No complete repetitions detected.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(report.reps) { rep in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Rep #\(rep.repNumber) (\(rep.arm))")
+                                        .font(.caption.bold())
+                                    Text("\(rep.startTimeSec)s – \(rep.endTimeSec)s")
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text(rep.predictedClass)
+                                        .font(.caption.bold())
+                                    Text("\(rep.confidencePercent)%")
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(8)
+                            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+
+                if !report.rejectedReps.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Rejected / Aborted Reps (\(report.rejectedReps.count))")
+                            .font(.subheadline.bold())
+                        ForEach(report.rejectedReps) { rep in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Rep #\(rep.repNumber) (\(rep.arm)) • \(rep.startTimeSec)s – \(rep.endTimeSec)s")
+                                    .font(.caption.bold())
+                                Text(rep.discardReason)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
