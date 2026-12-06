@@ -224,7 +224,7 @@ private struct VideoReportView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Class Counts")
+                    Text("Form Classification Breakdown")
                         .font(.subheadline.bold())
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                         ForEach(report.classCounts) { item in
@@ -232,7 +232,7 @@ private struct VideoReportView: View {
                                 Text(item.label)
                                     .font(.caption)
                                 Spacer()
-                                Text("\(item.count)")
+                                Text("\(item.count) (\(Int((item.fraction * 100).rounded()))%)")
                                     .font(.caption.bold().monospacedDigit())
                             }
                             .padding(8)
@@ -242,7 +242,7 @@ private struct VideoReportView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Per-Rep Predictions (\(report.reps.count))")
+                    Text("Per-Rep Analysis (\(report.reps.count) Reps)")
                         .font(.subheadline.bold())
                     if report.reps.isEmpty {
                         Text("No complete repetitions detected.")
@@ -259,12 +259,23 @@ private struct VideoReportView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                VStack(alignment: .trailing, spacing: 2) {
-                                    Text(rep.predictedClass)
-                                        .font(.caption.bold())
-                                    Text("\(rep.confidencePercent)%")
-                                        .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(.secondary)
+                                if rep.isRejected {
+                                    VStack(alignment: .trailing, spacing: 2) {
+                                        Text("Not scored")
+                                            .font(.caption.bold())
+                                            .foregroundStyle(.secondary)
+                                        Text(rep.plainDiscardReason.isEmpty ? rep.discardReason : rep.plainDiscardReason)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                } else {
+                                    VStack(alignment: .trailing, spacing: 2) {
+                                        Text(rep.displayClassLabel)
+                                            .font(.caption.bold())
+                                        Text("Model confidence: \(rep.confidencePercent)%")
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                             .padding(8)
@@ -273,31 +284,21 @@ private struct VideoReportView: View {
                     }
                 }
 
-                if !report.rejectedReps.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Rejected / Quality-Flagged Reps (\(report.rejectedReps.count))")
-                            .font(.subheadline.bold())
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Rejected Reps (Not Scored)")
+                        .font(.subheadline.bold())
+                    if report.rejectedReps.isEmpty {
+                        Text("None skipped. Every rep was scored by the model.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
                         ForEach(report.rejectedReps) { rep in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Rep #\(rep.repNumber) (\(rep.arm)) • \(rep.startTimeSec)s – \(rep.endTimeSec)s")
-                                    .font(.caption.bold())
-                                Text("status: \(rep.qualityStatus.isEmpty ? "UNKNOWN" : rep.qualityStatus)")
-                                    .font(.caption2.monospaced())
-                                    .foregroundStyle(.secondary)
-                                if !rep.qualityFaults.isEmpty {
-                                    Text("faults: \(rep.qualityFaults)")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                                if !rep.discardReason.isEmpty {
-                                    Text("discard: \(rep.discardReason)")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(8)
-                            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                            Text("Rep #\(rep.repNumber) (\(rep.arm)): \(rep.plainReason)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(8)
+                                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
                         }
                     }
                 }
@@ -394,7 +395,7 @@ private struct VideoReportView: View {
                     }
 
                     ForEach(report.reps) { rep in
-                        DisclosureGroup("Rep #\(rep.repNumber) (\(rep.arm)) • \(rep.predictedClass) (\(rep.confidencePercent)%)") {
+                        DisclosureGroup("Rep #\(rep.repNumber) (\(rep.arm)) • \(rep.isRejected ? "Not scored" : "\(rep.displayClassLabel) (\(rep.confidencePercent)%)")") {
                             VStack(alignment: .leading, spacing: 3) {
                                 ForEach(rep.features) { feat in
                                     Text(

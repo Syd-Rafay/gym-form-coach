@@ -42,7 +42,11 @@ struct VideoRepItem: Identifiable, Codable {
     let repNumber: String
     let arm: String
     let predictedClass: String
+    let displayClassLabel: String
     let confidencePercent: Int
+    let discardReason: String
+    let plainDiscardReason: String
+    let isRejected: Bool
     let startTimeSec: String
     let endTimeSec: String
     let features: [DiagnosticFeatureValue]
@@ -55,6 +59,7 @@ struct VideoRejectedRepItem: Identifiable, Codable {
     let qualityStatus: String
     let qualityFaults: String
     let discardReason: String
+    let plainReason: String
     let startTimeSec: String
     let endTimeSec: String
 }
@@ -63,6 +68,7 @@ struct VideoClassCount: Identifiable, Codable {
     let id: String
     let label: String
     let count: Int
+    let fraction: Double
 }
 
 struct VideoAnalysisReport {
@@ -272,10 +278,11 @@ final class VideoFileAnalyzer: ObservableObject {
                 )
 
                 DispatchQueue.main.async {
+                    let scoredCount = builtReport.reps.filter { !$0.isRejected }.count
                     self.progress = 1.0
                     self.isAnalyzing = false
                     self.report = builtReport
-                    self.status = "Done — \(builtReport.reps.count) scored rep(s)"
+                    self.status = "Done — \(scoredCount) scored rep(s)"
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -463,6 +470,39 @@ final class VideoFileAnalyzer: ObservableObject {
         return 1.0 / median
     }
 
+    static func displayClassLabel(for rawClass: String) -> String {
+        switch rawClass {
+        case "good": return "Good Form"
+        case "elbow": return "Elbow Flare"
+        case "hip_swing": return "Hip Swing / Momentum"
+        case "spine_shoulder": return "Spine / Shoulder Tilt"
+        default: return rawClass.replacingOccurrences(of: "_", with: " ")
+        }
+    }
+
+    static func plainDiscardReason(for raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let readable: [String: String] = [
+            "ABORTED_RETURNED_TO_REST": "movement aborted – returned to rest too early",
+            "REP_TOO_FAST": "rep too fast",
+            "WRIST_TOO_CLOSE_TO_SHOULDER": "wrist too close to shoulder",
+            "HEURISTIC_REJECT": "failed quality check",
+        ]
+        let parts = trimmed
+            .replacingOccurrences(of: ",", with: ";")
+            .split(separator: ";")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let translated = parts.map { part -> String in
+            let base = part.split(separator: "(", maxSplits: 1).first.map {
+                String($0).trimmingCharacters(in: .whitespacesAndNewlines)
+            } ?? part
+            return readable[base] ?? readable[part] ?? part.lowercased()
+        }
+        return translated.joined(separator: "; ")
+    }
+
     private static func buildReport(
         fileName: String,
         measuredFps: Double,
@@ -482,6 +522,8 @@ final class VideoFileAnalyzer: ObservableObject {
             let (feature, prediction) = pair
             let repNumber = feature.formattedRow["rep_number"] ?? String(index + 1)
             let arm = feature.formattedRow["arm"] ?? "?"
+            let rawReason = (feature.formattedRow["discard_reason"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let isRejected = !rawReason.isEmpty
             let confidence = Int(((prediction.probabilities.max() ?? 0) * 100).rounded())
             let featureItems = scalerMetadata.map { item in
                 let formattedVal: String
@@ -504,39 +546,53 @@ final class VideoFileAnalyzer: ObservableObject {
                 repNumber: repNumber,
                 arm: arm,
                 predictedClass: prediction.predictedClass,
+                displayClassLabel: Self.displayClassLabel(for: prediction.predictedClass),
                 confidencePercent: confidence,
+                discardReason: rawReason,
+                plainDiscardReason: Self.plainDiscardReason(for: rawReason),
+                isRejected: isRejected,
                 startTimeSec: feature.formattedRow["start_time_sec"] ?? "?",
                 endTimeSec: feature.formattedRow["end_time_sec"] ?? "?",
                 features: featureItems
             )
         }
 
-        let rejectedReps: [VideoRejectedRepItem] = result.boundaries.enumerated().compactMap { index, row in
-            let qualityStatus = (row["quality_status"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let qualityFaults = (row["quality_faults"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let reason = (row["discard_reason"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let isHeuristicReject = qualityStatus.uppercased() == "HEURISTIC_REJECT"
-            guard !reason.isEmpty || isHeuristicReject else { return nil }
+        // Laptop rule (src/inference/feedback.py:114-129, SetSummaryScreen.tsx:282):
+        // A rep is "Not scored" / rejected if and only if discard_reason is non-empty.
+        // quality_status == "HEURISTIC_REJECT" alone (with empty discard_reason) is NOT rejected.
+        let rejectedReps: [VideoRejectedRepItem] = reps.enumerated().compactMap { index, rep in
+            guard rep.isRejected else { return nil }
+            let boundary = index < result.boundaries.count ? result.boundaries[index] : [:]
             return VideoRejectedRepItem(
-                id: "rej-\(index)-\(row["rep_number"] ?? "")-\(row["arm"] ?? "")",
-                repNumber: row["rep_number"] ?? "?",
-                arm: row["arm"] ?? "?",
-                qualityStatus: qualityStatus,
-                qualityFaults: qualityFaults,
-                discardReason: reason,
-                startTimeSec: row["start_time_sec"] ?? "?",
-                endTimeSec: row["end_time_sec"] ?? "?"
+                id: "rej-\(index)-\(rep.repNumber)-\(rep.arm)",
+                repNumber: rep.repNumber,
+                arm: rep.arm,
+                qualityStatus: (boundary["quality_status"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                qualityFaults: (boundary["quality_faults"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                discardReason: rep.discardReason,
+                plainReason: rep.plainDiscardReason,
+                startTimeSec: rep.startTimeSec,
+                endTimeSec: rep.endTimeSec
             )
         }
 
+        let scoredReps = reps.filter { !$0.isRejected }
         var counts: [String: Int] = [:]
-        for prediction in result.predictions {
-            counts[prediction.predictedClass, default: 0] += 1
+        for rep in scoredReps {
+            counts[rep.predictedClass, default: 0] += 1
         }
         let orderedLabels = ["good", "elbow", "hip_swing", "spine_shoulder"]
         let extraLabels = counts.keys.filter { !orderedLabels.contains($0) }.sorted()
-        let classCounts = (orderedLabels + extraLabels).map { label in
-            VideoClassCount(id: label, label: label, count: counts[label, default: 0])
+        let totalScored = scoredReps.count
+        let classCounts = (orderedLabels + extraLabels).map { rawLabel in
+            let c = counts[rawLabel, default: 0]
+            let frac = totalScored > 0 ? Double(c) / Double(totalScored) : 0
+            return VideoClassCount(
+                id: rawLabel,
+                label: Self.displayClassLabel(for: rawLabel),
+                count: c,
+                fraction: frac
+            )
         }
 
         let warning: String?
