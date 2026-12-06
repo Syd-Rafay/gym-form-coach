@@ -45,6 +45,13 @@ struct VideoClassProbability: Identifiable, Codable {
     let percent: Int
 }
 
+struct FeatureContributionItem: Identifiable, Codable {
+    var id: String { feature }
+    let feature: String
+    let label: String
+    let contribution: Double
+}
+
 struct VideoRepItem: Identifiable, Codable {
     let id: String
     let repNumber: String
@@ -55,6 +62,8 @@ struct VideoRepItem: Identifiable, Codable {
     let topProbability: Double
     let isUnsure: Bool
     let classProbabilities: [VideoClassProbability]
+    let topReasons: [FeatureContributionItem]
+    let probabilityVerificationDiff: Double
     let discardReason: String
     let plainDiscardReason: String
     let isRejected: Bool
@@ -96,6 +105,7 @@ struct VideoAnalysisReport {
     let resolutionWarning: String?
     let warnings: [String]
     let sourceOrientationLabel: String
+    let mathVerificationMaxDiff: Double
     let frameDiagnostics: [DiagnosticFrameSnapshot]
 }
 
@@ -140,7 +150,11 @@ final class VideoFileAnalyzer: ObservableObject {
             do {
                 let landmarker = try PoseLandmarkerFactory.makeLandmarker()
                 let model = try PoseLandmarkerFactory.loadClassifierModel()
-                let scalerMetadata = try PoseLandmarkerFactory.loadScalerMetadata()
+                let lrParams = try PoseLandmarkerFactory.loadExportedLRParameters()
+                let scalerMetadata = zip(
+                    lrParams.featureNames,
+                    zip(lrParams.means, lrParams.scales)
+                ).map { ($0.0, $0.1.0, $0.1.1) }
                 let asset = AVURLAsset(url: temporaryFileURL)
                 let videoTrack = try self.loadFirstVideoTrack(from: asset)
                 let durationSeconds = max(0, CMTimeGetSeconds(asset.duration))
@@ -289,7 +303,7 @@ final class VideoFileAnalyzer: ObservableObject {
                     frameCount: frameIndex,
                     analysisSeconds: analysisSeconds,
                     result: result,
-                    classOrder: model.classOrder,
+                    lrParams: lrParams,
                     scalerMetadata: scalerMetadata,
                     sourceOrientationLabel: Self.orientationName(cgOrientation),
                     frameDiagnostics: frameDiagnostics
@@ -521,6 +535,91 @@ final class VideoFileAnalyzer: ObservableObject {
         return translated.joined(separator: "; ")
     }
 
+    private static let plainFeatureLabels: [String: String] = [
+        "arm": "active arm",
+        "min_elbow_angle": "minimum elbow angle (deg)",
+        "max_elbow_angle": "maximum elbow angle (deg)",
+        "rom_elbow_angle": "elbow range of motion (deg)",
+        "mean_elbow_angle": "mean elbow angle (deg)",
+        "std_elbow_angle": "elbow angle variability (deg)",
+        "max_upper_arm_dev": "upper-arm lateral deviation (deg)",
+        "mean_upper_arm_dev": "mean upper-arm deviation (deg)",
+        "std_upper_arm_dev": "upper-arm deviation variability (deg)",
+        "max_wrist_lateral_dev": "wrist lateral deviation (m)",
+        "mean_wrist_lateral_dev": "mean wrist lateral deviation (m)",
+        "max_torso_dev": "torso lean (deg)",
+        "mean_torso_dev": "mean torso lean (deg)",
+        "std_torso_dev": "torso lean variability (deg)",
+        "max_shoulder_tilt": "shoulder tilt (deg)",
+        "mean_shoulder_tilt": "mean shoulder tilt (deg)",
+        "min_contra_elbow_angle": "contralateral minimum elbow angle (deg)",
+        "max_contra_elbow_angle": "contralateral maximum elbow angle (deg)",
+        "mean_contra_elbow_angle": "contralateral mean elbow angle (deg)",
+        "max_contra_upper_arm_dev": "contralateral upper-arm deviation (deg)",
+        "duration_sec": "rep duration (s)",
+        "rep_frames_count": "rep frame count",
+    ]
+
+    static func plainFeatureLabel(for feature: String) -> String {
+        plainFeatureLabels[feature] ?? feature.replacingOccurrences(of: "_", with: " ")
+    }
+
+    private static func explainPrediction(
+        formattedRow: [String: String],
+        predictedClass: String,
+        modelProbabilities: [Double],
+        lrParams: ExportedLRParameters
+    ) -> (topReasons: [FeatureContributionItem], maxProbDiff: Double) {
+        var standardized: [Double] = []
+        standardized.reserveCapacity(lrParams.featureNames.count)
+        for (index, name) in lrParams.featureNames.enumerated() {
+            let raw = (formattedRow[name] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let value: Double
+            if name == "arm" {
+                switch raw.lowercased() {
+                case "left", "0": value = 0
+                case "right", "1": value = 1
+                default: value = lrParams.medians[index]
+                }
+            } else if let parsed = Double(raw), parsed.isFinite {
+                value = parsed
+            } else {
+                value = lrParams.medians[index]
+            }
+            standardized.append((value - lrParams.means[index]) / lrParams.scales[index])
+        }
+
+        let logits = lrParams.coefficients.enumerated().map { classIndex, weights in
+            weights.enumerated().reduce(lrParams.intercepts[classIndex]) { partial, item in
+                partial + item.element * standardized[item.offset]
+            }
+        }
+        let peak = logits.max() ?? 0
+        let exps = logits.map { exp($0 - peak) }
+        let denom = exps.reduce(0, +)
+        let recomputedProbs = denom > 0 ? exps.map { $0 / denom } : []
+        let maxDiff = zip(recomputedProbs, modelProbabilities).map { abs($0 - $1) }.max() ?? 0
+
+        guard let targetClassIdx = lrParams.classes.firstIndex(of: predictedClass) else {
+            return ([], maxDiff)
+        }
+        let targetWeights = lrParams.coefficients[targetClassIdx]
+        let allContributions: [FeatureContributionItem] = lrParams.featureNames.enumerated().map { index, name in
+            let contrib = targetWeights[index] * standardized[index]
+            return FeatureContributionItem(
+                feature: name,
+                label: plainFeatureLabel(for: name),
+                contribution: contrib
+            )
+        }
+        let positiveSorted = allContributions.filter { $0.contribution > 0 }
+            .sorted { $0.contribution > $1.contribution }
+        let selected = positiveSorted.isEmpty
+            ? Array(allContributions.sorted { $0.contribution > $1.contribution }.prefix(3))
+            : Array(positiveSorted.prefix(3))
+        return (selected, maxDiff)
+    }
+
     private static func buildReport(
         fileName: String,
         measuredFps: Double,
@@ -529,7 +628,7 @@ final class VideoFileAnalyzer: ObservableObject {
         frameCount: Int,
         analysisSeconds: Double,
         result: CurlPipelineResult,
-        classOrder: [String],
+        lrParams: ExportedLRParameters,
         scalerMetadata: [(name: String, mean: Double, scale: Double)],
         sourceOrientationLabel: String,
         frameDiagnostics: [DiagnosticFrameSnapshot]
@@ -537,6 +636,7 @@ final class VideoFileAnalyzer: ObservableObject {
         let keptFeatures = result.features.filter {
             ($0.formattedRow["discard_reason"] ?? "").uppercased() != "ABORTED_RETURNED_TO_REST"
         }
+        let classOrder = lrParams.classes
         let displayOrder = ["good", "elbow", "hip_swing", "spine_shoulder"]
         let reps: [VideoRepItem] = zip(keptFeatures, result.predictions).enumerated().map { index, pair in
             let (feature, prediction) = pair
@@ -558,6 +658,12 @@ final class VideoFileAnalyzer: ObservableObject {
                     percent: Int((prob * 100).rounded())
                 )
             }
+            let explanation = Self.explainPrediction(
+                formattedRow: feature.formattedRow,
+                predictedClass: prediction.predictedClass,
+                modelProbabilities: prediction.probabilities,
+                lrParams: lrParams
+            )
             let featureItems = scalerMetadata.map { item in
                 let formattedVal: String
                 if item.name == "arm" {
@@ -584,6 +690,8 @@ final class VideoFileAnalyzer: ObservableObject {
                 topProbability: topProbability,
                 isUnsure: isUnsure,
                 classProbabilities: classProbabilities,
+                topReasons: explanation.topReasons,
+                probabilityVerificationDiff: explanation.maxProbDiff,
                 discardReason: rawReason,
                 plainDiscardReason: Self.plainDiscardReason(for: rawReason),
                 isRejected: isRejected,
@@ -670,6 +778,13 @@ final class VideoFileAnalyzer: ObservableObject {
             warnings.append("Included \(recoveredCount) occlusion-recovered row(s).")
         }
 
+        let mathVerificationMaxDiff = reps.map(\.probabilityVerificationDiff).max() ?? 0
+        if mathVerificationMaxDiff > 1e-6 {
+            warnings.append(
+                String(format: "Probability check mismatch (max diff %.6f).", mathVerificationMaxDiff)
+            )
+        }
+
         return VideoAnalysisReport(
             fileName: fileName,
             measuredFps: measuredFps,
@@ -684,6 +799,7 @@ final class VideoFileAnalyzer: ObservableObject {
             resolutionWarning: resolutionWarning,
             warnings: warnings,
             sourceOrientationLabel: sourceOrientationLabel,
+            mathVerificationMaxDiff: mathVerificationMaxDiff,
             frameDiagnostics: frameDiagnostics
         )
     }

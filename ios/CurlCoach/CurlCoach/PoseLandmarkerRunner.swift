@@ -2,6 +2,16 @@ import CurlCore
 import Foundation
 import MediaPipeTasksVision
 
+struct ExportedLRParameters {
+    let featureNames: [String]
+    let classes: [String]
+    let medians: [Double]
+    let means: [Double]
+    let scales: [Double]
+    let coefficients: [[Double]]
+    let intercepts: [Double]
+}
+
 enum PoseLandmarkerRunnerError: LocalizedError {
     case missingPoseModel
     case missingClassifierModel
@@ -52,6 +62,11 @@ enum PoseLandmarkerFactory {
     }
 
     static func loadScalerMetadata() throws -> [(name: String, mean: Double, scale: Double)] {
+        let params = try loadExportedLRParameters()
+        return zip(params.featureNames, zip(params.means, params.scales)).map { ($0.0, $0.1.0, $0.1.1) }
+    }
+
+    static func loadExportedLRParameters() throws -> ExportedLRParameters {
         guard let exportURL = Bundle.main.url(forResource: "lr_model_export", withExtension: "json") else {
             throw PoseLandmarkerRunnerError.missingClassifierModel
         }
@@ -59,14 +74,33 @@ enum PoseLandmarkerFactory {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let names = root["feature_names"] as? [String],
               let preprocessing = root["preprocessing"] as? [String: Any],
+              let medians = preprocessing["imputer_statistics"] as? [Double],
               let scaler = preprocessing["standard_scaler"] as? [String: Any],
               let means = scaler["mean"] as? [Double],
               let scales = scaler["scale"] as? [Double],
-              names.count == means.count,
-              names.count == scales.count else {
+              let classifier = root["classifier"] as? [String: Any],
+              let classes = classifier["classes"] as? [String],
+              let coefficients = classifier["coefficients"] as? [[Double]],
+              let intercepts = classifier["intercepts"] as? [Double],
+              names.count == 22,
+              medians.count == names.count,
+              means.count == names.count,
+              scales.count == names.count,
+              coefficients.count == classes.count,
+              intercepts.count == classes.count,
+              coefficients.allSatisfy({ $0.count == names.count }),
+              scales.allSatisfy({ $0.isFinite && $0 != 0 }) else {
             throw PoseLandmarkerRunnerError.missingClassifierModel
         }
-        return zip(names, zip(means, scales)).map { ($0.0, $0.1.0, $0.1.1) }
+        return ExportedLRParameters(
+            featureNames: names,
+            classes: classes,
+            medians: medians,
+            means: means,
+            scales: scales,
+            coefficients: coefficients,
+            intercepts: intercepts
+        )
     }
 
     static func makePose(_ result: PoseLandmarkerResult, frameIndex: Int, timestamp: Double) -> Pose {

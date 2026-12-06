@@ -315,6 +315,24 @@ private struct VideoReportView: View {
                                         }
                                     }
                                 }
+
+                                if !rep.isRejected && !rep.topReasons.isEmpty {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("Why this label (top 3)")
+                                            .font(.caption2.bold())
+                                            .foregroundStyle(.secondary)
+                                        ForEach(rep.topReasons) { reason in
+                                            HStack {
+                                                Text(reason.label)
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.secondary)
+                                                Spacer()
+                                                Text(String(format: "%+.2f", reason.contribution))
+                                                    .font(.caption2.bold().monospacedDigit())
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             .padding(8)
                             .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
@@ -367,6 +385,9 @@ private struct VideoReportView: View {
                     Text("Source orientation: \(report.sourceOrientationLabel)  •  MPImage: up")
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
+                    Text(String(format: "LR probability verification max diff: %.3e", report.mathVerificationMaxDiff))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(report.mathVerificationMaxDiff > 1e-6 ? .red : .secondary)
 
                     ForEach(report.frameDiagnostics) { snap in
                         VStack(alignment: .leading, spacing: 6) {
