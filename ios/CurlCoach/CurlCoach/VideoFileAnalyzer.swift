@@ -100,14 +100,46 @@ struct AnalysisStageTiming: Codable {
     let buildConfiguration: String
 }
 
-struct VideoAnalysisReport {
+struct SetDeviationItem: Identifiable, Codable {
+    var id: String { feature }
+    let feature: String
+    let label: String
+    let setValue: Double
+    let trainingGoodValue: Double
+    let direction: String
+    let zScore: Double
+}
+
+struct BorderlineRepItem: Identifiable, Codable {
+    var id: String { "\(rep)-\(arm)" }
+    let rep: String
+    let arm: String
+    let predictedClass: String
+    let displayClassLabel: String
+    let confidencePercent: Int
+}
+
+struct SetFeedbackItem: Codable {
+    let verdict: String
+    let topDeviations: [SetDeviationItem]
+    let borderlineReps: [BorderlineRepItem]
+    let rejectedReps: [VideoRejectedRepItem]
+    let sessionCaveat: String
+    let caveat: String
+}
+
+struct VideoAnalysisReport: Identifiable {
+    let id: UUID
+    let analyzedAt: Date
     let fileName: String
+    let scopeNote: String
     let measuredFps: Double
     let pixelSize: CGSize
     let sourceSize: CGSize
     let frameCount: Int
     let analysisSeconds: Double
     let timing: AnalysisStageTiming
+    let feedback: SetFeedbackItem
     let reps: [VideoRepItem]
     let rejectedReps: [VideoRejectedRepItem]
     let classCounts: [VideoClassCount]
@@ -117,6 +149,148 @@ struct VideoAnalysisReport {
     let sourceOrientationLabel: String
     let mathVerificationMaxDiff: Double
     let frameDiagnostics: [DiagnosticFrameSnapshot]
+}
+
+struct SavedVideoAnalysisRun: Identifiable, Codable {
+    let id: UUID
+    let analyzedAt: Date
+    let fileName: String
+    let scopeNote: String
+    let measuredFps: Double
+    let pixelWidth: Double
+    let pixelHeight: Double
+    let sourceWidth: Double
+    let sourceHeight: Double
+    let frameCount: Int
+    let analysisSeconds: Double
+    let timing: AnalysisStageTiming
+    let feedback: SetFeedbackItem
+    let reps: [VideoRepItem]
+    let rejectedReps: [VideoRejectedRepItem]
+    let classCounts: [VideoClassCount]
+    let lowFpsWarning: String?
+    let resolutionWarning: String?
+    let warnings: [String]
+    let sourceOrientationLabel: String
+    let mathVerificationMaxDiff: Double
+
+    func toReport() -> VideoAnalysisReport {
+        VideoAnalysisReport(
+            id: id,
+            analyzedAt: analyzedAt,
+            fileName: fileName,
+            scopeNote: scopeNote,
+            measuredFps: measuredFps,
+            pixelSize: CGSize(width: pixelWidth, height: pixelHeight),
+            sourceSize: CGSize(width: sourceWidth, height: sourceHeight),
+            frameCount: frameCount,
+            analysisSeconds: analysisSeconds,
+            timing: timing,
+            feedback: feedback,
+            reps: reps,
+            rejectedReps: rejectedReps,
+            classCounts: classCounts,
+            lowFpsWarning: lowFpsWarning,
+            resolutionWarning: resolutionWarning,
+            warnings: warnings,
+            sourceOrientationLabel: sourceOrientationLabel,
+            mathVerificationMaxDiff: mathVerificationMaxDiff,
+            frameDiagnostics: []
+        )
+    }
+}
+
+extension VideoAnalysisReport {
+    func toSavedRun() -> SavedVideoAnalysisRun {
+        SavedVideoAnalysisRun(
+            id: id,
+            analyzedAt: analyzedAt,
+            fileName: fileName,
+            scopeNote: scopeNote,
+            measuredFps: measuredFps,
+            pixelWidth: Double(pixelSize.width),
+            pixelHeight: Double(pixelSize.height),
+            sourceWidth: Double(sourceSize.width),
+            sourceHeight: Double(sourceSize.height),
+            frameCount: frameCount,
+            analysisSeconds: analysisSeconds,
+            timing: timing,
+            feedback: feedback,
+            reps: reps,
+            rejectedReps: rejectedReps,
+            classCounts: classCounts,
+            lowFpsWarning: lowFpsWarning,
+            resolutionWarning: resolutionWarning,
+            warnings: warnings,
+            sourceOrientationLabel: sourceOrientationLabel,
+            mathVerificationMaxDiff: mathVerificationMaxDiff
+        )
+    }
+}
+
+final class VideoHistoryStore: ObservableObject {
+    @Published private(set) var runs: [SavedVideoAnalysisRun] = []
+    @Published private(set) var storageError: String?
+
+    private let fileURL: URL
+
+    init() {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let dir = appSupport.appendingPathComponent("CurlCoach", isDirectory: true)
+        self.fileURL = dir.appendingPathComponent("history_runs.json")
+        load()
+    }
+
+    func load() {
+        do {
+            guard FileManager.default.fileExists(atPath: fileURL.path) else {
+                runs = []
+                return
+            }
+            let data = try Data(contentsOf: fileURL)
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            runs = try decoder.decode([SavedVideoAnalysisRun].self, from: data)
+                .sorted { $0.analyzedAt > $1.analyzedAt }
+            storageError = nil
+        } catch {
+            storageError = "Could not load local history: \(error.localizedDescription)"
+        }
+    }
+
+    func save(report: VideoAnalysisReport) {
+        let entry = report.toSavedRun()
+        runs.removeAll { $0.id == entry.id }
+        runs.insert(entry, at: 0)
+        persist()
+    }
+
+    func delete(id: UUID) {
+        runs.removeAll { $0.id == id }
+        persist()
+    }
+
+    func clearAll() {
+        runs.removeAll()
+        persist()
+    }
+
+    private func persist() {
+        do {
+            let dir = fileURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(runs)
+            try data.write(to: fileURL, options: .atomic)
+            storageError = nil
+        } catch {
+            storageError = "Could not save local history: \(error.localizedDescription)"
+        }
+    }
 }
 
 final class VideoFileAnalyzer: ObservableObject {
@@ -130,6 +304,35 @@ final class VideoFileAnalyzer: ObservableObject {
     static let buildConfigurationName = "Release"
     #endif
 
+    static let evaluationScopeNote = "unweighted, supinated grip, face-on camera, review mode"
+    static let feedbackSessionCaveat = "Training good reps come from one recording session, so differences can reflect that session as well as form."
+    static let feedbackCaveat = "This shows how this set differs from the training data. It does not prove what caused it. Built for unweighted, face-on curls."
+
+    /// Reference stats from read-only `models/curl_good_reference.json` (200 training good reps).
+    private static let goodReferenceStats: [(feature: String, mean: Double, std: Double)] = [
+        ("min_elbow_angle", 73.09135, 8.702019),
+        ("max_elbow_angle", 150.56275, 10.318545),
+        ("rom_elbow_angle", 77.47085, 5.751413),
+        ("mean_elbow_angle", 95.7031, 10.654852),
+        ("std_elbow_angle", 24.30155, 2.326188),
+        ("max_upper_arm_dev", 19.19235, 1.943243),
+        ("mean_upper_arm_dev", 14.0081, 2.306862),
+        ("std_upper_arm_dev", 2.54105, 0.936289),
+        ("max_wrist_lateral_dev", 0.04775, 0.012895),
+        ("mean_wrist_lateral_dev", 0.02265, 0.011582),
+        ("max_torso_dev", 14.28215, 0.248408),
+        ("mean_torso_dev", 13.60215, 0.299722),
+        ("std_torso_dev", 0.4127, 0.24149),
+        ("max_shoulder_tilt", 1.53085, 0.344631),
+        ("mean_shoulder_tilt", 0.67205, 0.208296),
+        ("min_contra_elbow_angle", 73.09135, 8.702019),
+        ("max_contra_elbow_angle", 152.6536, 17.807872),
+        ("mean_contra_elbow_angle", 97.14405, 4.534471),
+        ("max_contra_upper_arm_dev", 19.1771, 1.933985),
+        ("duration_sec", 2.108985, 0.280806),
+        ("rep_frames_count", 127.29, 16.815759),
+    ]
+
     @Published private(set) var isAnalyzing = false
     @Published private(set) var progress: Double = 0
     @Published private(set) var status = "Choose a video from Photos or Files."
@@ -140,7 +343,11 @@ final class VideoFileAnalyzer: ObservableObject {
     private var cancelled = false
     private weak var currentReader: AVAssetReader?
 
-    func analyze(temporaryFileURL: URL, displayName: String) {
+    func analyze(
+        temporaryFileURL: URL,
+        displayName: String,
+        onComplete: ((VideoAnalysisReport) -> Void)? = nil
+    ) {
         stateLock.lock()
         cancelled = false
         stateLock.unlock()
@@ -366,6 +573,7 @@ final class VideoFileAnalyzer: ObservableObject {
                     self.isAnalyzing = false
                     self.report = builtReport
                     self.status = "Done — \(scoredCount) scored rep(s)"
+                    onComplete?(builtReport)
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -837,14 +1045,24 @@ final class VideoFileAnalyzer: ObservableObject {
             )
         }
 
+        let feedback = Self.buildFeedback(
+            reps: reps,
+            rejectedReps: rejectedReps,
+            keptFeatures: keptFeatures
+        )
+
         return VideoAnalysisReport(
+            id: UUID(),
+            analyzedAt: Date(),
             fileName: fileName,
+            scopeNote: Self.evaluationScopeNote,
             measuredFps: measuredFps,
             pixelSize: pixelSize,
             sourceSize: sourceSize,
             frameCount: frameCount,
             analysisSeconds: analysisSeconds,
             timing: timing,
+            feedback: feedback,
             reps: reps,
             rejectedReps: rejectedReps,
             classCounts: classCounts,
@@ -855,6 +1073,225 @@ final class VideoFileAnalyzer: ObservableObject {
             mathVerificationMaxDiff: mathVerificationMaxDiff,
             frameDiagnostics: frameDiagnostics
         )
+    }
+
+    private static func faultLabel(for rawClass: String) -> String {
+        switch rawClass {
+        case "hip_swing": return "hip swing"
+        case "elbow": return "elbow flare"
+        case "spine_shoulder": return "spine/shoulder tilt"
+        default: return rawClass.replacingOccurrences(of: "_", with: " ")
+        }
+    }
+
+    private static func joinEnglish(_ parts: [String]) -> String {
+        switch parts.count {
+        case 0: return ""
+        case 1: return parts[0]
+        case 2: return "\(parts[0]) and \(parts[1])"
+        default: return parts.dropLast().joined(separator: ", ") + ", and \(parts.last ?? "")"
+        }
+    }
+
+    private static func median(of values: [Double]) -> Double? {
+        guard !values.isEmpty else { return nil }
+        let sorted = values.sorted()
+        let mid = sorted.count / 2
+        if sorted.count.isMultiple(of: 2) {
+            return (sorted[mid - 1] + sorted[mid]) / 2.0
+        }
+        return sorted[mid]
+    }
+
+    private static func roundValue(_ value: Double, decimals: Int) -> Double {
+        let factor = pow(10.0, Double(decimals))
+        return (value * factor).rounded() / factor
+    }
+
+    private static func buildFeedback(
+        reps: [VideoRepItem],
+        rejectedReps: [VideoRejectedRepItem],
+        keptFeatures: [CurlFeatureRecord]
+    ) -> SetFeedbackItem {
+        let scoredRows = reps.filter { !$0.isRejected }
+        let totalScored = scoredRows.count
+        var scoredCounts: [String: Int] = [:]
+        for rep in scoredRows {
+            scoredCounts[rep.predictedClass, default: 0] += 1
+        }
+        let goodCount = scoredCounts["good", default: 0]
+        let faultClasses = scoredCounts.filter { $0.key != "good" && $0.value > 0 }
+        let sortedFaultParts = faultClasses
+            .sorted { lhs, rhs in
+                if lhs.value != rhs.value { return lhs.value > rhs.value }
+                return lhs.key < rhs.key
+            }
+            .map { "\($0.value) \(faultLabel(for: $0.key))" }
+
+        var verdict: String
+        if totalScored == 0 {
+            if !rejectedReps.isEmpty {
+                let s = rejectedReps.count == 1 ? "" : "s"
+                verdict = "No reps were scored; \(rejectedReps.count) rep\(s) not scored."
+            } else {
+                verdict = "No reps were scored."
+            }
+        } else if faultClasses.isEmpty {
+            let s = totalScored == 1 ? "" : "s"
+            verdict = "All \(totalScored) rep\(s) looked like good form."
+            if !rejectedReps.isEmpty {
+                let rs = rejectedReps.count == 1 ? "" : "s"
+                verdict += " (\(rejectedReps.count) rep\(rs) not scored)"
+            }
+        } else if goodCount == 0 {
+            verdict = "0 of \(totalScored) reps looked like good form; \(joinEnglish(sortedFaultParts))."
+            if !rejectedReps.isEmpty {
+                let rs = rejectedReps.count == 1 ? "" : "s"
+                verdict += " (\(rejectedReps.count) rep\(rs) not scored)"
+            }
+        } else {
+            let s = totalScored == 1 ? "" : "s"
+            verdict = "\(goodCount) of \(totalScored) rep\(s) looked like good form; \(joinEnglish(sortedFaultParts))."
+            if !rejectedReps.isEmpty {
+                let rs = rejectedReps.count == 1 ? "" : "s"
+                verdict += " (\(rejectedReps.count) rep\(rs) not scored)"
+            }
+        }
+
+        // Top 3 deviations vs training good form (matching src/inference/feedback.py:219-268).
+        var scoredDeviations: [SetDeviationItem] = []
+        for stat in goodReferenceStats {
+            guard stat.std > 0 else { continue }
+            let vals = keptFeatures.compactMap { rec -> Double? in
+                guard let raw = rec.formattedRow[stat.feature],
+                      let parsed = Double(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+                      parsed.isFinite else { return nil }
+                return parsed
+            }
+            guard let setMedian = median(of: vals) else { continue }
+            let z = (setMedian - stat.mean) / stat.std
+            scoredDeviations.append(
+                SetDeviationItem(
+                    feature: stat.feature,
+                    label: plainFeatureLabel(for: stat.feature),
+                    setValue: roundValue(setMedian, decimals: 4),
+                    trainingGoodValue: roundValue(stat.mean, decimals: 4),
+                    direction: z > 0 ? "higher" : "lower",
+                    zScore: roundValue(abs(z), decimals: 3)
+                )
+            )
+        }
+        scoredDeviations.sort { $0.zScore > $1.zScore }
+        var topDeviations = Array(scoredDeviations.prefix(3))
+        let top3Features = Set(topDeviations.map(\.feature))
+        let top5Features = Set(scoredDeviations.prefix(5).map(\.feature))
+        if !top3Features.contains("duration_sec"),
+           top5Features.contains("duration_sec"),
+           topDeviations.count == 3,
+           let durationEntry = scoredDeviations.first(where: { $0.feature == "duration_sec" }) {
+            topDeviations[2] = durationEntry
+        }
+
+        let borderlineReps: [BorderlineRepItem] = scoredRows.compactMap { rep in
+            guard rep.topProbability < Self.unsureProbabilityThreshold else { return nil }
+            return BorderlineRepItem(
+                rep: rep.repNumber,
+                arm: rep.arm,
+                predictedClass: rep.predictedClass,
+                displayClassLabel: rep.displayClassLabel,
+                confidencePercent: rep.confidencePercent
+            )
+        }
+
+        return SetFeedbackItem(
+            verdict: verdict,
+            topDeviations: topDeviations,
+            borderlineReps: borderlineReps,
+            rejectedReps: rejectedReps,
+            sessionCaveat: Self.feedbackSessionCaveat,
+            caveat: Self.feedbackCaveat
+        )
+    }
+
+    static func exportResultsFiles(for report: VideoAnalysisReport) throws -> [URL] {
+        let stamp = Int(Date().timeIntervalSince1970)
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let jsonData = try encoder.encode(report.toSavedRun())
+        let jsonURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("curlcoach_results_\(stamp).json")
+        try jsonData.write(to: jsonURL, options: .atomic)
+
+        let featureNames = report.reps.first?.features.map(\.name) ?? []
+        var headers = [
+            "rep_number",
+            "arm",
+            "predicted_class",
+            "display_class",
+            "unsure",
+            "top_probability",
+            "prob_good",
+            "prob_elbow",
+            "prob_hip_swing",
+            "prob_spine_shoulder",
+            "discard_reason",
+            "start_time_sec",
+            "end_time_sec",
+            "top_reason_1",
+            "top_reason_2",
+            "top_reason_3",
+        ]
+        headers.append(contentsOf: featureNames)
+
+        func csvEscape(_ value: String) -> String {
+            if value.contains(",") || value.contains("\"") || value.contains("\n") {
+                return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            }
+            return value
+        }
+
+        var csvLines: [String] = [headers.map(csvEscape).joined(separator: ",")]
+        for rep in report.reps {
+            let probMap = Dictionary(uniqueKeysWithValues: rep.classProbabilities.map { ($0.rawClass, $0.probability) })
+            let reasons = rep.topReasons.map { r in
+                String(format: "%@ (%+.3f)", locale: Locale(identifier: "en_US_POSIX"), r.label, r.contribution)
+            }
+            let r1 = reasons.indices.contains(0) ? reasons[0] : ""
+            let r2 = reasons.indices.contains(1) ? reasons[1] : ""
+            let r3 = reasons.indices.contains(2) ? reasons[2] : ""
+
+            var rowValues: [String] = [
+                rep.repNumber,
+                rep.arm,
+                rep.predictedClass,
+                rep.displayClassLabel,
+                rep.isUnsure ? "true" : "false",
+                String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), rep.topProbability),
+                String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), probMap["good"] ?? 0),
+                String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), probMap["elbow"] ?? 0),
+                String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), probMap["hip_swing"] ?? 0),
+                String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), probMap["spine_shoulder"] ?? 0),
+                rep.discardReason,
+                rep.startTimeSec,
+                rep.endTimeSec,
+                r1,
+                r2,
+                r3,
+            ]
+            let featMap = Dictionary(uniqueKeysWithValues: rep.features.map { ($0.name, $0.value) })
+            for fname in featureNames {
+                rowValues.append(featMap[fname] ?? "")
+            }
+            csvLines.append(rowValues.map(csvEscape).joined(separator: ","))
+        }
+
+        let csvURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("curlcoach_results_\(stamp).csv")
+        try csvLines.joined(separator: "\n").write(to: csvURL, atomically: true, encoding: .utf8)
+
+        return [jsonURL, csvURL]
     }
 
     private static func orientationName(_ orientation: CGImagePropertyOrientation) -> String {

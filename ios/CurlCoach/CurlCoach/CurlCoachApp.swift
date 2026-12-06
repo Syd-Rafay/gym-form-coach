@@ -7,10 +7,11 @@ import UniformTypeIdentifiers
 struct CurlCoachApp: App {
     @StateObject private var capture = WorkoutCapture()
     @StateObject private var videoAnalyzer = VideoFileAnalyzer()
+    @StateObject private var historyStore = VideoHistoryStore()
 
     var body: some Scene {
         WindowGroup {
-            ContentView(capture: capture, videoAnalyzer: videoAnalyzer)
+            ContentView(capture: capture, videoAnalyzer: videoAnalyzer, historyStore: historyStore)
                 .preferredColorScheme(.light)
         }
     }
@@ -19,6 +20,7 @@ struct CurlCoachApp: App {
 private enum AppMode: String, CaseIterable, Identifiable {
     case live = "Live Camera"
     case video = "Analyze Video"
+    case history = "History"
 
     var id: String { rawValue }
 }
@@ -26,6 +28,7 @@ private enum AppMode: String, CaseIterable, Identifiable {
 private struct ContentView: View {
     @ObservedObject var capture: WorkoutCapture
     @ObservedObject var videoAnalyzer: VideoFileAnalyzer
+    @ObservedObject var historyStore: VideoHistoryStore
     @State private var mode: AppMode = .live
 
     var body: some View {
@@ -44,7 +47,9 @@ private struct ContentView: View {
             case .live:
                 LiveCameraView(capture: capture)
             case .video:
-                VideoAnalysisView(analyzer: videoAnalyzer)
+                VideoAnalysisView(analyzer: videoAnalyzer, historyStore: historyStore)
+            case .history:
+                HistoryView(historyStore: historyStore)
             }
         }
         .padding()
@@ -99,6 +104,7 @@ private struct LiveCameraView: View {
 
 private struct VideoAnalysisView: View {
     @ObservedObject var analyzer: VideoFileAnalyzer
+    @ObservedObject var historyStore: VideoHistoryStore
     @State private var showingPhotoPicker = false
     @State private var showingFileImporter = false
 
@@ -146,7 +152,9 @@ private struct VideoAnalysisView: View {
         .sheet(isPresented: $showingPhotoPicker) {
             PhotoVideoPicker(
                 onPick: { tempURL, displayName in
-                    analyzer.analyze(temporaryFileURL: tempURL, displayName: displayName)
+                    analyzer.analyze(temporaryFileURL: tempURL, displayName: displayName) { saved in
+                        historyStore.save(report: saved)
+                    }
                 },
                 onError: { message in
                     analyzer.reportError(message)
@@ -168,7 +176,9 @@ private struct VideoAnalysisView: View {
                     .appendingPathComponent("\(UUID().uuidString)_\(displayName)")
                 do {
                     try FileManager.default.copyItem(at: url, to: tempURL)
-                    analyzer.analyze(temporaryFileURL: tempURL, displayName: displayName)
+                    analyzer.analyze(temporaryFileURL: tempURL, displayName: displayName) { saved in
+                        historyStore.save(report: saved)
+                    }
                 } catch {
                     analyzer.reportError("Could not copy selected file: \(error.localizedDescription)")
                 }
@@ -188,8 +198,11 @@ private struct VideoReportView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(report.fileName)
-                        .font(.headline)
+                    Text("Review Complete")
+                        .font(.title3.bold())
+                    Text("\(report.fileName) • \(report.reps.count) reps detected")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Text(
                         String(
                             format: "Measured FPS: %.1f  •  Processed: %d×%d (Source: %d×%d)",
@@ -223,6 +236,101 @@ private struct VideoReportView: View {
                     )
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+
+                Text("Evaluation Scope: \(report.scopeNote)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Set Feedback")
+                        .font(.subheadline.bold())
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Set Verdict")
+                            .font(.caption2.bold())
+                            .foregroundStyle(.secondary)
+                        Text(report.feedback.verdict)
+                            .font(.caption.weight(.medium))
+                    }
+
+                    if !report.feedback.topDeviations.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Key Differences vs. Training Good Form")
+                                .font(.caption2.bold())
+                                .foregroundStyle(.secondary)
+                            ForEach(report.feedback.topDeviations) { dev in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack {
+                                        Text(dev.label)
+                                            .font(.caption.weight(.medium))
+                                        Spacer()
+                                        Text(dev.direction.uppercased())
+                                            .font(.caption2.bold())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Text(
+                                        String(
+                                            format: "this set: %.4g, training good reps: %.4g",
+                                            dev.setValue,
+                                            dev.trainingGoodValue
+                                        )
+                                    )
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                }
+                                .padding(8)
+                                .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                            }
+                            Text(report.feedback.sessionCaveat)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Borderline Reps (< 60% confidence)")
+                            .font(.caption2.bold())
+                            .foregroundStyle(.secondary)
+                        if report.feedback.borderlineReps.isEmpty {
+                            Text("None detected (all reps had ≥ 60% confidence)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(report.feedback.borderlineReps) { item in
+                                Text("Rep #\(item.rep) (\(item.arm)): \(item.predictedClass) (\(item.confidencePercent)%)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Rejected Reps (Not Scored)")
+                            .font(.caption2.bold())
+                            .foregroundStyle(.secondary)
+                        if report.feedback.rejectedReps.isEmpty {
+                            Text("None skipped. Every rep was scored by the model.")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(report.feedback.rejectedReps) { rep in
+                                Text("Rep #\(rep.repNumber) (\(rep.arm)): \(rep.plainReason)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+
+                    Text(report.feedback.caveat)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
@@ -353,47 +461,40 @@ private struct VideoReportView: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Rejected Reps (Not Scored)")
-                        .font(.subheadline.bold())
-                    if report.rejectedReps.isEmpty {
-                        Text("None skipped. Every rep was scored by the model.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(report.rejectedReps) { rep in
-                            Text("Rep #\(rep.repNumber) (\(rep.arm)): \(rep.plainReason)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(8)
-                                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                HStack(spacing: 10) {
+                    Button("Export Results (JSON + CSV)") {
+                        do {
+                            let urls = try VideoFileAnalyzer.exportResultsFiles(for: report)
+                            shareItem = ShareFileItem(urls: urls)
+                            exportError = nil
+                        } catch {
+                            exportError = error.localizedDescription
                         }
                     }
+                    .buttonStyle(.borderedProminent)
                 }
 
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("Diagnostics")
-                            .font(.subheadline.bold())
-                        Spacer()
-                        Button("Share JSON + Images") {
-                            do {
-                                let urls = try VideoFileAnalyzer.exportDiagnosticsFiles(for: report)
-                                shareItem = ShareFileItem(urls: urls)
-                                exportError = nil
-                            } catch {
-                                exportError = error.localizedDescription
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                    }
+                if let exportError {
+                    Text(exportError)
+                        .font(.caption2)
+                        .foregroundStyle(.red)
+                }
 
-                    if let exportError {
-                        Text(exportError)
-                            .font(.caption2)
-                            .foregroundStyle(.red)
-                    }
+                DisclosureGroup("Diagnostics") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Spacer()
+                            Button("Share JSON + Images") {
+                                do {
+                                    let urls = try VideoFileAnalyzer.exportDiagnosticsFiles(for: report)
+                                    shareItem = ShareFileItem(urls: urls)
+                                    exportError = nil
+                                } catch {
+                                    exportError = error.localizedDescription
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                        }
 
                     Text("Source orientation: \(report.sourceOrientationLabel)  •  MPImage: up")
                         .font(.caption2.monospaced())
@@ -489,11 +590,168 @@ private struct VideoReportView: View {
                         .padding(8)
                         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
                     }
+                    }
                 }
+                .font(.subheadline.bold())
+                .padding(12)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
             }
         }
         .sheet(item: $shareItem) { item in
             ShareSheet(activityItems: item.urls)
+        }
+    }
+}
+
+private struct HistoryView: View {
+    @ObservedObject var historyStore: VideoHistoryStore
+    @State private var selectedRun: SavedVideoAnalysisRun?
+
+    private var totalReps: Int {
+        historyStore.runs.reduce(0) { $0 + $1.reps.count }
+    }
+
+    private var totalScoredReps: Int {
+        historyStore.runs.reduce(0) { acc, run in
+            acc + run.reps.filter { !$0.isRejected }.count
+        }
+    }
+
+    private var totalGoodReps: Int {
+        historyStore.runs.reduce(0) { acc, run in
+            acc + (run.classCounts.first(where: { $0.id == "good" })?.count ?? 0)
+        }
+    }
+
+    private var goodSharePercent: Int {
+        guard totalScoredReps > 0 else { return 0 }
+        return Int((Double(totalGoodReps) / Double(totalScoredReps) * 100).rounded())
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Workout History & Saved Runs")
+                        .font(.headline)
+                    Text("Saved locally on this phone (no network). Tap a run to open Set Summary.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let error = historyStore.storageError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("TOTAL REPS")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text("\(totalReps)")
+                            .font(.title3.bold().monospacedDigit())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("GOOD FORM")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text("\(goodSharePercent)%")
+                            .font(.title3.bold().monospacedDigit())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SAVED RUNS")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text("\(historyStore.runs.count)")
+                            .font(.title3.bold().monospacedDigit())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                }
+
+                if historyStore.runs.isEmpty {
+                    Text("No workout runs recorded yet. Analyze a video to save runs here.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                } else {
+                    HStack {
+                        Text("Saved Evaluation Runs")
+                            .font(.subheadline.bold())
+                        Spacer()
+                        Button("Clear All", role: .destructive) {
+                            historyStore.clearAll()
+                        }
+                        .font(.caption)
+                    }
+
+                    ForEach(historyStore.runs) { run in
+                        let good = run.classCounts.first(where: { $0.id == "good" })?.count ?? 0
+                        let scored = run.reps.filter { !$0.isRejected }.count
+                        HStack {
+                            Button {
+                                selectedRun = run
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(run.fileName)
+                                        .font(.caption.bold())
+                                        .foregroundStyle(.primary)
+                                    Text(run.analyzedAt.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                    Text(
+                                        run.rejectedReps.isEmpty
+                                            ? "\(good) / \(scored) good form reps"
+                                            : "\(run.rejectedReps.count) reps not scored"
+                                    )
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button(role: .destructive) {
+                                historyStore.delete(id: run.id)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.caption)
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                        .padding(10)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+            }
+        }
+        .sheet(item: $selectedRun) { run in
+            NavigationView {
+                VideoReportView(report: run.toReport())
+                    .padding()
+                    .navigationTitle("Set Summary")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") {
+                                selectedRun = nil
+                            }
+                        }
+                    }
+            }
         }
     }
 }
