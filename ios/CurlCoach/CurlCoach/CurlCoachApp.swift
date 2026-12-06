@@ -203,12 +203,25 @@ private struct VideoReportView: View {
                     .font(.caption.monospacedDigit())
                     Text(
                         String(
-                            format: "Frames: %d  •  Analysis time: %.2f s",
+                            format: "Frames: %d  •  Total: %.2f s  •  Build: %@",
                             report.frameCount,
-                            report.analysisSeconds
+                            report.timing.totalSeconds,
+                            report.timing.buildConfiguration
                         )
                     )
                     .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    Text(
+                        String(
+                            format: "Timing — Decode: %.2fs · Pose: %.2fs · Features: %.3fs · Classify: %.4fs · Total: %.2fs",
+                            report.timing.decodeSeconds,
+                            report.timing.poseSeconds,
+                            report.timing.featuresSeconds,
+                            report.timing.classifySeconds,
+                            report.timing.totalSeconds
+                        )
+                    )
+                    .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

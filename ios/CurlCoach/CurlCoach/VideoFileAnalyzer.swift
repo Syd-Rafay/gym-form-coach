@@ -91,6 +91,15 @@ struct VideoClassCount: Identifiable, Codable {
     let fraction: Double
 }
 
+struct AnalysisStageTiming: Codable {
+    let decodeSeconds: Double
+    let poseSeconds: Double
+    let featuresSeconds: Double
+    let classifySeconds: Double
+    let totalSeconds: Double
+    let buildConfiguration: String
+}
+
 struct VideoAnalysisReport {
     let fileName: String
     let measuredFps: Double
@@ -98,6 +107,7 @@ struct VideoAnalysisReport {
     let sourceSize: CGSize
     let frameCount: Int
     let analysisSeconds: Double
+    let timing: AnalysisStageTiming
     let reps: [VideoRepItem]
     let rejectedReps: [VideoRejectedRepItem]
     let classCounts: [VideoClassCount]
@@ -113,6 +123,12 @@ final class VideoFileAnalyzer: ObservableObject {
     /// Named threshold matching laptop `src/inference/feedback.py:178` (< 0.60 borderline cutoff).
     /// Not tuned on any video; no calibration or accuracy claim implied.
     static let unsureProbabilityThreshold: Double = 0.60
+
+    #if DEBUG
+    static let buildConfigurationName = "Debug"
+    #else
+    static let buildConfigurationName = "Release"
+    #endif
 
     @Published private(set) var isAnalyzing = false
     @Published private(set) var progress: Double = 0
@@ -191,6 +207,8 @@ final class VideoFileAnalyzer: ObservableObject {
                 var frameDiagnostics: [DiagnosticFrameSnapshot] = []
                 let ciContext = CIContext(options: [.useSoftwareRenderer: false])
                 let renderColorSpace = CGColorSpaceCreateDeviceRGB()
+                var decodeSeconds: Double = 0
+                var poseSeconds: Double = 0
 
                 DispatchQueue.main.async {
                     self.status = "Processing frames…"
@@ -199,16 +217,24 @@ final class VideoFileAnalyzer: ObservableObject {
                 while !self.isCancelled() {
                     var reachedEnd = false
                     autoreleasepool {
+                        let decodeIterStart = CFAbsoluteTimeGetCurrent()
                         guard let sampleBuffer = output.copyNextSampleBuffer() else {
+                            decodeSeconds += CFAbsoluteTimeGetCurrent() - decodeIterStart
                             reachedEnd = true
                             return
                         }
-                        guard let rawPixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+                        guard let rawPixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
+                            decodeSeconds += CFAbsoluteTimeGetCurrent() - decodeIterStart
+                            return
+                        }
                         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
                         if firstTimestamp == nil { firstTimestamp = pts }
                         let elapsed = CMTimeSubtract(pts, firstTimestamp ?? pts)
                         let seconds = CMTimeGetSeconds(elapsed)
-                        guard seconds.isFinite, seconds >= 0 else { return }
+                        guard seconds.isFinite, seconds >= 0 else {
+                            decodeSeconds += CFAbsoluteTimeGetCurrent() - decodeIterStart
+                            return
+                        }
 
                         let milliseconds = max(lastTimestampMilliseconds + 1, Int(seconds * 1000))
                         lastTimestampMilliseconds = milliseconds
@@ -224,6 +250,9 @@ final class VideoFileAnalyzer: ObservableObject {
                                 ciContext: ciContext,
                                 fallbackColorSpace: renderColorSpace
                             )
+                            decodeSeconds += CFAbsoluteTimeGetCurrent() - decodeIterStart
+
+                            let poseIterStart = CFAbsoluteTimeGetCurrent()
                             let image = try MPImage(pixelBuffer: processedBuffer, orientation: .up)
                             let result = try landmarker.detect(
                                 videoFrame: image,
@@ -234,6 +263,7 @@ final class VideoFileAnalyzer: ObservableObject {
                                 frameIndex: frameIndex,
                                 timestamp: Double(milliseconds) / 1000
                             )
+                            poseSeconds += CFAbsoluteTimeGetCurrent() - poseIterStart
                             poses.append(pose)
                             if frameIndex == 1 || frameIndex == 300 {
                                 let snapshot = Self.captureFrameDiagnostics(
@@ -280,6 +310,7 @@ final class VideoFileAnalyzer: ObservableObject {
                     self.status = "Running CurlCore analysis on \(frameIndex) frames…"
                 }
 
+                let pipelineStart = CFAbsoluteTimeGetCurrent()
                 let result = try CurlPipeline.run(
                     CurlPipelineInput(
                         poses: poses,
@@ -292,16 +323,36 @@ final class VideoFileAnalyzer: ObservableObject {
                     ),
                     model: model
                 )
+                let pipelineSeconds = CFAbsoluteTimeGetCurrent() - pipelineStart
+
+                let classifyStart = CFAbsoluteTimeGetCurrent()
+                let keptForTiming = result.features.filter {
+                    ($0.formattedRow["discard_reason"] ?? "").uppercased() != "ABORTED_RETURNED_TO_REST"
+                }
+                for feature in keptForTiming {
+                    _ = try model.predict(feature.formattedRow)
+                }
+                let classifyOnlySeconds = CFAbsoluteTimeGetCurrent() - classifyStart
+                let featuresSeconds = max(0, pipelineSeconds - classifyOnlySeconds)
 
                 let measuredFps = Self.measureFPS(from: timestampsSec)
-                let analysisSeconds = CFAbsoluteTimeGetCurrent() - wallStart
+                let totalSeconds = CFAbsoluteTimeGetCurrent() - wallStart
+                let stageTiming = AnalysisStageTiming(
+                    decodeSeconds: decodeSeconds,
+                    poseSeconds: poseSeconds,
+                    featuresSeconds: featuresSeconds,
+                    classifySeconds: classifyOnlySeconds,
+                    totalSeconds: totalSeconds,
+                    buildConfiguration: Self.buildConfigurationName
+                )
                 let builtReport = Self.buildReport(
                     fileName: displayName,
                     measuredFps: measuredFps,
                     pixelSize: processedSize,
                     sourceSize: uprightSize,
                     frameCount: frameIndex,
-                    analysisSeconds: analysisSeconds,
+                    analysisSeconds: totalSeconds,
+                    timing: stageTiming,
                     result: result,
                     lrParams: lrParams,
                     scalerMetadata: scalerMetadata,
@@ -627,6 +678,7 @@ final class VideoFileAnalyzer: ObservableObject {
         sourceSize: CGSize,
         frameCount: Int,
         analysisSeconds: Double,
+        timing: AnalysisStageTiming,
         result: CurlPipelineResult,
         lrParams: ExportedLRParameters,
         scalerMetadata: [(name: String, mean: Double, scale: Double)],
@@ -792,6 +844,7 @@ final class VideoFileAnalyzer: ObservableObject {
             sourceSize: sourceSize,
             frameCount: frameCount,
             analysisSeconds: analysisSeconds,
+            timing: timing,
             reps: reps,
             rejectedReps: rejectedReps,
             classCounts: classCounts,
@@ -947,6 +1000,7 @@ final class VideoFileAnalyzer: ObservableObject {
             let measuredFps: Double
             let frameCount: Int
             let analysisSeconds: Double
+            let timing: AnalysisStageTiming
             let classCounts: [VideoClassCount]
             let frameDiagnostics: [ExportFrameSnapshot]
             let reps: [VideoRepItem]
@@ -992,6 +1046,7 @@ final class VideoFileAnalyzer: ObservableObject {
             measuredFps: report.measuredFps,
             frameCount: report.frameCount,
             analysisSeconds: report.analysisSeconds,
+            timing: report.timing,
             classCounts: report.classCounts,
             frameDiagnostics: exportedFrames,
             reps: report.reps,
