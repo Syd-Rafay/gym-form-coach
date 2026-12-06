@@ -439,7 +439,7 @@ private struct VideoReportView: View {
 
                                 if !rep.isRejected && !rep.topReasons.isEmpty {
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text("Why this label (top 3)")
+                                        Text("Why this label, not \(rep.displayRunnerUpLabel)")
                                             .font(.caption2.bold())
                                             .foregroundStyle(.secondary)
                                         ForEach(rep.topReasons) { reason in
@@ -570,6 +570,9 @@ private struct VideoReportView: View {
                     ForEach(report.reps) { rep in
                         DisclosureGroup("Rep #\(rep.repNumber) (\(rep.arm)) • \(rep.isRejected ? "Not scored" : "\(rep.displayClassLabel) (\(rep.confidencePercent)%)")") {
                             VStack(alignment: .leading, spacing: 3) {
+                                Text("\(rep.qualityFlagLabel): \(rep.qualityStatus.isEmpty ? "NONE" : rep.qualityStatus)\(rep.qualityFaults.isEmpty ? "" : " — \(rep.qualityFaults)")")
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
                                 ForEach(rep.features) { feat in
                                     Text(
                                         String(

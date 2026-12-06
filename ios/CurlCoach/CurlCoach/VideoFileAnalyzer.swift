@@ -58,12 +58,18 @@ struct VideoRepItem: Identifiable, Codable {
     let arm: String
     let predictedClass: String
     let displayClassLabel: String
+    let runnerUpClass: String
+    let displayRunnerUpLabel: String
     let confidencePercent: Int
     let topProbability: Double
     let isUnsure: Bool
     let classProbabilities: [VideoClassProbability]
     let topReasons: [FeatureContributionItem]
     let probabilityVerificationDiff: Double
+    let marginVerificationDiff: Double
+    let qualityFlagLabel: String
+    let qualityStatus: String
+    let qualityFaults: String
     let discardReason: String
     let plainDiscardReason: String
     let isRejected: Bool
@@ -828,7 +834,7 @@ final class VideoFileAnalyzer: ObservableObject {
         predictedClass: String,
         modelProbabilities: [Double],
         lrParams: ExportedLRParameters
-    ) -> (topReasons: [FeatureContributionItem], maxProbDiff: Double) {
+    ) -> (runnerUpClass: String, topReasons: [FeatureContributionItem], maxProbDiff: Double, marginDiff: Double) {
         var standardized: [Double] = []
         standardized.reserveCapacity(lrParams.featureNames.count)
         for (index, name) in lrParams.featureNames.enumerated() {
@@ -859,24 +865,36 @@ final class VideoFileAnalyzer: ObservableObject {
         let recomputedProbs = denom > 0 ? exps.map { $0 / denom } : []
         let maxDiff = zip(recomputedProbs, modelProbabilities).map { abs($0 - $1) }.max() ?? 0
 
-        guard let targetClassIdx = lrParams.classes.firstIndex(of: predictedClass) else {
-            return ([], maxDiff)
+        guard let targetClassIdx = lrParams.classes.firstIndex(of: predictedClass),
+              let runnerUpIdx = lrParams.classes.indices
+                  .filter({ $0 != targetClassIdx })
+                  .max(by: { logits[$0] < logits[$1] }) else {
+            return ("", [], maxDiff, 0)
         }
+        let runnerUpClass = lrParams.classes[runnerUpIdx]
         let targetWeights = lrParams.coefficients[targetClassIdx]
+        let runnerWeights = lrParams.coefficients[runnerUpIdx]
+
         let allContributions: [FeatureContributionItem] = lrParams.featureNames.enumerated().map { index, name in
-            let contrib = targetWeights[index] * standardized[index]
+            let contrib = (targetWeights[index] - runnerWeights[index]) * standardized[index]
             return FeatureContributionItem(
                 feature: name,
                 label: plainFeatureLabel(for: name),
                 contribution: contrib
             )
         }
-        let positiveSorted = allContributions.filter { $0.contribution > 0 }
-            .sorted { $0.contribution > $1.contribution }
-        let selected = positiveSorted.isEmpty
-            ? Array(allContributions.sorted { $0.contribution > $1.contribution }.prefix(3))
-            : Array(positiveSorted.prefix(3))
-        return (selected, maxDiff)
+        let logitMargin = logits[targetClassIdx] - logits[runnerUpIdx]
+        let reconstructedMargin = allContributions.reduce(lrParams.intercepts[targetClassIdx] - lrParams.intercepts[runnerUpIdx]) {
+            $0 + $1.contribution
+        }
+        let marginDiff = abs(reconstructedMargin - logitMargin)
+
+        let selected = Array(
+            allContributions
+                .sorted { abs($0.contribution) > abs($1.contribution) }
+                .prefix(3)
+        )
+        return (runnerUpClass, selected, maxDiff, marginDiff)
     }
 
     private static func buildReport(
@@ -893,6 +911,9 @@ final class VideoFileAnalyzer: ObservableObject {
         sourceOrientationLabel: String,
         frameDiagnostics: [DiagnosticFrameSnapshot]
     ) -> VideoAnalysisReport {
+        let keptBoundaries = result.boundaries.filter {
+            ($0["discard_reason"] ?? "").uppercased() != "ABORTED_RETURNED_TO_REST"
+        }
         let keptFeatures = result.features.filter {
             ($0.formattedRow["discard_reason"] ?? "").uppercased() != "ABORTED_RETURNED_TO_REST"
         }
@@ -902,6 +923,9 @@ final class VideoFileAnalyzer: ObservableObject {
             let (feature, prediction) = pair
             let repNumber = feature.formattedRow["rep_number"] ?? String(index + 1)
             let arm = feature.formattedRow["arm"] ?? "?"
+            let boundary = index < keptBoundaries.count ? keptBoundaries[index] : [:]
+            let qualityStatus = (boundary["quality_status"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let qualityFaults = (boundary["quality_faults"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let rawReason = (feature.formattedRow["discard_reason"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let isRejected = !rawReason.isEmpty
             let probByClass = Dictionary(uniqueKeysWithValues: zip(classOrder, prediction.probabilities))
@@ -946,12 +970,18 @@ final class VideoFileAnalyzer: ObservableObject {
                 arm: arm,
                 predictedClass: prediction.predictedClass,
                 displayClassLabel: Self.displayClassLabel(for: prediction.predictedClass),
+                runnerUpClass: explanation.runnerUpClass,
+                displayRunnerUpLabel: Self.displayClassLabel(for: explanation.runnerUpClass),
                 confidencePercent: confidence,
                 topProbability: topProbability,
                 isUnsure: isUnsure,
                 classProbabilities: classProbabilities,
                 topReasons: explanation.topReasons,
                 probabilityVerificationDiff: explanation.maxProbDiff,
+                marginVerificationDiff: explanation.marginDiff,
+                qualityFlagLabel: "quality flag (not used for scoring)",
+                qualityStatus: qualityStatus,
+                qualityFaults: qualityFaults,
                 discardReason: rawReason,
                 plainDiscardReason: Self.plainDiscardReason(for: rawReason),
                 isRejected: isRejected,
@@ -966,13 +996,12 @@ final class VideoFileAnalyzer: ObservableObject {
         // quality_status == "HEURISTIC_REJECT" alone (with empty discard_reason) is NOT rejected.
         let rejectedReps: [VideoRejectedRepItem] = reps.enumerated().compactMap { index, rep in
             guard rep.isRejected else { return nil }
-            let boundary = index < result.boundaries.count ? result.boundaries[index] : [:]
             return VideoRejectedRepItem(
                 id: "rej-\(index)-\(rep.repNumber)-\(rep.arm)",
                 repNumber: rep.repNumber,
                 arm: rep.arm,
-                qualityStatus: (boundary["quality_status"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                qualityFaults: (boundary["quality_faults"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                qualityStatus: rep.qualityStatus,
+                qualityFaults: rep.qualityFaults,
                 discardReason: rep.discardReason,
                 plainReason: rep.plainDiscardReason,
                 startTimeSec: rep.startTimeSec,
@@ -1038,7 +1067,7 @@ final class VideoFileAnalyzer: ObservableObject {
             warnings.append("Included \(recoveredCount) occlusion-recovered row(s).")
         }
 
-        let mathVerificationMaxDiff = reps.map(\.probabilityVerificationDiff).max() ?? 0
+        let mathVerificationMaxDiff = reps.map { max($0.probabilityVerificationDiff, $0.marginVerificationDiff) }.max() ?? 0
         if mathVerificationMaxDiff > 1e-6 {
             warnings.append(
                 String(format: "Probability check mismatch (max diff %.6f).", mathVerificationMaxDiff)
