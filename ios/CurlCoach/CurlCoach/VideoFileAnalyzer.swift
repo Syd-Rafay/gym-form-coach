@@ -82,6 +82,8 @@ struct VideoAnalysisReport {
     let rejectedReps: [VideoRejectedRepItem]
     let classCounts: [VideoClassCount]
     let lowFpsWarning: String?
+    let resolutionWarning: String?
+    let warnings: [String]
     let sourceOrientationLabel: String
     let frameDiagnostics: [DiagnosticFrameSnapshot]
 }
@@ -595,12 +597,43 @@ final class VideoFileAnalyzer: ObservableObject {
             )
         }
 
-        let warning: String?
+        let srcW = Int(sourceSize.width.rounded())
+        let srcH = Int(sourceSize.height.rounded())
+        let roundedFps = Int(measuredFps.rounded())
+        let fpsText = measuredFps > 0
+            ? String(format: "%.1f fps", measuredFps)
+            : "unknown fps"
+
+        let lowFpsWarning: String?
         if measuredFps > 0 && measuredFps < 50 {
-            let roundedFps = Int(measuredFps.rounded())
-            warning = "This clip is about \(roundedFps) fps. The model was trained on about 59 fps clips, so results may be unreliable."
+            lowFpsWarning = "Video is about \(roundedFps) fps (\(srcW)×\(srcH)). Settled setting is 1080p HD, 60 fps, so results may be unreliable."
         } else {
-            warning = nil
+            lowFpsWarning = nil
+        }
+
+        let resolutionWarning: String?
+        if srcW > 0 && srcH > 0 && !(min(srcW, srcH) == 1080 && max(srcW, srcH) == 1920) {
+            resolutionWarning = "Video size is \(srcW)×\(srcH) (\(fpsText)), not 1080p HD. Settled setting is 1080p HD, 60 fps."
+        } else {
+            resolutionWarning = nil
+        }
+
+        var warnings: [String] = []
+        if let lowFpsWarning { warnings.append(lowFpsWarning) }
+        if let resolutionWarning { warnings.append(resolutionWarning) }
+        let abortedCount = result.features.count - keptFeatures.count
+        if abortedCount > 0 {
+            warnings.append("Discarded \(abortedCount) row(s) with discard_reason ABORTED_RETURNED_TO_REST.")
+        }
+        for armName in ["left", "right"] {
+            let armCount = reps.filter { $0.arm.lowercased() == armName }.count
+            if armCount < 3 {
+                warnings.append("Fewer than 3 kept reps for \(armName) arm: \(armCount).")
+            }
+        }
+        let recoveredCount = reps.filter { $0.discardReason.lowercased() == "recovered_occlusion" }.count
+        if recoveredCount > 0 {
+            warnings.append("Included \(recoveredCount) occlusion-recovered row(s).")
         }
 
         return VideoAnalysisReport(
@@ -613,7 +646,9 @@ final class VideoFileAnalyzer: ObservableObject {
             reps: reps,
             rejectedReps: rejectedReps,
             classCounts: classCounts,
-            lowFpsWarning: warning,
+            lowFpsWarning: lowFpsWarning,
+            resolutionWarning: resolutionWarning,
+            warnings: warnings,
             sourceOrientationLabel: sourceOrientationLabel,
             frameDiagnostics: frameDiagnostics
         )

@@ -215,12 +215,19 @@ private struct VideoReportView: View {
                 .padding(12)
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
 
-                if let warning = report.lowFpsWarning {
-                    Text(warning)
-                        .font(.caption)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.orange.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
+                if !report.warnings.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("Quality Warnings", systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption.bold())
+                            .foregroundStyle(.orange)
+                        ForEach(Array(report.warnings.enumerated()), id: \.offset) { _, warning in
+                            Text("• \(warning)")
+                                .font(.caption)
+                        }
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.orange.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
