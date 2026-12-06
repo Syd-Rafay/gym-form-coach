@@ -37,6 +37,14 @@ struct DiagnosticFeatureValue: Identifiable, Codable {
     let trainingScale: Double
 }
 
+struct VideoClassProbability: Identifiable, Codable {
+    var id: String { rawClass }
+    let rawClass: String
+    let label: String
+    let probability: Double
+    let percent: Int
+}
+
 struct VideoRepItem: Identifiable, Codable {
     let id: String
     let repNumber: String
@@ -44,6 +52,9 @@ struct VideoRepItem: Identifiable, Codable {
     let predictedClass: String
     let displayClassLabel: String
     let confidencePercent: Int
+    let topProbability: Double
+    let isUnsure: Bool
+    let classProbabilities: [VideoClassProbability]
     let discardReason: String
     let plainDiscardReason: String
     let isRejected: Bool
@@ -89,6 +100,10 @@ struct VideoAnalysisReport {
 }
 
 final class VideoFileAnalyzer: ObservableObject {
+    /// Named threshold matching laptop `src/inference/feedback.py:178` (< 0.60 borderline cutoff).
+    /// Not tuned on any video; no calibration or accuracy claim implied.
+    static let unsureProbabilityThreshold: Double = 0.60
+
     @Published private(set) var isAnalyzing = false
     @Published private(set) var progress: Double = 0
     @Published private(set) var status = "Choose a video from Photos or Files."
@@ -274,6 +289,7 @@ final class VideoFileAnalyzer: ObservableObject {
                     frameCount: frameIndex,
                     analysisSeconds: analysisSeconds,
                     result: result,
+                    classOrder: model.classOrder,
                     scalerMetadata: scalerMetadata,
                     sourceOrientationLabel: Self.orientationName(cgOrientation),
                     frameDiagnostics: frameDiagnostics
@@ -513,6 +529,7 @@ final class VideoFileAnalyzer: ObservableObject {
         frameCount: Int,
         analysisSeconds: Double,
         result: CurlPipelineResult,
+        classOrder: [String],
         scalerMetadata: [(name: String, mean: Double, scale: Double)],
         sourceOrientationLabel: String,
         frameDiagnostics: [DiagnosticFrameSnapshot]
@@ -520,13 +537,27 @@ final class VideoFileAnalyzer: ObservableObject {
         let keptFeatures = result.features.filter {
             ($0.formattedRow["discard_reason"] ?? "").uppercased() != "ABORTED_RETURNED_TO_REST"
         }
+        let displayOrder = ["good", "elbow", "hip_swing", "spine_shoulder"]
         let reps: [VideoRepItem] = zip(keptFeatures, result.predictions).enumerated().map { index, pair in
             let (feature, prediction) = pair
             let repNumber = feature.formattedRow["rep_number"] ?? String(index + 1)
             let arm = feature.formattedRow["arm"] ?? "?"
             let rawReason = (feature.formattedRow["discard_reason"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let isRejected = !rawReason.isEmpty
-            let confidence = Int(((prediction.probabilities.max() ?? 0) * 100).rounded())
+            let probByClass = Dictionary(uniqueKeysWithValues: zip(classOrder, prediction.probabilities))
+            let topProbability = prediction.probabilities.max() ?? 0
+            let confidence = Int((topProbability * 100).rounded())
+            let isUnsure = !isRejected && topProbability < Self.unsureProbabilityThreshold
+            let extraClasses = classOrder.filter { !displayOrder.contains($0) }.sorted()
+            let classProbabilities = (displayOrder + extraClasses).compactMap { cls -> VideoClassProbability? in
+                guard let prob = probByClass[cls] else { return nil }
+                return VideoClassProbability(
+                    rawClass: cls,
+                    label: Self.displayClassLabel(for: cls),
+                    probability: prob,
+                    percent: Int((prob * 100).rounded())
+                )
+            }
             let featureItems = scalerMetadata.map { item in
                 let formattedVal: String
                 if item.name == "arm" {
@@ -550,6 +581,9 @@ final class VideoFileAnalyzer: ObservableObject {
                 predictedClass: prediction.predictedClass,
                 displayClassLabel: Self.displayClassLabel(for: prediction.predictedClass),
                 confidencePercent: confidence,
+                topProbability: topProbability,
+                isUnsure: isUnsure,
+                classProbabilities: classProbabilities,
                 discardReason: rawReason,
                 plainDiscardReason: Self.plainDiscardReason(for: rawReason),
                 isRejected: isRejected,

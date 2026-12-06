@@ -257,31 +257,62 @@ private struct VideoReportView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(report.reps) { rep in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Rep #\(rep.repNumber) (\(rep.arm))")
-                                        .font(.caption.bold())
-                                    Text("\(rep.startTimeSec)s – \(rep.endTimeSec)s")
-                                        .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if rep.isRejected {
-                                    VStack(alignment: .trailing, spacing: 2) {
-                                        Text("Not scored")
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Rep #\(rep.repNumber) (\(rep.arm))")
                                             .font(.caption.bold())
-                                            .foregroundStyle(.secondary)
-                                        Text(rep.plainDiscardReason.isEmpty ? rep.discardReason : rep.plainDiscardReason)
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                } else {
-                                    VStack(alignment: .trailing, spacing: 2) {
-                                        Text(rep.displayClassLabel)
-                                            .font(.caption.bold())
-                                        Text("Model confidence: \(rep.confidencePercent)%")
+                                        Text("\(rep.startTimeSec)s – \(rep.endTimeSec)s")
                                             .font(.caption2.monospacedDigit())
                                             .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if rep.isRejected {
+                                        VStack(alignment: .trailing, spacing: 2) {
+                                            Text("Not scored")
+                                                .font(.caption.bold())
+                                                .foregroundStyle(.secondary)
+                                            Text(rep.plainDiscardReason.isEmpty ? rep.discardReason : rep.plainDiscardReason)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    } else {
+                                        VStack(alignment: .trailing, spacing: 2) {
+                                            if rep.isUnsure {
+                                                Text("Unsure (\(rep.displayClassLabel))")
+                                                    .font(.caption.bold())
+                                                    .foregroundStyle(.orange)
+                                                Text("Top probability: \(rep.confidencePercent)% (< \(Int((VideoFileAnalyzer.unsureProbabilityThreshold * 100).rounded()))%)")
+                                                    .font(.caption2.monospacedDigit())
+                                                    .foregroundStyle(.orange)
+                                            } else {
+                                                Text(rep.displayClassLabel)
+                                                    .font(.caption.bold())
+                                                Text("Top probability: \(rep.confidencePercent)%")
+                                                    .font(.caption2.monospacedDigit())
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if !rep.isRejected && !rep.classProbabilities.isEmpty {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("Model probabilities")
+                                            .font(.caption2.bold())
+                                            .foregroundStyle(.secondary)
+                                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
+                                            ForEach(rep.classProbabilities) { item in
+                                                HStack {
+                                                    Text(item.label)
+                                                        .font(.caption2)
+                                                        .foregroundStyle(.secondary)
+                                                    Spacer()
+                                                    Text("\(item.percent)%")
+                                                        .font(.caption2.bold().monospacedDigit())
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
