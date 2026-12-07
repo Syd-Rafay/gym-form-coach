@@ -1,0 +1,101 @@
+{
+  "experiment_note": "Separate CSV-only retraining experiment (TASK 12). This final model fit on all 4 sessions has NO independent test accuracy of its own; leave-one-session-out numbers in results_report.json are the only evidence.",
+  "feature_names": [
+    "arm",
+    "min_elbow_angle",
+    "max_elbow_angle",
+    "rom_elbow_angle",
+    "mean_elbow_angle",
+    "std_elbow_angle",
+    "max_upper_arm_dev",
+    "mean_upper_arm_dev",
+    "std_upper_arm_dev",
+    "max_wrist_lateral_dev",
+    "mean_wrist_lateral_dev",
+    "max_torso_dev",
+    "mean_torso_dev",
+    "std_torso_dev",
+    "max_shoulder_tilt",
+    "mean_shoulder_tilt",
+    "min_contra_elbow_angle",
+    "max_contra_elbow_angle",
+    "mean_contra_elbow_angle",
+    "max_contra_upper_arm_dev",
+    "duration_sec",
+    "rep_frames_count"
+  ],
+  "class_names": [
+    "elbow",
+    "good",
+    "hip_swing",
+    "spine_shoulder"
+  ],
+  "best_C_from_outer_loso_cv": 50.0,
+  "outer_loso_cv_grid": [
+    {
+      "C": 0.01,
+      "inner_oof_macro_f1": 0.4027623316054849,
+      "inner_oof_acc": 0.5426829268292683
+    },
+    {
+      "C": 0.05,
+      "inner_oof_macro_f1": 0.4114270996962602,
+      "inner_oof_acc": 0.5528455284552846
+    },
+    {
+      "C": 0.1,
+      "inner_oof_macro_f1": 0.420802966500207,
+      "inner_oof_acc": 0.5589430894308943
+    },
+    {
+      "C": 0.25,
+      "inner_oof_macro_f1": 0.41802445614365796,
+      "inner_oof_acc": 0.5609756097560976
+    },
+    {
+      "C": 0.5,
+      "inner_oof_macro_f1": 0.4096991226317717,
+      "inner_oof_acc": 0.5589430894308943
+    },
+    {
+      "C": 1.0,
+      "inner_oof_macro_f1": 0.40150195414542933,
+      "inner_oof_acc": 0.5548780487804879
+    },
+    {
+      "C": 2.0,
+      "inner_oof_macro_f1": 0.40950835441703565,
+      "inner_oof_acc": 0.5609756097560976
+    },
+    {
+      "C": 5.0,
+      "inner_oof_macro_f1": 0.41883877938057396,
+      "inner_oof_acc": 0.5691056910569106
+    },
+    {
+      "C": 10.0,
+      "inner_oof_macro_f1": 0.4326829466269613,
+      "inner_oof_acc": 0.5772357723577236
+    },
+    {
+      "C": 50.0,
+      "inner_oof_macro_f1": 0.4594952798172914,
+      "inner_oof_acc": 0.5955284552845529
+    }
+  ],
+  "n_training_rows": 492,
+  "rows_per_session": {
+    "original": 367,
+    "suffix_1": 66,
+    "IMG_0740": 39,
+    "IMG_0733": 20
+  },
+  "rows_per_class": {
+    "good": 220,
+    "hip_swing": 96,
+    "elbow": 90,
+    "spine_shoulder": 86
+  },
+  "sklearn_version": "1.9.0",
+  "date": "2026-12-07"
+}

@@ -1,0 +1,70 @@
+# Separate CSV-Only Retraining Experiment (`retrain_dec7`)
+
+> **Important:** The final model saved in `curl_form_classifier_retrained_dec7.joblib` (fitted on all 4 sessions) has **no independent test accuracy of its own**. The **leave-one-session-out (LOSO)** numbers reported below are the only validation evidence. Ground-truth labels for the phone-exported clips (`suffix_1`, `IMG_0740`, `IMG_0733`) are user-intended labels and remain `UNVERIFIED` against independent video review.
+
+## 1. Original Recipe & Data Setup
+
+- **Features (`22`):** `arm`, `min_elbow_angle`, `max_elbow_angle`, `rom_elbow_angle`, `mean_elbow_angle`, `std_elbow_angle`, `max_upper_arm_dev`, `mean_upper_arm_dev`, `std_upper_arm_dev`, `max_wrist_lateral_dev`, `mean_wrist_lateral_dev`, `max_torso_dev`, `mean_torso_dev`, `std_torso_dev`, `max_shoulder_tilt`, `mean_shoulder_tilt`, `min_contra_elbow_angle`, `max_contra_elbow_angle`, `mean_contra_elbow_angle`, `max_contra_upper_arm_dev`, `duration_sec`, `rep_frames_count`.
+- **Excluded columns:** `predicted_class`, `display_class`, `unsure`, `top_probability`, `prob_*`, `top_reason_*`, `discard_reason`, `start_time_sec`, `end_time_sec`, `rep_number`, and duplicate `arm` (`arm.1`, verified 100% identical to `arm`).
+- **Pipeline:** `SimpleImputer(strategy='median')` → `StandardScaler()` → `LogisticRegression(solver='lbfgs', C=..., class_weight='balanced', max_iter=1000, random_state=42)` fitted inside each fold only.
+- **Sessions (`492` total rows):**
+  - `original` (`laptop_export`): `367` rows (`200` good, `60` elbow, `57` hip_swing, `50` spine_shoulder; `6` `ABORTED_RETURNED_TO_REST` dropped, `11` `recovered_occlusion` kept; `3` `spine_shoulder` rows have NaNs in all 4 contralateral features).
+  - `suffix_1` (`phone_export`): `66` rows (`10` good, `20` elbow, `20` hip_swing, `16` spine_shoulder; `0` non-empty `discard_reason`; `4` `spine_shoulder` rows have NaNs in all 4 contralateral features: reps 5, 6, 7, 9 left arm).
+  - `IMG_0740` (`phone_export`, suffix 2): `39` rows (`10` good, `10` elbow, `9` hip_swing, `10` spine_shoulder; `0` NaNs, `0` non-empty `discard_reason`).
+  - `IMG_0733` (`phone_export`, suffix 3): `20` rows (`0` good, `0` elbow, `10` hip_swing, `10` spine_shoulder; `0` NaNs, `0` non-empty `discard_reason`).
+
+## 2. FPS, Resolution, and Laptop-vs-Phone Differences
+
+- **Estimated FPS** via `(rep_frames_count - 1) / duration_sec`:
+  - `original` (laptop): median `59.88` fps (`59.73–59.95`)
+  - `suffix_1` (phone): median `60.00` fps (`59.92–60.03`)
+  - `IMG_0740` (phone): median `59.99` fps (`59.91–60.02`)
+  - `IMG_0733` (phone): median `60.00` fps (`59.95–60.03`)
+- **Resolution:** Original laptop videos were downscaled from 1080p to 720p (`D8` in `docs/known_issues_and_decisions.md`). Phone CSVs do not store video resolution (`UNVERIFIED`).
+- **Systematic `duration_sec` and `rep_frames_count` differences by session:**
+  - `good`: `original` `2.109±0.281 s` (`127.3±16.8` frames), `suffix_1` `1.680±0.174 s` (`101.8±10.4`), `IMG_0740` `2.194±0.484 s` (`132.6±29.1`).
+  - `elbow`: `original` `1.619±0.343 s` (`98.0±20.5`), `suffix_1` `1.646±0.235 s` (`99.8±14.1`), `IMG_0740` `2.447±0.645 s` (`147.8±38.7`).
+  - `hip_swing`: `original` `1.384±0.277 s` (`83.7±16.6`), `suffix_1` `1.287±0.110 s` (`78.2±6.6`), `IMG_0740` `1.858±0.514 s` (`112.4±30.9`), `IMG_0733` `1.834±0.341 s` (`111.0±20.4`).
+  - `spine_shoulder`: `original` `1.440±0.363 s` (`87.2±21.7`), `suffix_1` `1.481±0.216 s` (`89.9±13.0`), `IMG_0740` `2.550±0.391 s` (`154.0±23.4`), `IMG_0733` `2.332±0.590 s` (`140.9±35.4`).
+- **Laptop vs phone export effects:** Even for the same intended class, `mean_torso_dev` and `max_torso_dev` are consistently lower by `-3.2` to `-10.4 SD` on phone exports (`good`: `10.50°` vs `13.60°`; `elbow`: `8.94°` vs `12.51°`; `hip_swing`: `10.92°` vs `13.88°`; `spine_shoulder`: `11.14°` vs `15.17°`), while `mean_shoulder_tilt` / `max_shoulder_tilt` (`elbow`: `+12.6 SD` / `+7.1 SD`), `rom_elbow_angle` (`+1.7` to `+2.6 SD`), `min_elbow_angle` (`-3.0` to `-3.3 SD`), `max_upper_arm_dev`, `std_torso_dev`, and cadence (`duration_sec`, `rep_frames_count`) also shift strongly across camera setups / MediaPipe pipelines (`laptop` vs `iOS`).
+
+## 3. Step 2 — Leave-One-Session-Out (22 Features)
+
+Regularisation `C` tuned via inner 3-session LOSO (`LeaveOneGroupOut`, macro-F1 across 4 classes) inside training folds only. Confusion matrix order: `[good, elbow, hip_swing, spine_shoulder]` (rows=true, cols=pred).
+
+- **Held-out `original`** (`367` rows, `189` unique `rep_number`s; tuned `C=0.01`):
+  - Retrained (tuned `C=0.01`): **acc = 0.561**, CM = `[[200,0,0,0],[53,1,6,0],[54,0,3,0],[47,0,1,2]]` (recall: good `1.000`, elbow `0.017`, hip_swing `0.053`, spine_shoulder `0.040`)
+  - Retrained (`C=1.0`): **acc = 0.594**, CM = `[[200,0,0,0],[19,0,41,0],[39,0,18,0],[45,0,5,0]]` (recall: good `1.000`, elbow `0.000`, hip_swing `0.316`, spine_shoulder `0.000`)
+  - Original v1: *skipped (trained on `original`)*
+- **Held-out `suffix_1`** (`66` rows, `35` unique `rep_number`s; tuned `C=50.0`):
+  - Retrained (tuned `C=50.0`): **acc = 0.545**, CM = `[[1,0,9,0],[0,15,5,0],[0,1,19,0],[0,0,15,1]]` (recall: good `0.100`, elbow `0.750`, hip_swing `0.950`, spine_shoulder `0.062`)
+  - Retrained (`C=1.0`): **acc = 0.485**, CM = `[[1,0,9,0],[0,11,9,0],[0,0,20,0],[0,0,16,0]]` (recall: good `0.100`, elbow `0.550`, hip_swing `1.000`, spine_shoulder `0.000`)
+  - Original v1: **acc = 0.576**, CM = `[[2,3,5,0],[0,20,0,0],[0,4,16,0],[0,3,13,0]]` (recall: good `0.200`, elbow `1.000`, hip_swing `0.800`, spine_shoulder `0.000`)
+- **Held-out `IMG_0740`** (`39` rows, `20` unique `rep_number`s; tuned `C=0.5`):
+  - Retrained (tuned `C=0.5`): **acc = 0.359**, CM = `[[3,7,0,0],[0,10,0,0],[0,9,0,0],[0,7,2,1]]` (recall: good `0.300`, elbow `1.000`, hip_swing `0.000`, spine_shoulder `0.100`)
+  - Retrained (`C=1.0`): **acc = 0.359**, CM = `[[3,7,0,0],[0,10,0,0],[0,9,0,0],[0,7,2,1]]`
+  - Original v1: **acc = 0.282**, CM = `[[1,9,0,0],[0,10,0,0],[0,8,0,1],[0,10,0,0]]` (recall: good `0.100`, elbow `1.000`, hip_swing `0.000`, spine_shoulder `0.000`)
+- **Held-out `IMG_0733`** (`20` rows, `10` unique `rep_number`s; tuned `C=0.01`):
+  - Retrained (tuned `C=0.01`): **acc = 0.400**, CM = `[[0,0,0,0],[0,0,0,0],[5,3,2,0],[4,0,0,6]]` (recall: hip_swing `0.200`, spine_shoulder `0.600`)
+  - Retrained (`C=1.0`): **acc = 0.450**, CM = `[[0,0,0,0],[0,0,0,0],[4,3,2,1],[3,0,0,7]]` (recall: hip_swing `0.200`, spine_shoulder `0.700`)
+  - Original v1: **acc = 0.000**, CM = `[[0,0,0,0],[0,0,0,0],[0,10,0,0],[6,4,0,0]]` (recall: hip_swing `0.000`, spine_shoulder `0.000`)
+- **Pooled across all 3 phone sessions (`125` rows):**
+  - Retrained (tuned): **acc = 0.464**, macro-F1 = **0.419**
+  - Retrained (`C=1.0`): **acc = 0.440**, macro-F1 = **0.403**
+  - Original v1: **acc = 0.392**, macro-F1 = **0.296**
+
+## 4. Step 3 — Report-Only Variant (19 Features, Torso-Lean Removed)
+
+Removed `max_torso_dev`, `mean_torso_dev`, `std_torso_dev` (report only; not used for model selection):
+
+- `original` (`367` rows, tuned `C=2.0`): **acc = 0.559** (`C=1.0`: `0.559`), CM = `[[200,0,0,0],[38,3,19,0],[55,0,2,0],[47,0,3,0]]`
+- `suffix_1` (`66` rows, tuned `C=50.0`): **acc = 0.621** (`C=1.0`: `0.606`), CM = `[[0,0,10,0],[0,20,0,0],[0,1,19,0],[0,0,14,2]]`
+- `IMG_0740` (`39` rows, tuned `C=0.05`): **acc = 0.487** (`C=1.0`: `0.513`), CM = `[[3,7,0,0],[0,10,0,0],[1,2,5,1],[1,4,4,1]]`
+- `IMG_0733` (`20` rows, tuned `C=0.5`): **acc = 0.600** (`C=1.0`: `0.650`), CM = `[[0,0,0,0],[0,0,0,0],[7,1,2,0],[0,0,0,10]]`
+- **Pooled 3 phone sessions (`125` rows, tuned):** **acc = 0.576**, macro-F1 = **0.517**.
+
+## 5. Step 4 — Final Model on All Sessions
+
+- Selected `C = 50.0` via 4-session LOSO macro-F1 (`0.4595`) on the 22-feature recipe only (ignoring Step 3).
+- Fitted on all `492` rows and saved to `experiments/retrain_dec7/curl_form_classifier_retrained_dec7.joblib` (with `curl_form_classifier_retrained_dec7_meta.json`).
+- **This saved model has no independent accuracy of its own; the LOSO numbers above are the only evidence.**
