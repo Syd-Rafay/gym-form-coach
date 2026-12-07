@@ -93,3 +93,17 @@ From `variant_d_per_row_predictions.csv` across the phone sessions (`10` physica
 - **Wrong arm side:** `right` in `7/10` reps and `left` in `3/10` reps (`suffix_1`: `4` right, `1` left; `IMG_0740`: `3` right, `2` left). This is not a consistent side, and the sample (`10` reps) is too small to call it a trend.
 - **Wrong-arm predicted label:** `hip_swing` in `5/5` `suffix_1` reps, and `elbow` in `5/5` `IMG_0740` reps.
 - **Cause:** `UNVERIFIED`; labels were not checked against video frames.
+
+## Fresh-clip result and upper-arm shift (Tasks 22b-24)
+
+- **Fresh phone clip (`fresh_1`, `39` rows; `10` good, `10` elbow, `9` hip_swing, `10` spine_shoulder; labels unverified against video):**
+  - **Original model (`models/curl_form_classifier.joblib`, 22 features):** **46.2%** accuracy (`18/39`), `good` **0/10**, `hip_swing` **0/9**, `elbow` **10/10**, `spine_shoulder` **8/10**.
+  - **`candidate_d15` (`experiments/retrain_dec7/candidate_d15.joblib`, 15 features):** **53.8%** accuracy (`21/39`), `good` **1/10**, `hip_swing` **0/9**, `elbow` **10/10**, `spine_shoulder` **10/10**.
+- **Elbow-weight LOSO grid (`combined_5sessions.csv`, `531` rows, `C=0.1`, `class_weight='balanced'` × `elbow` factor `1.0 → 0.25`; `task23_report.json`):**
+  - Lowering the `elbow` factor from `1.0` to `0.25` raised `fresh_1` fold accuracy from **53.8%** (`21/39`) to **74.4%** (`29/39`; intermediate steps: `0.75` → `59.0%` [`23/39`], `0.5` → `66.7%` [`26/39`]), while changing accuracy on the other three phone sessions (`125` rows) by one row (`95/125` = `76.0%` at `1.0`/`0.75`/`0.5` vs `96/125` = `76.8%` at `0.25`; 4-phone pooled accuracy `70.7%` → `76.2%`).
+  - Because the `elbow` factor grid was proposed after seeing `fresh_1` results, **`fresh_1` is no longer an untouched test set**. **No model was saved or wired in.**
+- **Upper-arm deviation shift across sessions (`combined_5sessions.csv`):**
+  - Mean `max_upper_arm_dev` for `good` reps is about **19** in `original` (`19.19`, `n=200`) and `suffix_1` (`18.99`, `n=10`), vs. about **28** in `IMG_0740` (`28.09`, `n=10`) and `fresh_1` (`28.06`, `n=10`).
+  - Mean `max_upper_arm_dev` for phone `elbow` reps is about **55–60** (`IMG_0740`: `54.63`, `n=10`; `suffix_1`: `57.07`, `n=20`; `fresh_1`: `59.54`, `n=10`).
+  - **User video check:** `good` reps showed the elbow near the torso (user observation, not verified by code).
+- **Interpretation:** Cause of the shift is `UNVERIFIED`. The **71.2%** Variant D figure above is selection-optimistic across the tested phone sessions; the fresh-clip result (`53.8%` for `candidate_d15`, `46.2%` for the original model) is the honest one.
