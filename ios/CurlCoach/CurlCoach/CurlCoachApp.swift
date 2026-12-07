@@ -1,4 +1,5 @@
 import AVFoundation
+import CurlCoachKit
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -8,11 +9,17 @@ struct CurlCoachApp: App {
     @StateObject private var capture = WorkoutCapture()
     @StateObject private var videoAnalyzer = VideoFileAnalyzer()
     @StateObject private var historyStore = VideoHistoryStore()
+    @StateObject private var settings = CurlCoachSettingsStore()
 
     var body: some Scene {
         WindowGroup {
-            ContentView(capture: capture, videoAnalyzer: videoAnalyzer, historyStore: historyStore)
-                .preferredColorScheme(.light)
+            ContentView(
+                capture: capture,
+                videoAnalyzer: videoAnalyzer,
+                historyStore: historyStore,
+                settings: settings
+            )
+            .preferredColorScheme(.light)
         }
     }
 }
@@ -29,12 +36,29 @@ private struct ContentView: View {
     @ObservedObject var capture: WorkoutCapture
     @ObservedObject var videoAnalyzer: VideoFileAnalyzer
     @ObservedObject var historyStore: VideoHistoryStore
+    @ObservedObject var settings: CurlCoachSettingsStore
     @State private var mode: AppMode = .live
+    @State private var showingSettings = false
 
     var body: some View {
         VStack(spacing: 12) {
-            Text("CurlCoach")
-                .font(.largeTitle.bold())
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("CurlCoach")
+                        .font(.largeTitle.bold())
+                    Text("Model: \(settings.selectedModel.displayName)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    showingSettings = true
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                        .font(.subheadline)
+                }
+                .buttonStyle(.bordered)
+            }
 
             Picker("Mode", selection: $mode) {
                 ForEach(AppMode.allCases) { item in
@@ -47,12 +71,49 @@ private struct ContentView: View {
             case .live:
                 LiveCameraView(capture: capture)
             case .video:
-                VideoAnalysisView(analyzer: videoAnalyzer, historyStore: historyStore)
+                VideoAnalysisView(analyzer: videoAnalyzer, historyStore: historyStore, settings: settings)
             case .history:
                 HistoryView(historyStore: historyStore)
             }
         }
         .padding()
+        .onChange(of: settings.selectedModel) { newValue in
+            capture.refreshModelSelection(newValue)
+        }
+        .sheet(isPresented: $showingSettings) {
+            SettingsView(settings: settings)
+        }
+    }
+}
+
+private struct SettingsView: View {
+    @ObservedObject var settings: CurlCoachSettingsStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section("Model") {
+                    Picker("Model", selection: $settings.selectedModel) {
+                        ForEach(CurlModelChoice.allCases) { choice in
+                            Text(choice.displayName).tag(choice)
+                        }
+                    }
+                    Text("Original uses the 22-feature baseline export. Retrained (experimental) uses the 15-feature candidate_d15_elbow025 export.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -105,6 +166,7 @@ private struct LiveCameraView: View {
 private struct VideoAnalysisView: View {
     @ObservedObject var analyzer: VideoFileAnalyzer
     @ObservedObject var historyStore: VideoHistoryStore
+    @ObservedObject var settings: CurlCoachSettingsStore
     @State private var showingPhotoPicker = false
     @State private var showingFileImporter = false
 
@@ -152,7 +214,11 @@ private struct VideoAnalysisView: View {
         .sheet(isPresented: $showingPhotoPicker) {
             PhotoVideoPicker(
                 onPick: { tempURL, displayName in
-                    analyzer.analyze(temporaryFileURL: tempURL, displayName: displayName) { saved in
+                    analyzer.analyze(
+                        temporaryFileURL: tempURL,
+                        displayName: displayName,
+                        modelChoice: settings.selectedModel
+                    ) { saved in
                         historyStore.save(report: saved)
                     }
                 },
@@ -176,7 +242,11 @@ private struct VideoAnalysisView: View {
                     .appendingPathComponent("\(UUID().uuidString)_\(displayName)")
                 do {
                     try FileManager.default.copyItem(at: url, to: tempURL)
-                    analyzer.analyze(temporaryFileURL: tempURL, displayName: displayName) { saved in
+                    analyzer.analyze(
+                        temporaryFileURL: tempURL,
+                        displayName: displayName,
+                        modelChoice: settings.selectedModel
+                    ) { saved in
                         historyStore.save(report: saved)
                     }
                 } catch {
@@ -202,6 +272,9 @@ private struct VideoReportView: View {
                         .font(.title3.bold())
                     Text("\(report.fileName) • \(report.reps.count) reps detected")
                         .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("Model: \(report.modelName)")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text(
                         String(
@@ -712,6 +785,9 @@ private struct HistoryView: View {
                                     Text(run.fileName)
                                         .font(.caption.bold())
                                         .foregroundStyle(.primary)
+                                    Text("Model: \(run.modelName)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
                                     Text(run.analyzedAt.formatted(date: .abbreviated, time: .shortened))
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)

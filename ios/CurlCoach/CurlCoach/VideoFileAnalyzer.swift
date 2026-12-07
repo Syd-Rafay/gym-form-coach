@@ -2,6 +2,7 @@ import AVFoundation
 import CoreImage
 import CoreMedia
 import CoreVideo
+import CurlCoachKit
 import CurlCore
 import Foundation
 import ImageIO
@@ -45,12 +46,7 @@ struct VideoClassProbability: Identifiable, Codable {
     let percent: Int
 }
 
-struct FeatureContributionItem: Identifiable, Codable {
-    var id: String { feature }
-    let feature: String
-    let label: String
-    let contribution: Double
-}
+typealias FeatureContributionItem = CurlExplanationItem
 
 struct VideoRepItem: Identifiable, Codable {
     let id: String
@@ -138,6 +134,8 @@ struct VideoAnalysisReport: Identifiable {
     let id: UUID
     let analyzedAt: Date
     let fileName: String
+    let modelId: String
+    let modelName: String
     let scopeNote: String
     let measuredFps: Double
     let pixelSize: CGSize
@@ -161,6 +159,8 @@ struct SavedVideoAnalysisRun: Identifiable, Codable {
     let id: UUID
     let analyzedAt: Date
     let fileName: String
+    let modelId: String
+    let modelName: String
     let scopeNote: String
     let measuredFps: Double
     let pixelWidth: Double
@@ -180,11 +180,97 @@ struct SavedVideoAnalysisRun: Identifiable, Codable {
     let sourceOrientationLabel: String
     let mathVerificationMaxDiff: Double
 
+    enum CodingKeys: String, CodingKey {
+        case id, analyzedAt, fileName, modelId, modelName, scopeNote, measuredFps
+        case pixelWidth, pixelHeight, sourceWidth, sourceHeight, frameCount, analysisSeconds
+        case timing, feedback, reps, rejectedReps, classCounts
+        case lowFpsWarning, resolutionWarning, warnings, sourceOrientationLabel, mathVerificationMaxDiff
+    }
+
+    init(
+        id: UUID,
+        analyzedAt: Date,
+        fileName: String,
+        modelId: String,
+        modelName: String,
+        scopeNote: String,
+        measuredFps: Double,
+        pixelWidth: Double,
+        pixelHeight: Double,
+        sourceWidth: Double,
+        sourceHeight: Double,
+        frameCount: Int,
+        analysisSeconds: Double,
+        timing: AnalysisStageTiming,
+        feedback: SetFeedbackItem,
+        reps: [VideoRepItem],
+        rejectedReps: [VideoRejectedRepItem],
+        classCounts: [VideoClassCount],
+        lowFpsWarning: String?,
+        resolutionWarning: String?,
+        warnings: [String],
+        sourceOrientationLabel: String,
+        mathVerificationMaxDiff: Double
+    ) {
+        self.id = id
+        self.analyzedAt = analyzedAt
+        self.fileName = fileName
+        self.modelId = modelId
+        self.modelName = modelName
+        self.scopeNote = scopeNote
+        self.measuredFps = measuredFps
+        self.pixelWidth = pixelWidth
+        self.pixelHeight = pixelHeight
+        self.sourceWidth = sourceWidth
+        self.sourceHeight = sourceHeight
+        self.frameCount = frameCount
+        self.analysisSeconds = analysisSeconds
+        self.timing = timing
+        self.feedback = feedback
+        self.reps = reps
+        self.rejectedReps = rejectedReps
+        self.classCounts = classCounts
+        self.lowFpsWarning = lowFpsWarning
+        self.resolutionWarning = resolutionWarning
+        self.warnings = warnings
+        self.sourceOrientationLabel = sourceOrientationLabel
+        self.mathVerificationMaxDiff = mathVerificationMaxDiff
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        analyzedAt = try c.decode(Date.self, forKey: .analyzedAt)
+        fileName = try c.decode(String.self, forKey: .fileName)
+        modelId = try c.decodeIfPresent(String.self, forKey: .modelId) ?? CurlModelChoice.original.modelID
+        modelName = try c.decodeIfPresent(String.self, forKey: .modelName) ?? CurlModelChoice.original.displayName
+        scopeNote = try c.decode(String.self, forKey: .scopeNote)
+        measuredFps = try c.decode(Double.self, forKey: .measuredFps)
+        pixelWidth = try c.decode(Double.self, forKey: .pixelWidth)
+        pixelHeight = try c.decode(Double.self, forKey: .pixelHeight)
+        sourceWidth = try c.decode(Double.self, forKey: .sourceWidth)
+        sourceHeight = try c.decode(Double.self, forKey: .sourceHeight)
+        frameCount = try c.decode(Int.self, forKey: .frameCount)
+        analysisSeconds = try c.decode(Double.self, forKey: .analysisSeconds)
+        timing = try c.decode(AnalysisStageTiming.self, forKey: .timing)
+        feedback = try c.decode(SetFeedbackItem.self, forKey: .feedback)
+        reps = try c.decode([VideoRepItem].self, forKey: .reps)
+        rejectedReps = try c.decode([VideoRejectedRepItem].self, forKey: .rejectedReps)
+        classCounts = try c.decode([VideoClassCount].self, forKey: .classCounts)
+        lowFpsWarning = try c.decodeIfPresent(String.self, forKey: .lowFpsWarning)
+        resolutionWarning = try c.decodeIfPresent(String.self, forKey: .resolutionWarning)
+        warnings = try c.decode([String].self, forKey: .warnings)
+        sourceOrientationLabel = try c.decode(String.self, forKey: .sourceOrientationLabel)
+        mathVerificationMaxDiff = try c.decode(Double.self, forKey: .mathVerificationMaxDiff)
+    }
+
     func toReport() -> VideoAnalysisReport {
         VideoAnalysisReport(
             id: id,
             analyzedAt: analyzedAt,
             fileName: fileName,
+            modelId: modelId,
+            modelName: modelName,
             scopeNote: scopeNote,
             measuredFps: measuredFps,
             pixelSize: CGSize(width: pixelWidth, height: pixelHeight),
@@ -212,6 +298,8 @@ extension VideoAnalysisReport {
             id: id,
             analyzedAt: analyzedAt,
             fileName: fileName,
+            modelId: modelId,
+            modelName: modelName,
             scopeNote: scopeNote,
             measuredFps: measuredFps,
             pixelWidth: Double(pixelSize.width),
@@ -302,7 +390,7 @@ final class VideoHistoryStore: ObservableObject {
 final class VideoFileAnalyzer: ObservableObject {
     /// Named threshold matching laptop `src/inference/feedback.py:178` (< 0.60 borderline cutoff).
     /// Not tuned on any video; no calibration or accuracy claim implied.
-    static let unsureProbabilityThreshold: Double = 0.60
+    static let unsureProbabilityThreshold: Double = ExportedLRParameters.unsureProbabilityThreshold
 
     #if DEBUG
     static let buildConfigurationName = "Debug"
@@ -352,6 +440,7 @@ final class VideoFileAnalyzer: ObservableObject {
     func analyze(
         temporaryFileURL: URL,
         displayName: String,
+        modelChoice: CurlModelChoice = CurlCoachSettingsStore.currentSelectedModel(),
         onComplete: ((VideoAnalysisReport) -> Void)? = nil
     ) {
         stateLock.lock()
@@ -378,12 +467,12 @@ final class VideoFileAnalyzer: ObservableObject {
             let wallStart = CFAbsoluteTimeGetCurrent()
             do {
                 let landmarker = try PoseLandmarkerFactory.makeLandmarker()
-                let model = try PoseLandmarkerFactory.loadClassifierModel()
-                let lrParams = try PoseLandmarkerFactory.loadExportedLRParameters()
-                let scalerMetadata = zip(
-                    lrParams.featureNames,
-                    zip(lrParams.means, lrParams.scales)
-                ).map { ($0.0, $0.1.0, $0.1.1) }
+                let coreModel = try PoseLandmarkerFactory.loadClassifierModel()
+                let lrParams = try PoseLandmarkerFactory.loadExportedLRParameters(for: modelChoice)
+                let originalParams = modelChoice == .original
+                    ? lrParams
+                    : (try? PoseLandmarkerFactory.loadExportedLRParameters(for: .original))
+                let scalerMetadata = Self.buildScalerMetadata(activeParams: lrParams, originalParams: originalParams)
                 let asset = AVURLAsset(url: temporaryFileURL)
                 let videoTrack = try self.loadFirstVideoTrack(from: asset)
                 let durationSeconds = max(0, CMTimeGetSeconds(asset.duration))
@@ -534,7 +623,7 @@ final class VideoFileAnalyzer: ObservableObject {
                         ],
                         sourceVideo: displayName
                     ),
-                    model: model
+                    model: coreModel
                 )
                 let pipelineSeconds = CFAbsoluteTimeGetCurrent() - pipelineStart
 
@@ -543,7 +632,7 @@ final class VideoFileAnalyzer: ObservableObject {
                     ($0.formattedRow["discard_reason"] ?? "").uppercased() != "ABORTED_RETURNED_TO_REST"
                 }
                 for feature in keptForTiming {
-                    _ = try model.predict(feature.formattedRow)
+                    _ = try lrParams.predict(feature.formattedRow)
                 }
                 let classifyOnlySeconds = CFAbsoluteTimeGetCurrent() - classifyStart
                 let featuresSeconds = max(0, pipelineSeconds - classifyOnlySeconds)
@@ -558,8 +647,9 @@ final class VideoFileAnalyzer: ObservableObject {
                     totalSeconds: totalSeconds,
                     buildConfiguration: Self.buildConfigurationName
                 )
-                let builtReport = Self.buildReport(
+                let builtReport = try Self.buildReport(
                     fileName: displayName,
+                    modelChoice: modelChoice,
                     measuredFps: measuredFps,
                     pixelSize: processedSize,
                     sourceSize: uprightSize,
@@ -800,105 +890,29 @@ final class VideoFileAnalyzer: ObservableObject {
         return translated.joined(separator: "; ")
     }
 
-    private static let plainFeatureLabels: [String: String] = [
-        "arm": "active arm",
-        "min_elbow_angle": "minimum elbow angle (deg)",
-        "max_elbow_angle": "maximum elbow angle (deg)",
-        "rom_elbow_angle": "elbow range of motion (deg)",
-        "mean_elbow_angle": "mean elbow angle (deg)",
-        "std_elbow_angle": "elbow angle variability (deg)",
-        "max_upper_arm_dev": "upper-arm lateral deviation (deg)",
-        "mean_upper_arm_dev": "mean upper-arm deviation (deg)",
-        "std_upper_arm_dev": "upper-arm deviation variability (deg)",
-        "max_wrist_lateral_dev": "wrist lateral deviation (m)",
-        "mean_wrist_lateral_dev": "mean wrist lateral deviation (m)",
-        "max_torso_dev": "torso lean (deg)",
-        "mean_torso_dev": "mean torso lean (deg)",
-        "std_torso_dev": "torso lean variability (deg)",
-        "max_shoulder_tilt": "shoulder tilt (deg)",
-        "mean_shoulder_tilt": "mean shoulder tilt (deg)",
-        "min_contra_elbow_angle": "contralateral minimum elbow angle (deg)",
-        "max_contra_elbow_angle": "contralateral maximum elbow angle (deg)",
-        "mean_contra_elbow_angle": "contralateral mean elbow angle (deg)",
-        "max_contra_upper_arm_dev": "contralateral upper-arm deviation (deg)",
-        "duration_sec": "rep duration (s)",
-        "rep_frames_count": "rep frame count",
-    ]
-
-    static func plainFeatureLabel(for feature: String) -> String {
-        plainFeatureLabels[feature] ?? feature.replacingOccurrences(of: "_", with: " ")
+    static func buildScalerMetadata(
+        activeParams: ExportedLRParameters,
+        originalParams: ExportedLRParameters?
+    ) -> [(name: String, mean: Double, scale: Double)] {
+        let activeMap = Dictionary(
+            uniqueKeysWithValues: zip(activeParams.featureNames, zip(activeParams.means, activeParams.scales))
+        )
+        let originalMap = originalParams.map {
+            Dictionary(uniqueKeysWithValues: zip($0.featureNames, zip($0.means, $0.scales)))
+        } ?? [:]
+        return ExportedLRParameters.original22FeatureNames.map { name in
+            let pair = activeMap[name] ?? originalMap[name] ?? (0.0, 1.0)
+            return (name, pair.0, pair.1)
+        }
     }
 
-    private static func explainPrediction(
-        formattedRow: [String: String],
-        predictedClass: String,
-        modelProbabilities: [Double],
-        lrParams: ExportedLRParameters
-    ) -> (runnerUpClass: String, topReasons: [FeatureContributionItem], maxProbDiff: Double, marginDiff: Double) {
-        var standardized: [Double] = []
-        standardized.reserveCapacity(lrParams.featureNames.count)
-        for (index, name) in lrParams.featureNames.enumerated() {
-            let raw = (formattedRow[name] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let value: Double
-            if name == "arm" {
-                switch raw.lowercased() {
-                case "left", "0": value = 0
-                case "right", "1": value = 1
-                default: value = lrParams.medians[index]
-                }
-            } else if let parsed = Double(raw), parsed.isFinite {
-                value = parsed
-            } else {
-                value = lrParams.medians[index]
-            }
-            standardized.append((value - lrParams.means[index]) / lrParams.scales[index])
-        }
-
-        let logits = lrParams.coefficients.enumerated().map { classIndex, weights in
-            weights.enumerated().reduce(lrParams.intercepts[classIndex]) { partial, item in
-                partial + item.element * standardized[item.offset]
-            }
-        }
-        let peak = logits.max() ?? 0
-        let exps = logits.map { exp($0 - peak) }
-        let denom = exps.reduce(0, +)
-        let recomputedProbs = denom > 0 ? exps.map { $0 / denom } : []
-        let maxDiff = zip(recomputedProbs, modelProbabilities).map { abs($0 - $1) }.max() ?? 0
-
-        guard let targetClassIdx = lrParams.classes.firstIndex(of: predictedClass),
-              let runnerUpIdx = lrParams.classes.indices
-                  .filter({ $0 != targetClassIdx })
-                  .max(by: { logits[$0] < logits[$1] }) else {
-            return ("", [], maxDiff, 0)
-        }
-        let runnerUpClass = lrParams.classes[runnerUpIdx]
-        let targetWeights = lrParams.coefficients[targetClassIdx]
-        let runnerWeights = lrParams.coefficients[runnerUpIdx]
-
-        let allContributions: [FeatureContributionItem] = lrParams.featureNames.enumerated().map { index, name in
-            let contrib = (targetWeights[index] - runnerWeights[index]) * standardized[index]
-            return FeatureContributionItem(
-                feature: name,
-                label: plainFeatureLabel(for: name),
-                contribution: contrib
-            )
-        }
-        let logitMargin = logits[targetClassIdx] - logits[runnerUpIdx]
-        let reconstructedMargin = allContributions.reduce(lrParams.intercepts[targetClassIdx] - lrParams.intercepts[runnerUpIdx]) {
-            $0 + $1.contribution
-        }
-        let marginDiff = abs(reconstructedMargin - logitMargin)
-
-        let selected = Array(
-            allContributions
-                .sorted { abs($0.contribution) > abs($1.contribution) }
-                .prefix(3)
-        )
-        return (runnerUpClass, selected, maxDiff, marginDiff)
+    static func plainFeatureLabel(for feature: String) -> String {
+        ExportedLRParameters.plainFeatureLabel(for: feature)
     }
 
     private static func buildReport(
         fileName: String,
+        modelChoice: CurlModelChoice,
         measuredFps: Double,
         pixelSize: CGSize,
         sourceSize: CGSize,
@@ -910,7 +924,7 @@ final class VideoFileAnalyzer: ObservableObject {
         scalerMetadata: [(name: String, mean: Double, scale: Double)],
         sourceOrientationLabel: String,
         frameDiagnostics: [DiagnosticFrameSnapshot]
-    ) -> VideoAnalysisReport {
+    ) throws -> VideoAnalysisReport {
         let keptBoundaries = result.boundaries.filter {
             ($0["discard_reason"] ?? "").uppercased() != "ABORTED_RETURNED_TO_REST"
         }
@@ -919,8 +933,7 @@ final class VideoFileAnalyzer: ObservableObject {
         }
         let classOrder = lrParams.classes
         let displayOrder = ["good", "elbow", "hip_swing", "spine_shoulder"]
-        let reps: [VideoRepItem] = zip(keptFeatures, result.predictions).enumerated().map { index, pair in
-            let (feature, prediction) = pair
+        let reps: [VideoRepItem] = try keptFeatures.enumerated().map { index, feature in
             let repNumber = feature.formattedRow["rep_number"] ?? String(index + 1)
             let arm = feature.formattedRow["arm"] ?? "?"
             let boundary = index < keptBoundaries.count ? keptBoundaries[index] : [:]
@@ -928,10 +941,21 @@ final class VideoFileAnalyzer: ObservableObject {
             let qualityFaults = (boundary["quality_faults"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let rawReason = (feature.formattedRow["discard_reason"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let isRejected = !rawReason.isEmpty
+
+            let referenceProbs: [Double]? = (modelChoice == .original && index < result.predictions.count)
+                ? result.predictions[index].probabilities
+                : nil
+            let detailed = try lrParams.predictDetailed(
+                feature.formattedRow,
+                referenceProbabilities: referenceProbs,
+                unsureThreshold: Self.unsureProbabilityThreshold
+            )
+            let prediction = detailed.prediction
+
             let probByClass = Dictionary(uniqueKeysWithValues: zip(classOrder, prediction.probabilities))
-            let topProbability = prediction.probabilities.max() ?? 0
+            let topProbability = detailed.topProbability
             let confidence = Int((topProbability * 100).rounded())
-            let isUnsure = !isRejected && topProbability < Self.unsureProbabilityThreshold
+            let isUnsure = !isRejected && detailed.isUnsure
             let extraClasses = classOrder.filter { !displayOrder.contains($0) }.sorted()
             let classProbabilities = (displayOrder + extraClasses).compactMap { cls -> VideoClassProbability? in
                 guard let prob = probByClass[cls] else { return nil }
@@ -942,12 +966,6 @@ final class VideoFileAnalyzer: ObservableObject {
                     percent: Int((prob * 100).rounded())
                 )
             }
-            let explanation = Self.explainPrediction(
-                formattedRow: feature.formattedRow,
-                predictedClass: prediction.predictedClass,
-                modelProbabilities: prediction.probabilities,
-                lrParams: lrParams
-            )
             let featureItems = scalerMetadata.map { item in
                 let formattedVal: String
                 if item.name == "arm" {
@@ -970,15 +988,15 @@ final class VideoFileAnalyzer: ObservableObject {
                 arm: arm,
                 predictedClass: prediction.predictedClass,
                 displayClassLabel: Self.displayClassLabel(for: prediction.predictedClass),
-                runnerUpClass: explanation.runnerUpClass,
-                displayRunnerUpLabel: Self.displayClassLabel(for: explanation.runnerUpClass),
+                runnerUpClass: detailed.runnerUpClass,
+                displayRunnerUpLabel: Self.displayClassLabel(for: detailed.runnerUpClass),
                 confidencePercent: confidence,
                 topProbability: topProbability,
                 isUnsure: isUnsure,
                 classProbabilities: classProbabilities,
-                topReasons: explanation.topReasons,
-                probabilityVerificationDiff: explanation.maxProbDiff,
-                marginVerificationDiff: explanation.marginDiff,
+                topReasons: detailed.topReasons,
+                probabilityVerificationDiff: detailed.maxProbDiff,
+                marginVerificationDiff: detailed.marginDiff,
                 qualityFlagLabel: "quality flag (not used for scoring)",
                 qualityStatus: qualityStatus,
                 qualityFaults: qualityFaults,
@@ -1084,6 +1102,8 @@ final class VideoFileAnalyzer: ObservableObject {
             id: UUID(),
             analyzedAt: Date(),
             fileName: fileName,
+            modelId: modelChoice.modelID,
+            modelName: modelChoice.displayName,
             scopeNote: Self.evaluationScopeNote,
             measuredFps: measuredFps,
             pixelSize: pixelSize,
@@ -1253,7 +1273,7 @@ final class VideoFileAnalyzer: ObservableObject {
             .appendingPathComponent("curlcoach_results_\(stamp).json")
         try jsonData.write(to: jsonURL, options: .atomic)
 
-        let featureNames = report.reps.first?.features.map(\.name) ?? []
+        let featureNames = report.reps.first?.features.map(\.name) ?? ExportedLRParameters.original22FeatureNames
         var headers = [
             "rep_number",
             "arm",
@@ -1273,6 +1293,7 @@ final class VideoFileAnalyzer: ObservableObject {
             "top_reason_3",
         ]
         headers.append(contentsOf: featureNames)
+        headers.append("model_name")
 
         func csvEscape(_ value: String) -> String {
             if value.contains(",") || value.contains("\"") || value.contains("\n") {
@@ -1313,6 +1334,7 @@ final class VideoFileAnalyzer: ObservableObject {
             for fname in featureNames {
                 rowValues.append(featMap[fname] ?? "")
             }
+            rowValues.append(report.modelName)
             csvLines.append(rowValues.map(csvEscape).joined(separator: ","))
         }
 
@@ -1457,6 +1479,8 @@ final class VideoFileAnalyzer: ObservableObject {
         }
         struct ExportPayload: Codable {
             let fileName: String
+            let modelId: String
+            let modelName: String
             let sourceOrientation: String
             let sourceWidth: Int
             let sourceHeight: Int
@@ -1503,6 +1527,8 @@ final class VideoFileAnalyzer: ObservableObject {
 
         let payload = ExportPayload(
             fileName: report.fileName,
+            modelId: report.modelId,
+            modelName: report.modelName,
             sourceOrientation: report.sourceOrientationLabel,
             sourceWidth: Int(report.sourceSize.width),
             sourceHeight: Int(report.sourceSize.height),

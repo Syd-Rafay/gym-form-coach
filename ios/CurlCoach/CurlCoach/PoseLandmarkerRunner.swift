@@ -1,27 +1,18 @@
+import CurlCoachKit
 import CurlCore
 import Foundation
 import MediaPipeTasksVision
 
-struct ExportedLRParameters {
-    let featureNames: [String]
-    let classes: [String]
-    let medians: [Double]
-    let means: [Double]
-    let scales: [Double]
-    let coefficients: [[Double]]
-    let intercepts: [Double]
-}
-
 enum PoseLandmarkerRunnerError: LocalizedError {
     case missingPoseModel
-    case missingClassifierModel
+    case missingClassifierModel(String)
 
     var errorDescription: String? {
         switch self {
         case .missingPoseModel:
             return "Missing pose_landmarker_heavy.task. Add it under Resources."
-        case .missingClassifierModel:
-            return "Missing lr_model_export.json in the app bundle."
+        case .missingClassifierModel(let name):
+            return "Missing \(name).json in the app bundle."
         }
     }
 }
@@ -55,52 +46,33 @@ enum PoseLandmarkerFactory {
     }
 
     static func loadClassifierModel() throws -> CurlLogisticRegression {
-        guard let exportURL = Bundle.main.url(forResource: "lr_model_export", withExtension: "json") else {
-            throw PoseLandmarkerRunnerError.missingClassifierModel
+        let resourceName = CurlModelChoice.original.resourceName
+        guard let exportURL = Bundle.main.url(forResource: resourceName, withExtension: "json") else {
+            throw PoseLandmarkerRunnerError.missingClassifierModel(resourceName)
         }
         return try CurlLogisticRegression(modelJSON: Data(contentsOf: exportURL))
     }
 
-    static func loadScalerMetadata() throws -> [(name: String, mean: Double, scale: Double)] {
-        let params = try loadExportedLRParameters()
+    static func loadScalerMetadata(for choice: CurlModelChoice = .original) throws -> [(name: String, mean: Double, scale: Double)] {
+        let params = try loadExportedLRParameters(for: choice)
         return zip(params.featureNames, zip(params.means, params.scales)).map { ($0.0, $0.1.0, $0.1.1) }
     }
 
-    static func loadExportedLRParameters() throws -> ExportedLRParameters {
-        guard let exportURL = Bundle.main.url(forResource: "lr_model_export", withExtension: "json") else {
-            throw PoseLandmarkerRunnerError.missingClassifierModel
+    static func loadExportedLRParameters(for choice: CurlModelChoice = .original) throws -> ExportedLRParameters {
+        let resourceName = choice.resourceName
+        guard let exportURL = Bundle.main.url(forResource: resourceName, withExtension: "json") else {
+            throw PoseLandmarkerRunnerError.missingClassifierModel(resourceName)
         }
         let data = try Data(contentsOf: exportURL)
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let names = root["feature_names"] as? [String],
-              let preprocessing = root["preprocessing"] as? [String: Any],
-              let medians = preprocessing["imputer_statistics"] as? [Double],
-              let scaler = preprocessing["standard_scaler"] as? [String: Any],
-              let means = scaler["mean"] as? [Double],
-              let scales = scaler["scale"] as? [Double],
-              let classifier = root["classifier"] as? [String: Any],
-              let classes = classifier["classes"] as? [String],
-              let coefficients = classifier["coefficients"] as? [[Double]],
-              let intercepts = classifier["intercepts"] as? [Double],
-              names.count == 22,
-              medians.count == names.count,
-              means.count == names.count,
-              scales.count == names.count,
-              coefficients.count == classes.count,
-              intercepts.count == classes.count,
-              coefficients.allSatisfy({ $0.count == names.count }),
-              scales.allSatisfy({ $0.isFinite && $0 != 0 }) else {
-            throw PoseLandmarkerRunnerError.missingClassifierModel
+        do {
+            return try ExportedLRParameters(
+                modelJSON: data,
+                fallbackModelID: choice.modelID,
+                fallbackDisplayName: choice.displayName
+            )
+        } catch {
+            throw PoseLandmarkerRunnerError.missingClassifierModel(resourceName)
         }
-        return ExportedLRParameters(
-            featureNames: names,
-            classes: classes,
-            medians: medians,
-            means: means,
-            scales: scales,
-            coefficients: coefficients,
-            intercepts: intercepts
-        )
     }
 
     static func makePose(_ result: PoseLandmarkerResult, frameIndex: Int, timestamp: Double) -> Pose {

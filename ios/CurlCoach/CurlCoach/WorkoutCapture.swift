@@ -1,4 +1,5 @@
 import AVFoundation
+import CurlCoachKit
 import CurlCore
 import Foundation
 import MediaPipeTasksVision
@@ -10,6 +11,7 @@ final class WorkoutCapture: NSObject, ObservableObject, AVCaptureVideoDataOutput
     @Published private(set) var repCount = 0
     @Published private(set) var isRunning = false
     @Published private(set) var isPreparing = true
+    @Published private(set) var activeModelChoice: CurlModelChoice = CurlCoachSettingsStore.currentSelectedModel()
 
     let session = AVCaptureSession()
 
@@ -19,6 +21,7 @@ final class WorkoutCapture: NSObject, ObservableObject, AVCaptureVideoDataOutput
     private var videoOutput = AVCaptureVideoDataOutput()
     private var landmarker: PoseLandmarker?
     private var pipelineModel: CurlLogisticRegression?
+    private var activeModelParams: ExportedLRParameters?
     private var poses: [Pose] = []
     private var tracker = RepTracker()
     private var frameIndex = 0
@@ -64,8 +67,12 @@ final class WorkoutCapture: NSObject, ObservableObject, AVCaptureVideoDataOutput
             self.frameIndex = 0
             self.firstTimestamp = nil
             self.lastTimestampMilliseconds = -1
+            let selectedChoice = CurlCoachSettingsStore.currentSelectedModel()
+            let reloadedParams = try? PoseLandmarkerFactory.loadExportedLRParameters(for: selectedChoice)
+            self.activeModelParams = reloadedParams
             self.session.startRunning()
             DispatchQueue.main.async {
+                self.activeModelChoice = selectedChoice
                 self.repCount = 0
                 self.summary = ""
                 self.isRunning = true
@@ -79,10 +86,12 @@ final class WorkoutCapture: NSObject, ObservableObject, AVCaptureVideoDataOutput
             guard let self else { return }
             self.session.stopRunning()
             let capturedPoses = self.frameQueue.sync { self.poses }
-            guard let model = self.pipelineModel else {
+            guard let model = self.pipelineModel,
+                  let params = self.activeModelParams ?? (try? PoseLandmarkerFactory.loadExportedLRParameters(for: CurlCoachSettingsStore.currentSelectedModel())) else {
                 DispatchQueue.main.async { self.status = "Classifier model is not loaded." }
                 return
             }
+            let choice = self.activeModelChoice
             DispatchQueue.main.async {
                 self.isRunning = false
                 self.status = "Analyzing \(capturedPoses.count) captured frames…"
@@ -104,11 +113,17 @@ final class WorkoutCapture: NSObject, ObservableObject, AVCaptureVideoDataOutput
                     let predictionFeatures = result.features.filter {
                         ($0.formattedRow["discard_reason"] ?? "").uppercased() != "ABORTED_RETURNED_TO_REST"
                     }
-                    let lines = zip(predictionFeatures, result.predictions).map { feature, prediction in
-                        return "Rep \(feature.formattedRow["rep_number"] ?? "?") (\(feature.formattedRow["arm"] ?? "?")): \(prediction.predictedClass)"
+                    let lines = try predictionFeatures.map { feature in
+                        let pred = try params.predict(feature.formattedRow)
+                        let topProb = pred.probabilities.max() ?? 0
+                        let unsureTag = topProb < ExportedLRParameters.unsureProbabilityThreshold ? " [Unsure]" : ""
+                        return "Rep \(feature.formattedRow["rep_number"] ?? "?") (\(feature.formattedRow["arm"] ?? "?")): \(pred.predictedClass)\(unsureTag)"
                     }
+                    let header = "Model: \(choice.displayName)"
                     DispatchQueue.main.async {
-                        self.summary = lines.isEmpty ? "No complete repetitions detected." : lines.joined(separator: "\n")
+                        self.summary = lines.isEmpty
+                            ? "\(header)\nNo complete repetitions detected."
+                            : "\(header)\n" + lines.joined(separator: "\n")
                         self.repCount = result.boundaries.count
                         self.status = "Done — \(result.boundaries.count) rep rows"
                     }
@@ -122,6 +137,21 @@ final class WorkoutCapture: NSObject, ObservableObject, AVCaptureVideoDataOutput
     private func configureLandmarker() throws {
         landmarker = try PoseLandmarkerFactory.makeLandmarker()
         pipelineModel = try PoseLandmarkerFactory.loadClassifierModel()
+        let selectedChoice = CurlCoachSettingsStore.currentSelectedModel()
+        activeModelParams = try PoseLandmarkerFactory.loadExportedLRParameters(for: selectedChoice)
+    }
+
+    func refreshModelSelection(_ choice: CurlModelChoice) {
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            let loaded = try? PoseLandmarkerFactory.loadExportedLRParameters(for: choice)
+            DispatchQueue.main.async {
+                self.activeModelChoice = choice
+                if let loaded {
+                    self.activeModelParams = loaded
+                }
+            }
+        }
     }
 
     private func configureCamera() throws {

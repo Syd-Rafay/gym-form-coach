@@ -16,6 +16,8 @@
 		A10000000000000000000013 /* ../../docs/evidence/ios_probe/lr_model_export.json in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000023 /* ../../docs/evidence/ios_probe/lr_model_export.json */; };
 		A10000000000000000000014 /* CurlCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000051 /* CurlCore */; };
 		A10000000000000000000015 /* MediaPipeTasksVision in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000052 /* MediaPipeTasksVision */; };
+		A10000000000000000000019 /* CurlCoachKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000056 /* CurlCoachKit */; };
+		A1000000000000000000001A /* candidate_d15_elbow025_export.json in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000029 /* candidate_d15_elbow025_export.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -26,6 +28,7 @@
 		A10000000000000000000028 /* VideoPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPicker.swift; sourceTree = "<group>"; };
 		A10000000000000000000022 /* pose_landmarker_heavy.task */ = {isa = PBXFileReference; lastKnownFileType = file; path = pose_landmarker_heavy.task; sourceTree = "<group>"; };
 		A10000000000000000000023 /* ../../docs/evidence/ios_probe/lr_model_export.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ../../docs/evidence/ios_probe/lr_model_export.json; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000029 /* candidate_d15_elbow025_export.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = candidate_d15_elbow025_export.json; sourceTree = "<group>"; };
 		A10000000000000000000025 /* CurlCoach.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CurlCoach.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -36,6 +39,7 @@
 			files = (
 				A10000000000000000000014 /* CurlCore in Frameworks */,
 				A10000000000000000000015 /* MediaPipeTasksVision in Frameworks */,
+				A10000000000000000000019 /* CurlCoachKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -84,6 +88,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000022 /* pose_landmarker_heavy.task */,
+				A10000000000000000000029 /* candidate_d15_elbow025_export.json */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -107,6 +112,7 @@
 			packageProductDependencies = (
 				A10000000000000000000051 /* CurlCore */,
 				A10000000000000000000052 /* MediaPipeTasksVision */,
+				A10000000000000000000056 /* CurlCoachKit */,
 			);
 			productName = CurlCoach;
 			productReference = A10000000000000000000025 /* CurlCoach.app */;
@@ -139,6 +145,7 @@
 			packageReferences = (
 				A10000000000000000000050 /* XCLocalSwiftPackageReference "../CurlCore" */,
 				A10000000000000000000054 /* XCLocalSwiftPackageReference "LocalPackages/MediaPipeTasks" */,
+				A10000000000000000000055 /* XCLocalSwiftPackageReference "LocalPackages/CurlCoachKit" */,
 			);
 			productRefGroup = A10000000000000000000042 /* Products */;
 			projectDirPath = "";
@@ -156,6 +163,7 @@
 			files = (
 				A10000000000000000000012 /* pose_landmarker_heavy.task in Resources */,
 				A10000000000000000000013 /* ../../docs/evidence/ios_probe/lr_model_export.json in Resources */,
+				A1000000000000000000001A /* candidate_d15_elbow025_export.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -271,6 +279,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = LocalPackages/MediaPipeTasks;
 		};
+		A10000000000000000000055 /* XCLocalSwiftPackageReference "LocalPackages/CurlCoachKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = LocalPackages/CurlCoachKit;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -283,6 +295,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A10000000000000000000054 /* XCLocalSwiftPackageReference "LocalPackages/MediaPipeTasks" */;
 			productName = MediaPipeTasksVision;
+		};
+		A10000000000000000000056 /* CurlCoachKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000055 /* XCLocalSwiftPackageReference "LocalPackages/CurlCoachKit" */;
+			productName = CurlCoachKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

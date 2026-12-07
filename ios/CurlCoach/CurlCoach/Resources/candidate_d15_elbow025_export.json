@@ -1,0 +1,296 @@
+{
+  "format": "gym-form-coach-sklearn-pipeline-export-v1",
+  "model_id": "candidate_d15_elbow025",
+  "display_name": "Retrained (experimental)",
+  "source_model_path": "experiments/retrain_dec7/candidate_d15_elbow025.joblib",
+  "source_model_sha256": "2bf0fb643219be2712f4a4c3ca608be92b7c684c5384ed9e90fe9f6d23f780f8",
+  "sklearn_version": "1.9.0",
+  "pipeline_steps": [
+    {
+      "name": "imputer",
+      "estimator": "SimpleImputer",
+      "module": "sklearn.impute._base",
+      "parameters": {
+        "missing_values": "NaN",
+        "strategy": "median"
+      }
+    },
+    {
+      "name": "scaler",
+      "estimator": "StandardScaler",
+      "module": "sklearn.preprocessing._data",
+      "parameters": {
+        "with_mean": true,
+        "with_std": true
+      }
+    },
+    {
+      "name": "clf",
+      "estimator": "LogisticRegression",
+      "module": "sklearn.linear_model._logistic",
+      "parameters": {
+        "C": 0.1,
+        "class_weight": {
+          "elbow": 0.331875,
+          "good": 0.5771739130434783,
+          "hip_swing": 1.2642857142857142,
+          "spine_shoulder": 1.3828125
+        },
+        "fit_intercept": true,
+        "max_iter": 1000,
+        "random_state": 42,
+        "solver": "lbfgs"
+      }
+    }
+  ],
+  "feature_names": [
+    "arm",
+    "min_elbow_angle",
+    "max_elbow_angle",
+    "rom_elbow_angle",
+    "mean_elbow_angle",
+    "std_elbow_angle",
+    "max_upper_arm_dev",
+    "mean_upper_arm_dev",
+    "std_upper_arm_dev",
+    "max_wrist_lateral_dev",
+    "mean_wrist_lateral_dev",
+    "min_contra_elbow_angle",
+    "max_contra_elbow_angle",
+    "mean_contra_elbow_angle",
+    "max_contra_upper_arm_dev"
+  ],
+  "class_order": [
+    "elbow",
+    "good",
+    "hip_swing",
+    "spine_shoulder"
+  ],
+  "preprocessing": {
+    "imputer": {
+      "strategy": "median",
+      "missing_values": "NaN",
+      "n_features_in": 15,
+      "feature_names_in": [
+        "arm",
+        "min_elbow_angle",
+        "max_elbow_angle",
+        "rom_elbow_angle",
+        "mean_elbow_angle",
+        "std_elbow_angle",
+        "max_upper_arm_dev",
+        "mean_upper_arm_dev",
+        "std_upper_arm_dev",
+        "max_wrist_lateral_dev",
+        "mean_wrist_lateral_dev",
+        "min_contra_elbow_angle",
+        "max_contra_elbow_angle",
+        "mean_contra_elbow_angle",
+        "max_contra_upper_arm_dev"
+      ]
+    },
+    "imputer_statistics": [
+      0.0,
+      64.62,
+      144.21,
+      81.43,
+      87.73,
+      25.43,
+      19.8,
+      14.8231,
+      2.98,
+      0.06,
+      0.03,
+      64.80760000000001,
+      144.79500000000002,
+      94.155,
+      19.689999999999998
+    ],
+    "standard_scaler": {
+      "with_mean": true,
+      "with_std": true,
+      "mean": [
+        0.487758945386064,
+        63.96111299435029,
+        150.06328738229757,
+        86.10185423728814,
+        90.27957306967986,
+        26.821943126177022,
+        23.644779849340868,
+        17.735208286252355,
+        3.4839350282485877,
+        0.06773408662900189,
+        0.031532391713747644,
+        65.09764274952919,
+        150.73231242937854,
+        92.07313220338982,
+        23.51938700564972
+      ],
+      "variance": [
+        0.24985015658193863,
+        317.7448632145016,
+        115.8384522564698,
+        335.0445961863239,
+        270.39878072961375,
+        36.832517689496065,
+        160.36248350752243,
+        129.08209284923453,
+        4.586905084460403,
+        0.001587243150719426,
+        0.00039490083401605186,
+        369.9412599331065,
+        408.0125455738568,
+        183.6727748930684,
+        163.86647234610237
+      ],
+      "scale": [
+        0.4998501341221573,
+        17.8253993844318,
+        10.762827335624678,
+        18.304223452152343,
+        16.443806759069318,
+        6.068979954613136,
+        12.663430953241797,
+        11.36143005300101,
+        2.141706115334315,
+        0.03984022026444414,
+        0.0198721119666746,
+        19.233857125732907,
+        20.199320423565165,
+        13.552592921395831,
+        12.80103403425295
+      ],
+      "n_samples_seen": 531.0,
+      "n_features_in": 15,
+      "feature_names_in": [
+        "arm",
+        "min_elbow_angle",
+        "max_elbow_angle",
+        "rom_elbow_angle",
+        "mean_elbow_angle",
+        "std_elbow_angle",
+        "max_upper_arm_dev",
+        "mean_upper_arm_dev",
+        "std_upper_arm_dev",
+        "max_wrist_lateral_dev",
+        "mean_wrist_lateral_dev",
+        "min_contra_elbow_angle",
+        "max_contra_elbow_angle",
+        "mean_contra_elbow_angle",
+        "max_contra_upper_arm_dev"
+      ]
+    }
+  },
+  "classifier": {
+    "estimator": "sklearn.linear_model.LogisticRegression",
+    "classes": [
+      "elbow",
+      "good",
+      "hip_swing",
+      "spine_shoulder"
+    ],
+    "coefficients": [
+      [
+        0.020055350732589,
+        0.13215760437006344,
+        -0.001893705412374296,
+        -0.1298378298386016,
+        -0.05347185769095198,
+        -0.08070557292913429,
+        0.5313262823550088,
+        0.7293204112354744,
+        -0.03489966010765231,
+        0.22146456183422117,
+        -0.037588213533691815,
+        0.1968269680619616,
+        0.0050776247703907,
+        -0.06471445018422721,
+        0.7250757810210302
+      ],
+      [
+        -0.25433980080036006,
+        0.30068023070524896,
+        0.307611321960116,
+        -0.11200381836790181,
+        -0.11513984674771288,
+        -0.24537953839050283,
+        0.5008950298741545,
+        0.05335903001999642,
+        -0.54815033546621,
+        -0.33429864906884393,
+        -0.4739848806062631,
+        0.4552173770729081,
+        0.39705287623077495,
+        0.13403514889002904,
+        0.17583321870832458
+      ],
+      [
+        0.4955633752690659,
+        -0.39317639922543346,
+        -0.4695876611656036,
+        0.1067627154790952,
+        -0.05712339920257968,
+        0.3606148583357312,
+        -0.37494235275869064,
+        0.09186435108509175,
+        0.19964487785803425,
+        -0.6046471431996177,
+        -0.5836343626680868,
+        -0.6757229126139928,
+        -0.08884952103810335,
+        -0.008560237553492554,
+        -0.24134500553832477
+      ],
+      [
+        -0.2612789252012952,
+        -0.03966143584987918,
+        0.16387004461786145,
+        0.13507893272740687,
+        0.2257351036412445,
+        -0.034529747016094806,
+        -0.657278959470473,
+        -0.8745437923405619,
+        0.383405117715828,
+        0.7174812304342422,
+        1.095207456808043,
+        0.023678567479122965,
+        -0.31328097996306253,
+        -0.06076046115230966,
+        -0.6595639941910312
+      ]
+    ],
+    "intercepts": [
+      -0.9177257724942566,
+      0.6429364202353866,
+      0.4685790647701902,
+      -0.1937897125113105
+    ],
+    "n_iter": [
+      20
+    ],
+    "n_features_in": 15,
+    "feature_names_in": [
+      "arm",
+      "min_elbow_angle",
+      "max_elbow_angle",
+      "rom_elbow_angle",
+      "mean_elbow_angle",
+      "std_elbow_angle",
+      "max_upper_arm_dev",
+      "mean_upper_arm_dev",
+      "std_upper_arm_dev",
+      "max_wrist_lateral_dev",
+      "mean_wrist_lateral_dev",
+      "min_contra_elbow_angle",
+      "max_contra_elbow_angle",
+      "mean_contra_elbow_angle",
+      "max_contra_upper_arm_dev"
+    ]
+  },
+  "probability_formula": {
+    "method": "multinomial softmax (4 classes)",
+    "decision_score": "z_k = intercept_k + sum_j(coef[k][j] * ((imputed_x[j] - scaler_mean[j]) / scaler_scale[j]))",
+    "probability": "P(class=k|x) = exp(z_k - max(z)) / sum_c(exp(z_c - max(z)))",
+    "predicted_class": "class_order[argmax_k(P(class=k|x))]"
+  }
+}
