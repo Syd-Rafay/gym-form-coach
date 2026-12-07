@@ -253,4 +253,66 @@ final class CurlCoachKitStage2Tests: XCTestCase {
             XCTAssertEqual(error as? CSVImportError, .missingRequiredColumns(["duration_sec"]))
         }
     }
+
+    func testStage4SkeletonPreviewBuilderSizeVisibilitySegmentsAndThrottle() {
+        // Preview image dimensions never exceed 480px width and preserve aspect ratio
+        let portrait = SkeletonPreviewBuilder.previewSize(for: CGSize(width: 1080, height: 1920))
+        XCTAssertEqual(portrait.width, 480)
+        XCTAssertEqual(portrait.height, 853)
+        let small = SkeletonPreviewBuilder.previewSize(for: CGSize(width: 360, height: 640))
+        XCTAssertEqual(small, CGSize(width: 360, height: 640))
+        let landscape = SkeletonPreviewBuilder.previewSize(for: CGSize(width: 1920, height: 1080))
+        XCTAssertEqual(landscape, CGSize(width: 480, height: 270))
+
+        // Only detected landmarks with visibility >= 0.7 and finite in-bounds coords pass; no extrapolation
+        let landmarks: [CurlCore.Landmark] = [
+            Landmark(id: 11, name: "left_shoulder", x: 0.4, y: 0.2, visibility: 0.95),
+            Landmark(id: 13, name: "left_elbow", x: 0.42, y: 0.4, visibility: 0.70), // boundary >= 0.7 kept
+            Landmark(id: 15, name: "left_wrist", x: 0.48, y: 0.25, visibility: 0.85),
+            Landmark(id: 12, name: "right_shoulder", x: 0.6, y: 0.2, visibility: 0.69), // below 0.7 excluded
+            Landmark(id: 14, name: "right_elbow", x: 0.62, y: 0.4, visibility: 0.90),
+            Landmark(id: 23, name: "left_hip", x: 0.41, y: 0.6, visibility: 0.92),
+            Landmark(id: 25, name: "left_knee", x: 0.41, y: 0.8, visibility: 0.10), // lower body absent/low vis excluded
+            Landmark(id: 27, name: "left_ankle", x: Double.nan, y: 0.95, visibility: 0.99), // NaN excluded
+            Landmark(id: 24, name: "right_hip", x: 1.05, y: 0.6, visibility: 0.99), // out of [0,1] excluded
+        ]
+        let filtered = SkeletonPreviewBuilder.filterDetectedLandmarks(landmarks)
+        XCTAssertEqual(filtered.map(\.id), [11, 13, 15, 14, 23])
+
+        // Segments only connect pairs where both endpoints are detected
+        let segments = SkeletonPreviewBuilder.visibleSegments(from: filtered)
+        let segmentPairs = Set(segments.map { "\($0.start.id)-\($0.end.id)" })
+        XCTAssertEqual(segmentPairs, Set(["11-23", "11-13", "13-15"]))
+        XCTAssertFalse(segmentPairs.contains("12-14"))
+        XCTAssertFalse(segmentPairs.contains("23-25"))
+
+        // Throttle caps updates to <= 1 per 0.20s
+        var throttle = SkeletonPreviewThrottle(minInterval: 0.20)
+        XCTAssertTrue(throttle.shouldEmit(at: 0.00))
+        XCTAssertFalse(throttle.shouldEmit(at: 0.15))
+        XCTAssertFalse(throttle.shouldEmit(at: 0.199))
+        XCTAssertTrue(throttle.shouldEmit(at: 0.20))
+        XCTAssertFalse(throttle.shouldEmit(at: 0.35))
+        XCTAssertTrue(throttle.shouldEmit(at: 0.40))
+        XCTAssertFalse(throttle.shouldEmit(at: 0.59))
+        XCTAssertTrue(throttle.shouldEmit(at: 0.61))
+    }
+
+    func testStage4SettingsShowSkeletonPreviewDefaultsTrueAndPersists() {
+        let suiteName = "CurlCoachStage4Tests-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Could not create ephemeral UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertTrue(CurlCoachSettingsStore.currentShowSkeletonPreview(defaults: defaults))
+        let store = CurlCoachSettingsStore(defaults: defaults)
+        XCTAssertTrue(store.showSkeletonPreview)
+
+        store.showSkeletonPreview = false
+        XCTAssertFalse(CurlCoachSettingsStore.currentShowSkeletonPreview(defaults: defaults))
+        let reloaded = CurlCoachSettingsStore(defaults: defaults)
+        XCTAssertFalse(reloaded.showSkeletonPreview)
+    }
 }

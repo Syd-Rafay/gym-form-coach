@@ -18,6 +18,13 @@ struct DiagnosticLandmarkPoint: Identifiable, Codable {
     let visibility: Double
 }
 
+struct ExtractionPreviewSnapshot {
+    let frameIndex: Int
+    let image: UIImage
+    let landmarks: [PreviewLandmarkPoint]
+    let imageSize: CGSize
+}
+
 struct DiagnosticFrameSnapshot: Identifiable {
     var id: Int { frameIndex }
     let frameIndex: Int
@@ -447,6 +454,8 @@ final class VideoFileAnalyzer: ObservableObject {
 
     @Published private(set) var isAnalyzing = false
     @Published private(set) var progress: Double = 0
+    @Published private(set) var elapsedSeconds: Double = 0
+    @Published private(set) var extractionPreview: ExtractionPreviewSnapshot?
     @Published private(set) var status = "Choose a video from Photos or Files."
     @Published private(set) var report: VideoAnalysisReport?
 
@@ -468,6 +477,8 @@ final class VideoFileAnalyzer: ObservableObject {
         DispatchQueue.main.async {
             self.isAnalyzing = true
             self.progress = 0
+            self.elapsedSeconds = 0
+            self.extractionPreview = nil
             self.report = nil
             self.status = "Importing CSV \(displayName)…"
         }
@@ -562,6 +573,7 @@ final class VideoFileAnalyzer: ObservableObject {
         temporaryFileURL: URL,
         displayName: String,
         modelChoice: CurlModelChoice = CurlCoachSettingsStore.currentSelectedModel(),
+        showSkeletonPreview: Bool = CurlCoachSettingsStore.currentShowSkeletonPreview(),
         onComplete: ((VideoAnalysisReport) -> Void)? = nil
     ) {
         stateLock.lock()
@@ -571,6 +583,8 @@ final class VideoFileAnalyzer: ObservableObject {
         DispatchQueue.main.async {
             self.isAnalyzing = true
             self.progress = 0
+            self.elapsedSeconds = 0
+            self.extractionPreview = nil
             self.report = nil
             self.status = "Loading video \(displayName)…"
         }
@@ -632,6 +646,8 @@ final class VideoFileAnalyzer: ObservableObject {
                 let renderColorSpace = CGColorSpaceCreateDeviceRGB()
                 var decodeSeconds: Double = 0
                 var poseSeconds: Double = 0
+                var previewThrottle = SkeletonPreviewThrottle()
+                let previewTargetSize = SkeletonPreviewBuilder.previewSize(for: processedSize)
 
                 DispatchQueue.main.async {
                     self.status = "Processing frames…"
@@ -699,18 +715,50 @@ final class VideoFileAnalyzer: ObservableObject {
                                 )
                                 frameDiagnostics.append(snapshot)
                             }
+
+                            // Display-only preview: read-only from already computed pose & processedBuffer,
+                            // throttled to <= 1 update / 200ms, never retains CVPixelBuffer outside autoreleasepool.
+                            let nowWall = CFAbsoluteTimeGetCurrent()
+                            if showSkeletonPreview,
+                               previewTargetSize.width > 0,
+                               previewTargetSize.height > 0,
+                               previewThrottle.shouldEmit(at: nowWall),
+                               let previewCGImage = Self.makePreviewCGImage(
+                                   from: processedBuffer,
+                                   targetSize: previewTargetSize,
+                                   ciContext: ciContext,
+                                   fallbackColorSpace: renderColorSpace
+                               ) {
+                                let copiedLandmarks = SkeletonPreviewBuilder.filterDetectedLandmarks(pose.imageLandmarks)
+                                let previewImage = UIImage(cgImage: previewCGImage, scale: 1.0, orientation: .up)
+                                let previewSnapshot = ExtractionPreviewSnapshot(
+                                    frameIndex: frameIndex,
+                                    image: previewImage,
+                                    landmarks: copiedLandmarks,
+                                    imageSize: previewTargetSize
+                                )
+                                let fraction = durationSeconds > 0 ? min(0.95, seconds / durationSeconds) : 0
+                                let currentElapsed = max(0, nowWall - wallStart)
+                                let currentFrame = frameIndex
+                                DispatchQueue.main.async {
+                                    self.extractionPreview = previewSnapshot
+                                    self.progress = fraction
+                                    self.elapsedSeconds = currentElapsed
+                                    self.status = "Processed \(currentFrame) frames…"
+                                }
+                            } else if frameIndex % 10 == 0 {
+                                let fraction = durationSeconds > 0 ? min(0.95, seconds / durationSeconds) : 0
+                                let currentElapsed = max(0, nowWall - wallStart)
+                                let currentFrame = frameIndex
+                                DispatchQueue.main.async {
+                                    self.progress = fraction
+                                    self.elapsedSeconds = currentElapsed
+                                    self.status = "Processed \(currentFrame) frames…"
+                                }
+                            }
                         } catch {
                             loopError = error
                             reachedEnd = true
-                        }
-
-                        if frameIndex % 10 == 0 {
-                            let fraction = durationSeconds > 0 ? min(0.95, seconds / durationSeconds) : 0
-                            let currentFrame = frameIndex
-                            DispatchQueue.main.async {
-                                self.progress = fraction
-                                self.status = "Processed \(currentFrame) frames…"
-                            }
                         }
                     }
                     if reachedEnd { break }
@@ -720,6 +768,8 @@ final class VideoFileAnalyzer: ObservableObject {
                 if self.isCancelled() || reader.status == .cancelled {
                     DispatchQueue.main.async {
                         self.isAnalyzing = false
+                        self.extractionPreview = nil
+                        self.elapsedSeconds = max(0, CFAbsoluteTimeGetCurrent() - wallStart)
                         self.status = "Cancelled"
                     }
                     return
@@ -728,8 +778,10 @@ final class VideoFileAnalyzer: ObservableObject {
                     throw reader.error ?? VideoError.readFailed
                 }
 
+                let prePipelineElapsed = max(0, CFAbsoluteTimeGetCurrent() - wallStart)
                 DispatchQueue.main.async {
                     self.progress = 0.97
+                    self.elapsedSeconds = prePipelineElapsed
                     self.status = "Running CurlCore analysis on \(frameIndex) frames…"
                 }
 
@@ -787,6 +839,8 @@ final class VideoFileAnalyzer: ObservableObject {
                 DispatchQueue.main.async {
                     let scoredCount = builtReport.reps.filter { !$0.isRejected }.count
                     self.progress = 1.0
+                    self.elapsedSeconds = totalSeconds
+                    self.extractionPreview = nil
                     self.isAnalyzing = false
                     self.report = builtReport
                     self.status = "Done — \(scoredCount) scored rep(s)"
@@ -795,6 +849,7 @@ final class VideoFileAnalyzer: ObservableObject {
             } catch {
                 DispatchQueue.main.async {
                     self.isAnalyzing = false
+                    self.extractionPreview = nil
                     self.status = "Analysis failed: \(error.localizedDescription)"
                 }
             }
@@ -812,6 +867,7 @@ final class VideoFileAnalyzer: ObservableObject {
     func reportError(_ message: String) {
         DispatchQueue.main.async {
             self.isAnalyzing = false
+            self.extractionPreview = nil
             self.status = message
         }
     }
@@ -962,6 +1018,29 @@ final class VideoFileAnalyzer: ObservableObject {
         let bounds = CGRect(origin: .zero, size: targetSize)
         ciContext.render(image.cropped(to: bounds), to: outputBuffer, bounds: bounds, colorSpace: colorSpace)
         return outputBuffer
+    }
+
+    /// Creates a downscaled (<= 480 px wide) immutable `CGImage` from the already-rotated `processedBuffer`
+    /// without retaining the pooled `CVPixelBuffer` beyond the caller's `autoreleasepool`.
+    private static func makePreviewCGImage(
+        from processedBuffer: CVPixelBuffer,
+        targetSize: CGSize,
+        ciContext: CIContext,
+        fallbackColorSpace: CGColorSpace
+    ) -> CGImage? {
+        let srcW = CGFloat(CVPixelBufferGetWidth(processedBuffer))
+        let srcH = CGFloat(CVPixelBufferGetHeight(processedBuffer))
+        guard srcW > 0, srcH > 0, targetSize.width > 0, targetSize.height > 0 else { return nil }
+
+        var ciImage = CIImage(cvPixelBuffer: processedBuffer)
+        let colorSpace = ciImage.colorSpace ?? fallbackColorSpace
+        if abs(srcW - targetSize.width) > 0.5 || abs(srcH - targetSize.height) > 0.5 {
+            let scaleX = targetSize.width / srcW
+            let scaleY = targetSize.height / srcH
+            ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+        }
+        let bounds = CGRect(origin: .zero, size: targetSize)
+        return ciContext.createCGImage(ciImage.cropped(to: bounds), from: bounds, format: .BGRA8, colorSpace: colorSpace)
     }
 
     static func measureFPS(from timestamps: [Double]) -> Double {

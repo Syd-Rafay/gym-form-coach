@@ -146,6 +146,13 @@ private struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+
+                Section("Extraction Preview") {
+                    Toggle("Show skeleton preview", isOn: $settings.showSkeletonPreview)
+                    Text("Displays the current downscaled frame (<= 480 px wide) and detected landmarks while extracting frames; display-only.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -157,6 +164,57 @@ private struct SettingsView: View {
                 }
             }
         }
+    }
+}
+
+private struct SkeletonPreviewCard: View {
+    let snapshot: ExtractionPreviewSnapshot
+
+    var body: some View {
+        let segments = SkeletonPreviewBuilder.visibleSegments(from: snapshot.landmarks)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Frame \(snapshot.frameIndex)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(snapshot.landmarks.count) landmarks")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Image(uiImage: snapshot.image)
+                .resizable()
+                .scaledToFit()
+                .overlay {
+                    Canvas { context, size in
+                        guard size.width > 0, size.height > 0 else { return }
+                        for segment in segments {
+                            var path = Path()
+                            path.move(to: CGPoint(
+                                x: segment.start.x * size.width,
+                                y: segment.start.y * size.height
+                            ))
+                            path.addLine(to: CGPoint(
+                                x: segment.end.x * size.width,
+                                y: segment.end.y * size.height
+                            ))
+                            context.stroke(path, with: .color(.green), lineWidth: 2)
+                        }
+                        for point in snapshot.landmarks {
+                            let center = CGPoint(x: point.x * size.width, y: point.y * size.height)
+                            let dotRect = CGRect(x: center.x - 3, y: center.y - 3, width: 6, height: 6)
+                            context.fill(Path(ellipseIn: dotRect), with: .color(.yellow))
+                        }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .frame(maxWidth: .infinity, maxHeight: 220)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity)
+        .frame(maxHeight: 260)
+        .background(Color(.secondarySystemBackground))
+        .cornerRadius(10)
     }
 }
 
@@ -232,9 +290,17 @@ private struct VideoAnalysisView: View {
             if analyzer.isAnalyzing {
                 VStack(spacing: 8) {
                     ProgressView(value: analyzer.progress)
-                    Text(analyzer.status)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    HStack {
+                        Text(analyzer.status)
+                        Spacer()
+                        Text(String(format: "%.1fs elapsed", analyzer.elapsedSeconds))
+                            .monospacedDigit()
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    if settings.showSkeletonPreview, let preview = analyzer.extractionPreview {
+                        SkeletonPreviewCard(snapshot: preview)
+                    }
                     Button("Cancel", role: .destructive) {
                         analyzer.cancel()
                     }
@@ -260,7 +326,8 @@ private struct VideoAnalysisView: View {
                     analyzer.analyze(
                         temporaryFileURL: tempURL,
                         displayName: displayName,
-                        modelChoice: settings.selectedModel
+                        modelChoice: settings.selectedModel,
+                        showSkeletonPreview: settings.showSkeletonPreview
                     ) { saved in
                         historyStore.save(report: saved)
                     }
@@ -288,7 +355,8 @@ private struct VideoAnalysisView: View {
                     analyzer.analyze(
                         temporaryFileURL: tempURL,
                         displayName: displayName,
-                        modelChoice: settings.selectedModel
+                        modelChoice: settings.selectedModel,
+                        showSkeletonPreview: settings.showSkeletonPreview
                     ) { saved in
                         historyStore.save(report: saved)
                     }
