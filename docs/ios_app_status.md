@@ -69,3 +69,25 @@ All builds compiled the `Debug` configuration (`Build/Products/Debug-iphoneos/Cu
 2. **Stage 5 `features` vs. `classify` split method:** `CurlCore.CurlPipeline.run` combines feature extraction and `model.predict` in a single call, and `ios/CurlCore` cannot be modified. `VideoFileAnalyzer.swift` therefore times `CurlPipeline.run` (`pipelineSeconds`), re-times `model.predict` over `keptForTiming` (`classifyOnlySeconds`), and sets `featuresSeconds = max(0, pipelineSeconds - classifyOnlySeconds)`.
 3. **Training good reference constants duplication:** To avoid editing `models/` or `ios/CurlCoach/CurlCoach.xcodeproj/project.pbxproj`, the 21 `(feature, mean, std)` constants from `models/curl_good_reference.json` are embedded in `VideoFileAnalyzer.goodReferenceStats`.
 4. **Unsure threshold policy:** `unsureProbabilityThreshold = 0.60` is hardcoded as a single named constant mirroring the laptop's `< 0.60` borderline check and has not been validated or tuned on device videos.
+
+## Task 31
+
+Summary of changes on branch `demo-final` (branched from `ios-port` / `ec065c2`). Original bundled model (`docs/evidence/ios_probe/lr_model_export.json`), `models/`, `ios/CurlCore/`, and signing identity (`L2HQMSKB6H` / `com.rafay.CurlCoach`) were kept unmodified.
+
+1. **Experimental model swap (`candidate_d15_elbow025`):**
+   - Exported the 15-feature Variant D model (`candidate_d15_elbow025.joblib`, `elbow` weight factor `0.25`, `C = 0.1`, `class_weight="balanced"`) to `ios/CurlCoach/CurlCoach/Resources/candidate_d15_elbow025_export.json` via `ios/CurlCoach/scripts/export_retrained_model.py`.
+   - Added a Settings picker (`Model`: `Original` vs. `Retrained (experimental)`, default `Retrained (experimental)`), kept the `0.60` `unsure` probability rule, and recorded active model ID/name on results, history entries, and JSON/CSV exports without modifying `ios/CurlCore`.
+   - **Experimental status & caveats:** `Retrained (experimental)` (`candidate_d15_elbow025`) was adopted by explicit user approval even though the earlier pre-registered adoption rule was not met (`+2` rows over the all-5 control vs. the required `+4` rows). It was trained on all 5 sessions (`531` rows) including `fresh_1`, which shares the camera setup of the second 40-row clip used for parity checking, so offline performance on that same-setup clip is optimistic. No laptop-camera or different-setup validation has been performed, and no accuracy figure is claimed or displayed.
+
+2. **CSV import (`Import CSV`):**
+   - Added an `Import CSV` button and `.csv` file picker on the main screen (`CurlCoachKit.ImportedCSVParser`). Accepts 38-column phone-export CSVs (handling duplicate `arm` columns), requires all 22 baseline feature columns, ignores any ground-truth label columns, skips and reports rows with missing/non-finite/conflicting values (showing accepted/rejected counts), and scores through the same `CurlCoachKit` classifier path (`Retrained (experimental)` or `Original`).
+   - Results display `"Imported from CSV. Not analysed from video."`, and history/CSV/JSON exports record `source = "import"`. CSV import is an offline replay of pre-extracted feature rows, not video analysis or pose extraction.
+
+3. **Extraction skeleton preview (`Show skeleton preview`):**
+   - Added a Settings toggle (`Show skeleton preview`, default `true`) and an in-progress preview card below the progress bar and elapsed timer.
+   - Reuses the single MediaPipe detection result per frame (no second MediaPipe pass) and downscales the already upright frame buffer (`<= 480 px` wide) into an isolated `CGImage` before releasing frame buffers, throttled to at most `1` update every `0.20s`.
+   - Draws only detected `pose.imageLandmarks` with `visibility >= 0.7` on a main-thread SwiftUI `Canvas` with zero extrapolation for missing or lower-body landmarks; display-only, leaving `CurlCore` untouched.
+
+4. **Checks & untested scope:**
+   - Pure-Swift `CurlCoachKit` unit tests (`7` tests) and signed `Release` `generic/platform=iOS` Xcode build (`Xcode 15.2`) run without error; exact numerical parity (`max |diff| < 1e-6`) was verified against the offline `sklearn` exports (20-row fixture plus 40-row `task27_predictions.csv` replay check).
+   - **Left untested (no video processing approved; no iPhone 8 connected):** end-to-end camera/Photos/Files video extraction and scoring parity with `candidate_d15_elbow025`, extraction timing/memory overhead of `Show skeleton preview` on real video frames, and installation/UI execution on physical iPhone 8 hardware (`xcrun devicectl list devices` returned `No devices found`; existing device install was not deleted or modified).
