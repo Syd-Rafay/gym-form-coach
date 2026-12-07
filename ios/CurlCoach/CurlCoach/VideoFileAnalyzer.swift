@@ -131,11 +131,17 @@ struct SetFeedbackItem: Codable {
 }
 
 struct VideoAnalysisReport: Identifiable {
+    static let csvImportSource = "import"
+    static let videoSource = "video"
+    static let csvImportBannerText = "Imported from CSV. Not analysed from video."
+
     let id: UUID
     let analyzedAt: Date
     let fileName: String
     let modelId: String
     let modelName: String
+    let source: String
+    let csvImportSummary: CSVImportSummary?
     let scopeNote: String
     let measuredFps: Double
     let pixelSize: CGSize
@@ -161,6 +167,8 @@ struct SavedVideoAnalysisRun: Identifiable, Codable {
     let fileName: String
     let modelId: String
     let modelName: String
+    let source: String
+    let csvImportSummary: CSVImportSummary?
     let scopeNote: String
     let measuredFps: Double
     let pixelWidth: Double
@@ -181,7 +189,7 @@ struct SavedVideoAnalysisRun: Identifiable, Codable {
     let mathVerificationMaxDiff: Double
 
     enum CodingKeys: String, CodingKey {
-        case id, analyzedAt, fileName, modelId, modelName, scopeNote, measuredFps
+        case id, analyzedAt, fileName, modelId, modelName, source, csvImportSummary, scopeNote, measuredFps
         case pixelWidth, pixelHeight, sourceWidth, sourceHeight, frameCount, analysisSeconds
         case timing, feedback, reps, rejectedReps, classCounts
         case lowFpsWarning, resolutionWarning, warnings, sourceOrientationLabel, mathVerificationMaxDiff
@@ -193,6 +201,8 @@ struct SavedVideoAnalysisRun: Identifiable, Codable {
         fileName: String,
         modelId: String,
         modelName: String,
+        source: String,
+        csvImportSummary: CSVImportSummary?,
         scopeNote: String,
         measuredFps: Double,
         pixelWidth: Double,
@@ -217,6 +227,8 @@ struct SavedVideoAnalysisRun: Identifiable, Codable {
         self.fileName = fileName
         self.modelId = modelId
         self.modelName = modelName
+        self.source = source
+        self.csvImportSummary = csvImportSummary
         self.scopeNote = scopeNote
         self.measuredFps = measuredFps
         self.pixelWidth = pixelWidth
@@ -244,6 +256,8 @@ struct SavedVideoAnalysisRun: Identifiable, Codable {
         fileName = try c.decode(String.self, forKey: .fileName)
         modelId = try c.decodeIfPresent(String.self, forKey: .modelId) ?? CurlModelChoice.original.modelID
         modelName = try c.decodeIfPresent(String.self, forKey: .modelName) ?? CurlModelChoice.original.displayName
+        source = try c.decodeIfPresent(String.self, forKey: .source) ?? VideoAnalysisReport.videoSource
+        csvImportSummary = try c.decodeIfPresent(CSVImportSummary.self, forKey: .csvImportSummary)
         scopeNote = try c.decode(String.self, forKey: .scopeNote)
         measuredFps = try c.decode(Double.self, forKey: .measuredFps)
         pixelWidth = try c.decode(Double.self, forKey: .pixelWidth)
@@ -271,6 +285,8 @@ struct SavedVideoAnalysisRun: Identifiable, Codable {
             fileName: fileName,
             modelId: modelId,
             modelName: modelName,
+            source: source,
+            csvImportSummary: csvImportSummary,
             scopeNote: scopeNote,
             measuredFps: measuredFps,
             pixelSize: CGSize(width: pixelWidth, height: pixelHeight),
@@ -300,6 +316,8 @@ extension VideoAnalysisReport {
             fileName: fileName,
             modelId: modelId,
             modelName: modelName,
+            source: source,
+            csvImportSummary: csvImportSummary,
             scopeNote: scopeNote,
             measuredFps: measuredFps,
             pixelWidth: Double(pixelSize.width),
@@ -436,6 +454,109 @@ final class VideoFileAnalyzer: ObservableObject {
     private let stateLock = NSLock()
     private var cancelled = false
     private weak var currentReader: AVAssetReader?
+
+    func importCSV(
+        temporaryFileURL: URL,
+        displayName: String,
+        modelChoice: CurlModelChoice = CurlCoachSettingsStore.currentSelectedModel(),
+        onComplete: ((VideoAnalysisReport) -> Void)? = nil
+    ) {
+        stateLock.lock()
+        cancelled = false
+        stateLock.unlock()
+
+        DispatchQueue.main.async {
+            self.isAnalyzing = true
+            self.progress = 0
+            self.report = nil
+            self.status = "Importing CSV \(displayName)…"
+        }
+
+        processingQueue.async { [weak self] in
+            guard let self else {
+                try? FileManager.default.removeItem(at: temporaryFileURL)
+                return
+            }
+            defer {
+                try? FileManager.default.removeItem(at: temporaryFileURL)
+            }
+
+            let wallStart = CFAbsoluteTimeGetCurrent()
+            do {
+                let csvData = try Data(contentsOf: temporaryFileURL)
+                guard let csvText = String(data: csvData, encoding: .utf8)
+                    ?? String(data: csvData, encoding: .ascii) else {
+                    throw CSVImportError.emptyFile
+                }
+
+                let parseResult = try ImportedCSVParser.parse(csvText: csvText)
+                let lrParams = try PoseLandmarkerFactory.loadExportedLRParameters(for: modelChoice)
+                let originalParams = modelChoice == .original
+                    ? lrParams
+                    : (try? PoseLandmarkerFactory.loadExportedLRParameters(for: .original))
+                let scalerMetadata = Self.buildScalerMetadata(activeParams: lrParams, originalParams: originalParams)
+
+                let classifyStart = CFAbsoluteTimeGetCurrent()
+                let totalParsedAccepted = parseResult.accepted.count
+                let keptRows = parseResult.accepted.filter {
+                    $0.discardReason.uppercased() != "ABORTED_RETURNED_TO_REST"
+                }
+                let repInputs = keptRows.map { row in
+                    RepScoringInput(
+                        formattedRow: row.featureRow,
+                        fullPrecisionFeatures: row.fullPrecisionFeatures,
+                        qualityStatus: "",
+                        qualityFaults: "",
+                        referenceProbabilities: nil
+                    )
+                }
+                let abortedCount = totalParsedAccepted - keptRows.count
+
+                let totalSeconds = CFAbsoluteTimeGetCurrent() - wallStart
+                let stageTiming = AnalysisStageTiming(
+                    decodeSeconds: 0,
+                    poseSeconds: 0,
+                    featuresSeconds: 0,
+                    classifySeconds: CFAbsoluteTimeGetCurrent() - classifyStart,
+                    totalSeconds: totalSeconds,
+                    buildConfiguration: Self.buildConfigurationName
+                )
+
+                let builtReport = try Self.buildReportFromInputs(
+                    fileName: displayName,
+                    modelChoice: modelChoice,
+                    source: VideoAnalysisReport.csvImportSource,
+                    csvImportSummary: parseResult.summary,
+                    measuredFps: 0,
+                    pixelSize: .zero,
+                    sourceSize: .zero,
+                    frameCount: 0,
+                    abortedCount: abortedCount,
+                    analysisSeconds: totalSeconds,
+                    timing: stageTiming,
+                    inputs: repInputs,
+                    lrParams: lrParams,
+                    scalerMetadata: scalerMetadata,
+                    sourceOrientationLabel: "n/a (CSV import)",
+                    frameDiagnostics: []
+                )
+
+                DispatchQueue.main.async {
+                    let scoredCount = builtReport.reps.filter { !$0.isRejected }.count
+                    self.progress = 1.0
+                    self.isAnalyzing = false
+                    self.report = builtReport
+                    self.status = "Imported CSV — \(parseResult.accepted.count) accepted, \(parseResult.rejected.count) rejected (\(scoredCount) scored)"
+                    onComplete?(builtReport)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.isAnalyzing = false
+                    self.status = "CSV import failed: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
 
     func analyze(
         temporaryFileURL: URL,
@@ -910,6 +1031,14 @@ final class VideoFileAnalyzer: ObservableObject {
         ExportedLRParameters.plainFeatureLabel(for: feature)
     }
 
+    private struct RepScoringInput {
+        let formattedRow: [String: String]
+        let fullPrecisionFeatures: [String: Double?]
+        let qualityStatus: String
+        let qualityFaults: String
+        let referenceProbabilities: [Double]?
+    }
+
     private static func buildReport(
         fileName: String,
         modelChoice: CurlModelChoice,
@@ -931,23 +1060,69 @@ final class VideoFileAnalyzer: ObservableObject {
         let keptFeatures = result.features.filter {
             ($0.formattedRow["discard_reason"] ?? "").uppercased() != "ABORTED_RETURNED_TO_REST"
         }
-        let classOrder = lrParams.classes
-        let displayOrder = ["good", "elbow", "hip_swing", "spine_shoulder"]
-        let reps: [VideoRepItem] = try keptFeatures.enumerated().map { index, feature in
-            let repNumber = feature.formattedRow["rep_number"] ?? String(index + 1)
-            let arm = feature.formattedRow["arm"] ?? "?"
+        let inputs: [RepScoringInput] = keptFeatures.enumerated().map { index, feature in
             let boundary = index < keptBoundaries.count ? keptBoundaries[index] : [:]
-            let qualityStatus = (boundary["quality_status"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let qualityFaults = (boundary["quality_faults"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let rawReason = (feature.formattedRow["discard_reason"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let isRejected = !rawReason.isEmpty
-
-            let referenceProbs: [Double]? = (modelChoice == .original && index < result.predictions.count)
+            let refProbs: [Double]? = (modelChoice == .original && index < result.predictions.count)
                 ? result.predictions[index].probabilities
                 : nil
+            return RepScoringInput(
+                formattedRow: feature.formattedRow,
+                fullPrecisionFeatures: feature.fullPrecisionFeatures,
+                qualityStatus: (boundary["quality_status"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                qualityFaults: (boundary["quality_faults"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                referenceProbabilities: refProbs
+            )
+        }
+        return try buildReportFromInputs(
+            fileName: fileName,
+            modelChoice: modelChoice,
+            source: VideoAnalysisReport.videoSource,
+            csvImportSummary: nil,
+            measuredFps: measuredFps,
+            pixelSize: pixelSize,
+            sourceSize: sourceSize,
+            frameCount: frameCount,
+            abortedCount: result.features.count - keptFeatures.count,
+            analysisSeconds: analysisSeconds,
+            timing: timing,
+            inputs: inputs,
+            lrParams: lrParams,
+            scalerMetadata: scalerMetadata,
+            sourceOrientationLabel: sourceOrientationLabel,
+            frameDiagnostics: frameDiagnostics
+        )
+    }
+
+    private static func buildReportFromInputs(
+        fileName: String,
+        modelChoice: CurlModelChoice,
+        source: String,
+        csvImportSummary: CSVImportSummary?,
+        measuredFps: Double,
+        pixelSize: CGSize,
+        sourceSize: CGSize,
+        frameCount: Int,
+        abortedCount: Int,
+        analysisSeconds: Double,
+        timing: AnalysisStageTiming,
+        inputs: [RepScoringInput],
+        lrParams: ExportedLRParameters,
+        scalerMetadata: [(name: String, mean: Double, scale: Double)],
+        sourceOrientationLabel: String,
+        frameDiagnostics: [DiagnosticFrameSnapshot]
+    ) throws -> VideoAnalysisReport {
+        let classOrder = lrParams.classes
+        let displayOrder = ["good", "elbow", "hip_swing", "spine_shoulder"]
+        let reps: [VideoRepItem] = try inputs.enumerated().map { index, item in
+            let formattedRow = item.formattedRow
+            let repNumber = formattedRow["rep_number"] ?? String(index + 1)
+            let arm = formattedRow["arm"] ?? "?"
+            let rawReason = (formattedRow["discard_reason"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let isRejected = !rawReason.isEmpty
+
             let detailed = try lrParams.predictDetailed(
-                feature.formattedRow,
-                referenceProbabilities: referenceProbs,
+                formattedRow,
+                referenceProbabilities: item.referenceProbabilities,
                 unsureThreshold: Self.unsureProbabilityThreshold
             )
             let prediction = detailed.prediction
@@ -966,20 +1141,20 @@ final class VideoFileAnalyzer: ObservableObject {
                     percent: Int((prob * 100).rounded())
                 )
             }
-            let featureItems = scalerMetadata.map { item in
+            let featureItems = scalerMetadata.map { metaItem in
                 let formattedVal: String
-                if item.name == "arm" {
-                    formattedVal = feature.formattedRow["arm"] ?? "?"
-                } else if let fp = feature.fullPrecisionFeatures[item.name] ?? nil {
+                if metaItem.name == "arm" {
+                    formattedVal = formattedRow["arm"] ?? "?"
+                } else if let fp = item.fullPrecisionFeatures[metaItem.name] ?? nil {
                     formattedVal = String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), fp)
                 } else {
-                    formattedVal = feature.formattedRow[item.name] ?? ""
+                    formattedVal = formattedRow[metaItem.name] ?? ""
                 }
                 return DiagnosticFeatureValue(
-                    name: item.name,
+                    name: metaItem.name,
                     value: formattedVal,
-                    trainingMean: item.mean,
-                    trainingScale: item.scale
+                    trainingMean: metaItem.mean,
+                    trainingScale: metaItem.scale
                 )
             }
             return VideoRepItem(
@@ -998,13 +1173,13 @@ final class VideoFileAnalyzer: ObservableObject {
                 probabilityVerificationDiff: detailed.maxProbDiff,
                 marginVerificationDiff: detailed.marginDiff,
                 qualityFlagLabel: "quality flag (not used for scoring)",
-                qualityStatus: qualityStatus,
-                qualityFaults: qualityFaults,
+                qualityStatus: item.qualityStatus,
+                qualityFaults: item.qualityFaults,
                 discardReason: rawReason,
                 plainDiscardReason: Self.plainDiscardReason(for: rawReason),
                 isRejected: isRejected,
-                startTimeSec: feature.formattedRow["start_time_sec"] ?? "?",
-                endTimeSec: feature.formattedRow["end_time_sec"] ?? "?",
+                startTimeSec: formattedRow["start_time_sec"] ?? "?",
+                endTimeSec: formattedRow["end_time_sec"] ?? "?",
                 features: featureItems
             )
         }
@@ -1070,9 +1245,9 @@ final class VideoFileAnalyzer: ObservableObject {
         var warnings: [String] = []
         if let lowFpsWarning { warnings.append(lowFpsWarning) }
         if let resolutionWarning { warnings.append(resolutionWarning) }
-        let abortedCount = result.features.count - keptFeatures.count
-        if abortedCount > 0 {
-            warnings.append("Discarded \(abortedCount) row(s) with discard_reason ABORTED_RETURNED_TO_REST.")
+        let abortedWarningCount = abortedCount
+        if abortedWarningCount > 0 {
+            warnings.append("Discarded \(abortedWarningCount) row(s) with discard_reason ABORTED_RETURNED_TO_REST.")
         }
         for armName in ["left", "right"] {
             let armCount = reps.filter { $0.arm.lowercased() == armName }.count
@@ -1095,7 +1270,7 @@ final class VideoFileAnalyzer: ObservableObject {
         let feedback = Self.buildFeedback(
             reps: reps,
             rejectedReps: rejectedReps,
-            keptFeatures: keptFeatures
+            formattedRows: inputs.map(\.formattedRow)
         )
 
         return VideoAnalysisReport(
@@ -1104,6 +1279,8 @@ final class VideoFileAnalyzer: ObservableObject {
             fileName: fileName,
             modelId: modelChoice.modelID,
             modelName: modelChoice.displayName,
+            source: source,
+            csvImportSummary: csvImportSummary,
             scopeNote: Self.evaluationScopeNote,
             measuredFps: measuredFps,
             pixelSize: pixelSize,
@@ -1160,7 +1337,7 @@ final class VideoFileAnalyzer: ObservableObject {
     private static func buildFeedback(
         reps: [VideoRepItem],
         rejectedReps: [VideoRejectedRepItem],
-        keptFeatures: [CurlFeatureRecord]
+        formattedRows: [[String: String]]
     ) -> SetFeedbackItem {
         let scoredRows = reps.filter { !$0.isRejected }
         let totalScored = scoredRows.count
@@ -1211,8 +1388,8 @@ final class VideoFileAnalyzer: ObservableObject {
         var scoredDeviations: [SetDeviationItem] = []
         for stat in goodReferenceStats {
             guard stat.std > 0 else { continue }
-            let vals = keptFeatures.compactMap { rec -> Double? in
-                guard let raw = rec.formattedRow[stat.feature],
+            let vals = formattedRows.compactMap { row -> Double? in
+                guard let raw = row[stat.feature],
                       let parsed = Double(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
                       parsed.isFinite else { return nil }
                 return parsed
@@ -1294,6 +1471,7 @@ final class VideoFileAnalyzer: ObservableObject {
         ]
         headers.append(contentsOf: featureNames)
         headers.append("model_name")
+        headers.append("source")
 
         func csvEscape(_ value: String) -> String {
             if value.contains(",") || value.contains("\"") || value.contains("\n") {
@@ -1335,6 +1513,7 @@ final class VideoFileAnalyzer: ObservableObject {
                 rowValues.append(featMap[fname] ?? "")
             }
             rowValues.append(report.modelName)
+            rowValues.append(report.source)
             csvLines.append(rowValues.map(csvEscape).joined(separator: ","))
         }
 
@@ -1481,6 +1660,7 @@ final class VideoFileAnalyzer: ObservableObject {
             let fileName: String
             let modelId: String
             let modelName: String
+            let source: String
             let sourceOrientation: String
             let sourceWidth: Int
             let sourceHeight: Int
@@ -1529,6 +1709,7 @@ final class VideoFileAnalyzer: ObservableObject {
             fileName: report.fileName,
             modelId: report.modelId,
             modelName: report.modelName,
+            source: report.source,
             sourceOrientation: report.sourceOrientationLabel,
             sourceWidth: Int(report.sourceSize.width),
             sourceHeight: Int(report.sourceSize.height),

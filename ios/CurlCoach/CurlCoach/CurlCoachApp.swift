@@ -39,10 +39,11 @@ private struct ContentView: View {
     @ObservedObject var settings: CurlCoachSettingsStore
     @State private var mode: AppMode = .live
     @State private var showingSettings = false
+    @State private var showingCSVImporter = false
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack {
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("CurlCoach")
                         .font(.largeTitle.bold())
@@ -52,12 +53,22 @@ private struct ContentView: View {
                 }
                 Spacer()
                 Button {
+                    showingCSVImporter = true
+                } label: {
+                    Label("Import CSV", systemImage: "doc.badge.plus")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .disabled(videoAnalyzer.isAnalyzing)
+
+                Button {
                     showingSettings = true
                 } label: {
-                    Label("Settings", systemImage: "gearshape")
+                    Image(systemName: "gearshape")
                         .font(.subheadline)
                 }
                 .buttonStyle(.bordered)
+                .accessibilityLabel("Settings")
             }
 
             Picker("Mode", selection: $mode) {
@@ -82,6 +93,38 @@ private struct ContentView: View {
         }
         .sheet(isPresented: $showingSettings) {
             SettingsView(settings: settings)
+        }
+        .fileImporter(
+            isPresented: $showingCSVImporter,
+            allowedContentTypes: [.commaSeparatedText]
+        ) { result in
+            switch result {
+            case .success(let url):
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer {
+                    if accessed { url.stopAccessingSecurityScopedResource() }
+                }
+                let displayName = url.lastPathComponent
+                let tempURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("\(UUID().uuidString)_\(displayName)")
+                do {
+                    try FileManager.default.copyItem(at: url, to: tempURL)
+                    mode = .video
+                    videoAnalyzer.importCSV(
+                        temporaryFileURL: tempURL,
+                        displayName: displayName,
+                        modelChoice: settings.selectedModel
+                    ) { saved in
+                        historyStore.save(report: saved)
+                    }
+                } catch {
+                    mode = .video
+                    videoAnalyzer.reportError("Could not copy selected CSV: \(error.localizedDescription)")
+                }
+            case .failure(let error):
+                mode = .video
+                videoAnalyzer.reportError("CSV selection failed: \(error.localizedDescription)")
+            }
         }
     }
 }
@@ -267,48 +310,92 @@ private struct VideoReportView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if report.source == VideoAnalysisReport.csvImportSource {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "doc.text.fill")
+                                .foregroundStyle(.orange)
+                            Text(VideoAnalysisReport.csvImportBannerText)
+                                .font(.caption.bold())
+                        }
+                        if let csvSummary = report.csvImportSummary {
+                            Text("Accepted: \(csvSummary.acceptedCount) row(s)  •  Rejected: \(csvSummary.rejectedCount) row(s)")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            if !csvSummary.rejectedRows.isEmpty {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Rejected rows:")
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(.orange)
+                                    ForEach(csvSummary.rejectedRows) { rej in
+                                        Text("• \(rej.reason)")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
+                }
+
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Review Complete")
                         .font(.title3.bold())
                     Text("\(report.fileName) • \(report.reps.count) reps detected")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text("Model: \(report.modelName)")
+                    Text("Model: \(report.modelName)  •  Source: \(report.source)")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    Text(
-                        String(
-                            format: "Measured FPS: %.1f  •  Processed: %d×%d (Source: %d×%d)",
-                            report.measuredFps,
-                            Int(report.pixelSize.width),
-                            Int(report.pixelSize.height),
-                            Int(report.sourceSize.width),
-                            Int(report.sourceSize.height)
+                    if report.source == VideoAnalysisReport.csvImportSource {
+                        Text(
+                            String(
+                                format: "Timing — Classify: %.4fs · Total: %.3fs  •  Build: %@",
+                                report.timing.classifySeconds,
+                                report.timing.totalSeconds,
+                                report.timing.buildConfiguration
+                            )
                         )
-                    )
-                    .font(.caption.monospacedDigit())
-                    Text(
-                        String(
-                            format: "Frames: %d  •  Total: %.2f s  •  Build: %@",
-                            report.frameCount,
-                            report.timing.totalSeconds,
-                            report.timing.buildConfiguration
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    } else {
+                        Text(
+                            String(
+                                format: "Measured FPS: %.1f  •  Processed: %d×%d (Source: %d×%d)",
+                                report.measuredFps,
+                                Int(report.pixelSize.width),
+                                Int(report.pixelSize.height),
+                                Int(report.sourceSize.width),
+                                Int(report.sourceSize.height)
+                            )
                         )
-                    )
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    Text(
-                        String(
-                            format: "Timing — Decode: %.2fs · Pose: %.2fs · Features: %.3fs · Classify: %.4fs · Total: %.2fs",
-                            report.timing.decodeSeconds,
-                            report.timing.poseSeconds,
-                            report.timing.featuresSeconds,
-                            report.timing.classifySeconds,
-                            report.timing.totalSeconds
+                        .font(.caption.monospacedDigit())
+                        Text(
+                            String(
+                                format: "Frames: %d  •  Total: %.2f s  •  Build: %@",
+                                report.frameCount,
+                                report.timing.totalSeconds,
+                                report.timing.buildConfiguration
+                            )
                         )
-                    )
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        Text(
+                            String(
+                                format: "Timing — Decode: %.2fs · Pose: %.2fs · Features: %.3fs · Classify: %.4fs · Total: %.2fs",
+                                report.timing.decodeSeconds,
+                                report.timing.poseSeconds,
+                                report.timing.featuresSeconds,
+                                report.timing.classifySeconds,
+                                report.timing.totalSeconds
+                            )
+                        )
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
@@ -785,7 +872,7 @@ private struct HistoryView: View {
                                     Text(run.fileName)
                                         .font(.caption.bold())
                                         .foregroundStyle(.primary)
-                                    Text("Model: \(run.modelName)")
+                                    Text("Model: \(run.modelName)  •  Source: \(run.source)")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                     Text(run.analyzedAt.formatted(date: .abbreviated, time: .shortened))
