@@ -1,0 +1,829 @@
+{
+  "note": "TASK 23 experiment. fresh_1 is NO LONGER an untouched test set after being evaluated inside the 5-session LOSO grid. No model saved.",
+  "hashes_unchanged": true,
+  "diagnostic_39_fresh_rows": {
+    "original_v1": {
+      "n_predicted_elbow": 29,
+      "n_confident_gt_0.80": 29,
+      "n_marginal_lt_0.60": 0,
+      "n_between_0.60_0.80": 0,
+      "rows": [
+        {
+          "rep_number": 1,
+          "arm": "left",
+          "true_class": "good",
+          "prob_elbow": 0.999821565372867,
+          "prob_true": 8.758542449171768e-05,
+          "margin_elbow_minus_true": 0.9997339799483753
+        },
+        {
+          "rep_number": 1,
+          "arm": "right",
+          "true_class": "good",
+          "prob_elbow": 0.9992343540097006,
+          "prob_true": 9.003545176322476e-05,
+          "margin_elbow_minus_true": 0.9991443185579374
+        },
+        {
+          "rep_number": 2,
+          "arm": "left",
+          "true_class": "good",
+          "prob_elbow": 0.999505154521556,
+          "prob_true": 0.0004550584870636059,
+          "margin_elbow_minus_true": 0.9990500960344924
+        },
+        {
+          "rep_number": 2,
+          "arm": "right",
+          "true_class": "good",
+          "prob_elbow": 0.9991717720516768,
+          "prob_true": 0.0003860608637697674,
+          "margin_elbow_minus_true": 0.998785711187907
+        },
+        {
+          "rep_number": 3,
+          "arm": "left",
+          "true_class": "good",
+          "prob_elbow": 0.9964984576084358,
+          "prob_true": 0.002576954424616711,
+          "margin_elbow_minus_true": 0.9939215031838191
+        },
+        {
+          "rep_number": 3,
+          "arm": "right",
+          "true_class": "good",
+          "prob_elbow": 0.9839565386898838,
+          "prob_true": 0.002700622389654771,
+          "margin_elbow_minus_true": 0.981255916300229
+        },
+        {
+          "rep_number": 4,
+          "arm": "left",
+          "true_class": "good",
+          "prob_elbow": 0.9978983554186717,
+          "prob_true": 0.0019907795070916055,
+          "margin_elbow_minus_true": 0.9959075759115801
+        },
+        {
+          "rep_number": 4,
+          "arm": "right",
+          "true_class": "good",
+          "prob_elbow": 0.995670556972989,
+          "prob_true": 0.0033319002805356217,
+          "margin_elbow_minus_true": 0.9923386566924534
+        },
+        {
+          "rep_number": 5,
+          "arm": "left",
+          "true_class": "good",
+          "prob_elbow": 0.976145174079278,
+          "prob_true": 0.023600955568635958,
+          "margin_elbow_minus_true": 0.9525442185106421
+        },
+        {
+          "rep_number": 5,
+          "arm": "right",
+          "true_class": "good",
+          "prob_elbow": 0.9593585579491399,
+          "prob_true": 0.040060393274235294,
+          "margin_elbow_minus_true": 0.9192981646749047
+        },
+        {
+          "rep_number": 6,
+          "arm": "left",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999999708340335,
+          "prob_true": 0.9999999708340335,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 6,
+          "arm": "right",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999999666732546,
+          "prob_true": 0.9999999666732546,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 7,
+          "arm": "left",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999999675943495,
+          "prob_true": 0.9999999675943495,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 7,
+          "arm": "right",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999999948193301,
+          "prob_true": 0.9999999948193301,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 8,
+          "arm": "left",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999999995789495,
+          "prob_true": 0.9999999995789495,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 8,
+          "arm": "right",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999999999627014,
+          "prob_true": 0.9999999999627014,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 9,
+          "arm": "left",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999999999995259,
+          "prob_true": 0.9999999999995259,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 9,
+          "arm": "right",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999999999907729,
+          "prob_true": 0.9999999999907729,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 10,
+          "arm": "left",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999999999859384,
+          "prob_true": 0.9999999999859384,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 10,
+          "arm": "right",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999999999829763,
+          "prob_true": 0.9999999999829763,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 16,
+          "arm": "right",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.999383597314965,
+          "prob_true": 0.00048293841761644314,
+          "margin_elbow_minus_true": 0.9989006588973485
+        },
+        {
+          "rep_number": 16,
+          "arm": "left",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.9999932225455943,
+          "prob_true": 6.751775507573036e-06,
+          "margin_elbow_minus_true": 0.9999864707700867
+        },
+        {
+          "rep_number": 17,
+          "arm": "right",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.9416621351439672,
+          "prob_true": 0.05827333826289188,
+          "margin_elbow_minus_true": 0.8833887968810754
+        },
+        {
+          "rep_number": 18,
+          "arm": "right",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.9986001272986241,
+          "prob_true": 0.001399872247918339,
+          "margin_elbow_minus_true": 0.9972002550507058
+        },
+        {
+          "rep_number": 17,
+          "arm": "left",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.9999999358765609,
+          "prob_true": 6.20656626025788e-08,
+          "margin_elbow_minus_true": 0.9999998738108983
+        },
+        {
+          "rep_number": 19,
+          "arm": "right",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.9999526704232429,
+          "prob_true": 4.6114304790896304e-05,
+          "margin_elbow_minus_true": 0.999906556118452
+        },
+        {
+          "rep_number": 18,
+          "arm": "left",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.9999986248169825,
+          "prob_true": 1.0494367494978094e-06,
+          "margin_elbow_minus_true": 0.999997575380233
+        },
+        {
+          "rep_number": 19,
+          "arm": "left",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.9999891988840277,
+          "prob_true": 1.284653243267674e-07,
+          "margin_elbow_minus_true": 0.9999890704187033
+        },
+        {
+          "rep_number": 20,
+          "arm": "right",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.9970713834473636,
+          "prob_true": 0.002927624681946893,
+          "margin_elbow_minus_true": 0.9941437587654167
+        }
+      ]
+    },
+    "candidate_d15": {
+      "n_predicted_elbow": 26,
+      "n_confident_gt_0.80": 16,
+      "n_marginal_lt_0.60": 6,
+      "n_between_0.60_0.80": 4,
+      "rows": [
+        {
+          "rep_number": 1,
+          "arm": "left",
+          "true_class": "good",
+          "prob_elbow": 0.6008505885977334,
+          "prob_true": 0.22650591128928424,
+          "margin_elbow_minus_true": 0.3743446773084492
+        },
+        {
+          "rep_number": 2,
+          "arm": "left",
+          "true_class": "good",
+          "prob_elbow": 0.7869052569387226,
+          "prob_true": 0.13421713058629725,
+          "margin_elbow_minus_true": 0.6526881263524253
+        },
+        {
+          "rep_number": 2,
+          "arm": "right",
+          "true_class": "good",
+          "prob_elbow": 0.5185767090922506,
+          "prob_true": 0.2694195247224906,
+          "margin_elbow_minus_true": 0.24915718436976003
+        },
+        {
+          "rep_number": 3,
+          "arm": "left",
+          "true_class": "good",
+          "prob_elbow": 0.39207230227903694,
+          "prob_true": 0.2317296578808798,
+          "margin_elbow_minus_true": 0.16034264439815715
+        },
+        {
+          "rep_number": 4,
+          "arm": "left",
+          "true_class": "good",
+          "prob_elbow": 0.6417867373968462,
+          "prob_true": 0.22160839802971213,
+          "margin_elbow_minus_true": 0.4201783393671341
+        },
+        {
+          "rep_number": 4,
+          "arm": "right",
+          "true_class": "good",
+          "prob_elbow": 0.41523140233883,
+          "prob_true": 0.32935035455543665,
+          "margin_elbow_minus_true": 0.08588104778339334
+        },
+        {
+          "rep_number": 5,
+          "arm": "left",
+          "true_class": "good",
+          "prob_elbow": 0.4236459840666296,
+          "prob_true": 0.3859770484024536,
+          "margin_elbow_minus_true": 0.037668935664176006
+        },
+        {
+          "rep_number": 5,
+          "arm": "right",
+          "true_class": "good",
+          "prob_elbow": 0.3134310316076236,
+          "prob_true": 0.22509635166961156,
+          "margin_elbow_minus_true": 0.08833467993801203
+        },
+        {
+          "rep_number": 6,
+          "arm": "left",
+          "true_class": "elbow",
+          "prob_elbow": 0.9986420915613432,
+          "prob_true": 0.9986420915613432,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 6,
+          "arm": "right",
+          "true_class": "elbow",
+          "prob_elbow": 0.9987765981027893,
+          "prob_true": 0.9987765981027893,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 7,
+          "arm": "left",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999322356833705,
+          "prob_true": 0.9999322356833705,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 7,
+          "arm": "right",
+          "true_class": "elbow",
+          "prob_elbow": 0.9998058269438228,
+          "prob_true": 0.9998058269438228,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 8,
+          "arm": "left",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999339586926277,
+          "prob_true": 0.9999339586926277,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 8,
+          "arm": "right",
+          "true_class": "elbow",
+          "prob_elbow": 0.9998933187480271,
+          "prob_true": 0.9998933187480271,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 9,
+          "arm": "left",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999452644317937,
+          "prob_true": 0.9999452644317937,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 9,
+          "arm": "right",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999838448000623,
+          "prob_true": 0.9999838448000623,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 10,
+          "arm": "left",
+          "true_class": "elbow",
+          "prob_elbow": 0.9999929684072079,
+          "prob_true": 0.9999929684072079,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 10,
+          "arm": "right",
+          "true_class": "elbow",
+          "prob_elbow": 0.9998687774330544,
+          "prob_true": 0.9998687774330544,
+          "margin_elbow_minus_true": 0.0
+        },
+        {
+          "rep_number": 16,
+          "arm": "left",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.961899434362199,
+          "prob_true": 0.01919870687954826,
+          "margin_elbow_minus_true": 0.9427007274826508
+        },
+        {
+          "rep_number": 17,
+          "arm": "right",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.4203007918287525,
+          "prob_true": 0.31162779726753237,
+          "margin_elbow_minus_true": 0.10867299456122015
+        },
+        {
+          "rep_number": 18,
+          "arm": "right",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.6551089251887273,
+          "prob_true": 0.32134352390136683,
+          "margin_elbow_minus_true": 0.3337654012873605
+        },
+        {
+          "rep_number": 17,
+          "arm": "left",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.9874486139426462,
+          "prob_true": 0.010679148401274267,
+          "margin_elbow_minus_true": 0.9767694655413719
+        },
+        {
+          "rep_number": 19,
+          "arm": "right",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.8382701316465941,
+          "prob_true": 0.15439695970592693,
+          "margin_elbow_minus_true": 0.6838731719406672
+        },
+        {
+          "rep_number": 18,
+          "arm": "left",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.9796815386235809,
+          "prob_true": 0.018008480826544868,
+          "margin_elbow_minus_true": 0.961673057797036
+        },
+        {
+          "rep_number": 19,
+          "arm": "left",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.9928955440907922,
+          "prob_true": 0.0034357142059803047,
+          "margin_elbow_minus_true": 0.9894598298848118
+        },
+        {
+          "rep_number": 20,
+          "arm": "right",
+          "true_class": "hip_swing",
+          "prob_elbow": 0.8624066954624326,
+          "prob_true": 0.08373834074213647,
+          "margin_elbow_minus_true": 0.7786683547202962
+        }
+      ]
+    }
+  },
+  "combined_5sessions_rows": 531,
+  "loso_5session_elbow_factor_grid": {
+    "1.0": {
+      "elbow_factor": 1.0,
+      "pooled_4_phone_folds": {
+        "n_rows": 164,
+        "accuracy": 0.7073170731707317,
+        "balanced_accuracy": 0.6939311594202899,
+        "per_class_recall": {
+          "good": 0.43333333333333335,
+          "elbow": 1.0,
+          "hip_swing": 0.625,
+          "spine_shoulder": 0.717391304347826
+        },
+        "n_predicted_elbow": 65,
+        "confusion_matrix_labels": [
+          "good",
+          "elbow",
+          "hip_swing",
+          "spine_shoulder"
+        ],
+        "confusion_matrix": [
+          [
+            13,
+            12,
+            5,
+            0
+          ],
+          [
+            0,
+            40,
+            0,
+            0
+          ],
+          [
+            2,
+            9,
+            30,
+            7
+          ],
+          [
+            0,
+            4,
+            9,
+            33
+          ]
+        ]
+      },
+      "fresh_1_fold": {
+        "n_rows": 39,
+        "accuracy": 0.5384615384615384,
+        "balanced_accuracy": 0.525,
+        "per_class_recall": {
+          "good": 0.1,
+          "elbow": 1.0,
+          "hip_swing": 0.0,
+          "spine_shoulder": 1.0
+        },
+        "n_predicted_elbow": 26,
+        "confusion_matrix_labels": [
+          "good",
+          "elbow",
+          "hip_swing",
+          "spine_shoulder"
+        ],
+        "confusion_matrix": [
+          [
+            1,
+            8,
+            1,
+            0
+          ],
+          [
+            0,
+            10,
+            0,
+            0
+          ],
+          [
+            0,
+            8,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            10
+          ]
+        ]
+      }
+    },
+    "0.75": {
+      "elbow_factor": 0.75,
+      "pooled_4_phone_folds": {
+        "n_rows": 164,
+        "accuracy": 0.7195121951219512,
+        "balanced_accuracy": 0.7105978260869565,
+        "per_class_recall": {
+          "good": 0.5,
+          "elbow": 1.0,
+          "hip_swing": 0.625,
+          "spine_shoulder": 0.717391304347826
+        },
+        "n_predicted_elbow": 59,
+        "confusion_matrix_labels": [
+          "good",
+          "elbow",
+          "hip_swing",
+          "spine_shoulder"
+        ],
+        "confusion_matrix": [
+          [
+            15,
+            7,
+            8,
+            0
+          ],
+          [
+            0,
+            40,
+            0,
+            0
+          ],
+          [
+            2,
+            8,
+            30,
+            8
+          ],
+          [
+            0,
+            4,
+            9,
+            33
+          ]
+        ]
+      },
+      "fresh_1_fold": {
+        "n_rows": 39,
+        "accuracy": 0.5897435897435898,
+        "balanced_accuracy": 0.575,
+        "per_class_recall": {
+          "good": 0.3,
+          "elbow": 1.0,
+          "hip_swing": 0.0,
+          "spine_shoulder": 1.0
+        },
+        "n_predicted_elbow": 22,
+        "confusion_matrix_labels": [
+          "good",
+          "elbow",
+          "hip_swing",
+          "spine_shoulder"
+        ],
+        "confusion_matrix": [
+          [
+            3,
+            4,
+            3,
+            0
+          ],
+          [
+            0,
+            10,
+            0,
+            0
+          ],
+          [
+            0,
+            8,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            10
+          ]
+        ]
+      }
+    },
+    "0.5": {
+      "elbow_factor": 0.5,
+      "pooled_4_phone_folds": {
+        "n_rows": 164,
+        "accuracy": 0.7378048780487805,
+        "balanced_accuracy": 0.7293478260869565,
+        "per_class_recall": {
+          "good": 0.5333333333333333,
+          "elbow": 1.0,
+          "hip_swing": 0.6666666666666666,
+          "spine_shoulder": 0.717391304347826
+        },
+        "n_predicted_elbow": 56,
+        "confusion_matrix_labels": [
+          "good",
+          "elbow",
+          "hip_swing",
+          "spine_shoulder"
+        ],
+        "confusion_matrix": [
+          [
+            16,
+            6,
+            8,
+            0
+          ],
+          [
+            0,
+            40,
+            0,
+            0
+          ],
+          [
+            2,
+            6,
+            32,
+            8
+          ],
+          [
+            0,
+            4,
+            9,
+            33
+          ]
+        ]
+      },
+      "fresh_1_fold": {
+        "n_rows": 39,
+        "accuracy": 0.6666666666666666,
+        "balanced_accuracy": 0.6555555555555556,
+        "per_class_recall": {
+          "good": 0.4,
+          "elbow": 1.0,
+          "hip_swing": 0.2222222222222222,
+          "spine_shoulder": 1.0
+        },
+        "n_predicted_elbow": 19,
+        "confusion_matrix_labels": [
+          "good",
+          "elbow",
+          "hip_swing",
+          "spine_shoulder"
+        ],
+        "confusion_matrix": [
+          [
+            4,
+            3,
+            3,
+            0
+          ],
+          [
+            0,
+            10,
+            0,
+            0
+          ],
+          [
+            0,
+            6,
+            2,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            10
+          ]
+        ]
+      }
+    },
+    "0.25": {
+      "elbow_factor": 0.25,
+      "pooled_4_phone_folds": {
+        "n_rows": 164,
+        "accuracy": 0.7621951219512195,
+        "balanced_accuracy": 0.7655797101449275,
+        "per_class_recall": {
+          "good": 0.7,
+          "elbow": 1.0,
+          "hip_swing": 0.6666666666666666,
+          "spine_shoulder": 0.6956521739130435
+        },
+        "n_predicted_elbow": 49,
+        "confusion_matrix_labels": [
+          "good",
+          "elbow",
+          "hip_swing",
+          "spine_shoulder"
+        ],
+        "confusion_matrix": [
+          [
+            21,
+            1,
+            8,
+            0
+          ],
+          [
+            0,
+            40,
+            0,
+            0
+          ],
+          [
+            2,
+            5,
+            32,
+            9
+          ],
+          [
+            0,
+            3,
+            11,
+            32
+          ]
+        ]
+      },
+      "fresh_1_fold": {
+        "n_rows": 39,
+        "accuracy": 0.7435897435897436,
+        "balanced_accuracy": 0.7333333333333334,
+        "per_class_recall": {
+          "good": 0.6,
+          "elbow": 1.0,
+          "hip_swing": 0.3333333333333333,
+          "spine_shoulder": 1.0
+        },
+        "n_predicted_elbow": 16,
+        "confusion_matrix_labels": [
+          "good",
+          "elbow",
+          "hip_swing",
+          "spine_shoulder"
+        ],
+        "confusion_matrix": [
+          [
+            6,
+            1,
+            3,
+            0
+          ],
+          [
+            0,
+            10,
+            0,
+            0
+          ],
+          [
+            0,
+            5,
+            3,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            10
+          ]
+        ]
+      }
+    }
+  }
+}
