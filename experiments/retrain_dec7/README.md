@@ -107,3 +107,15 @@ From `variant_d_per_row_predictions.csv` across the phone sessions (`10` physica
   - Mean `max_upper_arm_dev` for phone `elbow` reps is about **55–60** (`IMG_0740`: `54.63`, `n=10`; `suffix_1`: `57.07`, `n=20`; `fresh_1`: `59.54`, `n=10`).
   - **User video check:** `good` reps showed the elbow near the torso (user observation, not verified by code).
 - **Interpretation:** Cause of the shift is `UNVERIFIED`. The **71.2%** Variant D figure above is selection-optimistic across the tested phone sessions; the fresh-clip result (`53.8%` for `candidate_d15`, `46.2%` for the original model) is the honest one.
+
+## Frozen-model test on a second same-setup clip (Tasks 26-27)
+
+- **Clip & labels:** New phone CSV `curlcoach_results_1796662621.csv`, `40` rows (`10` per class), recorded in the same place and distance as `fresh_1` (user statement). Labels by rep (`1–5` `good`, `6–10` `elbow`, `11–15` `spine_shoulder`, `16–20` `hip_swing`) were not checked against video (`UNVERIFIED`).
+- **Results (`task27_report.json`, `task27_predictions.csv`):**
+  - `original` (`models/curl_form_classifier.joblib`, 22 features): **17/40** (`42.5%`) — recall: `good` `5/10`, `elbow` `10/10`, `hip_swing` `1/10`, `spine_shoulder` `1/10`.
+  - `candidate_d15` (`15` features, trained on 4 sessions): **30/40** (`75.0%`) — recall: `good` `5/10`, `elbow` `10/10`, `hip_swing` `6/10`, `spine_shoulder` `9/10`.
+  - `candidate_d15_all5` (`15` features, trained on 5 sessions, factor `1.0`): **32/40** (`80.0%`) — recall: `good` `6/10`, `elbow` `10/10`, `hip_swing` `7/10`, `spine_shoulder` `9/10`.
+  - `candidate_d15_elbow025` (`15` features, trained on 5 sessions, factor `0.25`): **34/40** (`85.0%`) — recall: `good` `6/10`, `elbow` `10/10`, `hip_swing` `9/10`, `spine_shoulder` `9/10`.
+- **Pre-registered rule (`candidate_d15_elbow025` beats `candidate_d15_all5` by `>= 4` rows AND `elbow` recall `>= 8/10`):** **`+2` rows** (`34` vs `32`, `elbow` recall `10/10`) → **`FAIL`**. The `0.25` elbow penalty is **not adopted**.
+- **Training exposure & failure pattern:** `original` and `candidate_d15` did not train on `fresh_1` or this clip; `candidate_d15_all5` and `candidate_d15_elbow025` did train on `fresh_1`, so their scores here are optimistic. In both `candidate_d15_all5` and `candidate_d15_elbow025`, **4 of 4** missed `good` rows were predicted as `hip_swing`.
+- **Limitations:** Same-setup clips from one person are not independent. There is no laptop test on new clips and no different-setup phone test. Nothing has been wired into the app.
