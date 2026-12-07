@@ -1,0 +1,75 @@
+{
+  "hashes_before": {
+    "models/curl_form_classifier.joblib": "fdeb6c5ef0d138db5c6d3474ac9f5c2a4d247519f6fcb161146d059fffc627a4",
+    "models/curl_form_classifier_meta.json": "30ee6d0bac160719ceb648f204d2acc821ba914e1fa906859bb8ac3f72225fb0",
+    "models/curl_good_reference.json": "57fb3aee53a4a56c8a1be1761d24cb404d8cb94866bd96f8c4defa516d046636",
+    "models/curl_score_model.joblib": "307c8d2ceb3fb5524b01f8410bcbea33cccf0ac96ed359fd1e1529793f7e9238",
+    "data/proper_curls_output/curls_dataset_reps.csv": "d09215cfd0cf74f5bebac1869e78c2e77efccf0fad301474b8c8bafb97f94f2e",
+    "data/elbow_faulty_output/curls_dataset_reps.csv": "569889e51ed2dbbdda564fa556ceec9a8bae4d5896f9b1f5d034ca6a975752a1",
+    "data/faulty_torso_hip_output/curls_dataset_reps.csv": "d4f7fcc4792d253408a3e6913c61dbd2b0c7e7904c9704e5d2c1a041d869e59f",
+    "data/spine_shoulder_output_recovered/curls_dataset_reps.csv": "9b085d7e9b4f0f02711ac8c871d2d012bdad35cf347a6b30d31ab41ed79bae27"
+  },
+  "hashes_after": {
+    "models/curl_form_classifier.joblib": "fdeb6c5ef0d138db5c6d3474ac9f5c2a4d247519f6fcb161146d059fffc627a4",
+    "models/curl_form_classifier_meta.json": "30ee6d0bac160719ceb648f204d2acc821ba914e1fa906859bb8ac3f72225fb0",
+    "models/curl_good_reference.json": "57fb3aee53a4a56c8a1be1761d24cb404d8cb94866bd96f8c4defa516d046636",
+    "models/curl_score_model.joblib": "307c8d2ceb3fb5524b01f8410bcbea33cccf0ac96ed359fd1e1529793f7e9238",
+    "data/proper_curls_output/curls_dataset_reps.csv": "d09215cfd0cf74f5bebac1869e78c2e77efccf0fad301474b8c8bafb97f94f2e",
+    "data/elbow_faulty_output/curls_dataset_reps.csv": "569889e51ed2dbbdda564fa556ceec9a8bae4d5896f9b1f5d034ca6a975752a1",
+    "data/faulty_torso_hip_output/curls_dataset_reps.csv": "d4f7fcc4792d253408a3e6913c61dbd2b0c7e7904c9704e5d2c1a041d869e59f",
+    "data/spine_shoulder_output_recovered/curls_dataset_reps.csv": "9b085d7e9b4f0f02711ac8c871d2d012bdad35cf347a6b30d31ab41ed79bae27"
+  },
+  "hashes_unchanged": true,
+  "reproduced_task13_variant_d_exact": true,
+  "per_row_predictions_csv": "experiments/retrain_dec7/variant_d_per_row_predictions.csv",
+  "total_prediction_rows": 492,
+  "grid_edge_folds_count": 2,
+  "grid_edge_folds": [
+    {
+      "session": "suffix_1",
+      "chosen_C": 50.0
+    },
+    {
+      "session": "IMG_0740",
+      "chosen_C": 50.0
+    }
+  ],
+  "bootstrap_pooled_3_phone_sessions": {
+    "n_rows": 125,
+    "n_unique_reps": 65,
+    "n_resamples": 2000,
+    "seed": 42,
+    "accuracy": {
+      "point": 0.712,
+      "ci95_low": 0.624975,
+      "ci95_high": 0.7936507936507936,
+      "n_valid_boot": 2000
+    },
+    "balanced_accuracy": {
+      "point": 0.7008547008547009,
+      "ci95_low": 0.6353934246112237,
+      "ci95_high": 0.7609615001706679,
+      "n_valid_boot": 2000
+    },
+    "good_recall": {
+      "point": 0.5,
+      "ci95_low": 0.5,
+      "ci95_high": 0.5,
+      "n_valid_boot": 2000
+    },
+    "hip_swing_recall": {
+      "point": 0.6923076923076923,
+      "ci95_low": 0.5384146341463414,
+      "ci95_high": 0.8409090909090909,
+      "n_valid_boot": 2000
+    }
+  },
+  "original_session_fold_separate": {
+    "n_rows": 367,
+    "accuracy": 0.5722070844686649,
+    "balanced_accuracy": 0.29500000000000004,
+    "majority_class": "good",
+    "majority_baseline_acc": 0.5449591280653951,
+    "accuracy_above_always_good_baseline": 0.027247956403269713
+  }
+}

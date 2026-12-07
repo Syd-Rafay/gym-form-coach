@@ -1,0 +1,493 @@
+session,true_class,rep_id,arm,predicted_class,chosen_C
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_1,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_1,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_2,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_2,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_3,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_3,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_4,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_4,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_5,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_5,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_6,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_6,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_7,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_7,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_8,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_8,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_9,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_9,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_10,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_10,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_11,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_11,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_12,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_12,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_13,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_13,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_14,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_14,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_15,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_15,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_16,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_16,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_17,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_17,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_18,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_18,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_19,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_19,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_20,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_20,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_21,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_21,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_22,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_22,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_23,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_23,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_24,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_24,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_25,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_25,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_26,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_26,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_27,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_27,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_28,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_28,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_29,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_29,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_30,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_30,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_31,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_31,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_32,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_32,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_33,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_33,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_34,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_34,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_35,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_35,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_36,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_36,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_37,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_37,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_38,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_38,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_39,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_39,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_40,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_40,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_41,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_41,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_42,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_42,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_43,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_43,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_44,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_44,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_45,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_45,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_46,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_46,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_47,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_47,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_48,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_48,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_49,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_49,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_50,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_50,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_51,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_51,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_52,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_52,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_53,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_53,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_54,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_54,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_55,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_55,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_56,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_56,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_57,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_57,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_58,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_58,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_59,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_59,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_60,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_60,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_61,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_61,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_62,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_62,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_63,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_63,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_64,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_64,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_65,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_65,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_66,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_66,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_67,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_67,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_68,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_68,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_69,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_69,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_70,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_70,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_71,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_71,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_72,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_72,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_73,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_73,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_74,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_74,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_75,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_75,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_76,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_76,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_77,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_77,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_78,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_78,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_79,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_79,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_80,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_80,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_81,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_81,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_82,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_82,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_83,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_83,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_84,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_84,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_85,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_85,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_86,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_86,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_87,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_87,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_88,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_88,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_89,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_89,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_90,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_90,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_91,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_91,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_92,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_92,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_93,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_93,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_94,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_94,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_95,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_95,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_96,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_96,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_97,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_97,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_98,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_98,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_99,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_99,right,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_100,left,good,0.5
+original,good,original|data/proper_curls_output/curls_dataset_reps.csv|rep_100,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_1,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_1,right,elbow,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_2,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_2,right,elbow,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_3,left,elbow,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_3,right,elbow,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_4,left,elbow,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_4,right,elbow,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_5,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_5,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_6,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_6,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_7,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_7,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_8,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_8,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_9,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_9,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_10,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_10,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_11,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_11,right,spine_shoulder,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_12,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_12,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_13,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_13,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_14,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_14,right,spine_shoulder,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_15,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_15,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_16,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_16,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_17,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_17,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_18,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_18,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_19,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_19,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_20,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_20,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_21,left,hip_swing,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_21,right,hip_swing,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_22,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_22,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_23,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_23,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_24,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_24,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_25,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_25,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_26,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_26,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_27,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_27,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_28,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_28,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_29,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_29,right,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_30,left,good,0.5
+original,elbow,original|data/elbow_faulty_output/curls_dataset_reps.csv|rep_30,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_1,left,spine_shoulder,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_1,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_2,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_2,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_3,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_3,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_4,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_4,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_5,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_5,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_6,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_6,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_7,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_7,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_8,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_8,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_9,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_9,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_10,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_10,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_11,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_11,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_12,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_12,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_13,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_13,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_14,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_14,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_15,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_15,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_16,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_16,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_17,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_17,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_18,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_18,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_19,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_19,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_20,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_20,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_21,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_21,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_22,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_22,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_23,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_23,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_24,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_24,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_25,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_25,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_26,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_26,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_27,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_27,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_28,right,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_28,left,good,0.5
+original,hip_swing,original|data/faulty_torso_hip_output/curls_dataset_reps.csv|rep_29,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_1,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_1,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_2,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_2,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_3,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_4,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_5,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_6,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_5,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_7,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_6,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_8,left,hip_swing,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_9,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_7,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_10,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_8,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_11,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_12,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_13,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_14,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_15,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_16,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_17,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_13,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_18,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_14,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_19,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_15,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_20,left,spine_shoulder,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_21,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_16,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_22,left,spine_shoulder,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_17,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_23,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_18,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_24,left,spine_shoulder,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_19,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_25,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_20,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_21,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_26,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_22,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_27,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_23,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_28,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_24,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_29,left,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_25,right,good,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_30,left,spine_shoulder,0.5
+original,spine_shoulder,original|data/spine_shoulder_output_recovered/curls_dataset_reps.csv|rep_26,right,good,0.5
+suffix_1,good,suffix_1|Good reps/good_reps_1.csv|rep_1,left,good,50.0
+suffix_1,good,suffix_1|Good reps/good_reps_1.csv|rep_1,right,hip_swing,50.0
+suffix_1,good,suffix_1|Good reps/good_reps_1.csv|rep_2,left,hip_swing,50.0
+suffix_1,good,suffix_1|Good reps/good_reps_1.csv|rep_2,right,good,50.0
+suffix_1,good,suffix_1|Good reps/good_reps_1.csv|rep_3,left,good,50.0
+suffix_1,good,suffix_1|Good reps/good_reps_1.csv|rep_3,right,hip_swing,50.0
+suffix_1,good,suffix_1|Good reps/good_reps_1.csv|rep_4,left,good,50.0
+suffix_1,good,suffix_1|Good reps/good_reps_1.csv|rep_4,right,hip_swing,50.0
+suffix_1,good,suffix_1|Good reps/good_reps_1.csv|rep_5,left,good,50.0
+suffix_1,good,suffix_1|Good reps/good_reps_1.csv|rep_5,right,hip_swing,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_1,left,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_1,right,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_2,left,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_2,right,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_3,left,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_3,right,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_4,left,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_4,right,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_5,left,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_5,right,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_6,left,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_6,right,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_7,left,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_7,right,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_8,left,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_8,right,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_9,left,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_9,right,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_10,left,elbow,50.0
+suffix_1,elbow,suffix_1|Elbow flare /elbow_flare_1.csv|rep_10,right,elbow,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_1,left,spine_shoulder,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_1,right,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_2,left,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_2,right,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_3,left,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_3,right,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_4,left,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_4,right,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_5,left,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_5,right,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_6,left,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_6,right,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_7,left,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_7,right,spine_shoulder,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_8,left,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_8,right,spine_shoulder,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_9,left,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_9,right,spine_shoulder,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_10,left,hip_swing,50.0
+suffix_1,hip_swing,suffix_1|Hip swing /hipswing_1.csv|rep_10,right,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_1,left,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_1,right,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_2,left,hip_swing,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_2,right,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_3,left,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_3,right,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_4,left,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_4,right,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_5,left,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_6,left,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_7,left,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_8,left,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_5,right,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_9,left,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_10,left,spine_shoulder,50.0
+suffix_1,spine_shoulder,suffix_1|Spine:Shoulder /spine_sh_1.csv|rep_6,right,spine_shoulder,50.0
+IMG_0740,good,IMG_0740|Good reps/good_reps2_5reps.csv|rep_1,left,good,50.0
+IMG_0740,good,IMG_0740|Good reps/good_reps2_5reps.csv|rep_1,right,elbow,50.0
+IMG_0740,good,IMG_0740|Good reps/good_reps2_5reps.csv|rep_2,left,elbow,50.0
+IMG_0740,good,IMG_0740|Good reps/good_reps2_5reps.csv|rep_2,right,good,50.0
+IMG_0740,good,IMG_0740|Good reps/good_reps2_5reps.csv|rep_3,left,elbow,50.0
+IMG_0740,good,IMG_0740|Good reps/good_reps2_5reps.csv|rep_3,right,good,50.0
+IMG_0740,good,IMG_0740|Good reps/good_reps2_5reps.csv|rep_4,left,good,50.0
+IMG_0740,good,IMG_0740|Good reps/good_reps2_5reps.csv|rep_4,right,elbow,50.0
+IMG_0740,good,IMG_0740|Good reps/good_reps2_5reps.csv|rep_5,left,good,50.0
+IMG_0740,good,IMG_0740|Good reps/good_reps2_5reps.csv|rep_5,right,elbow,50.0
+IMG_0740,elbow,IMG_0740|Elbow flare /elbow_flare2_ 5reps .csv|rep_1,right,elbow,50.0
+IMG_0740,elbow,IMG_0740|Elbow flare /elbow_flare2_ 5reps .csv|rep_1,left,elbow,50.0
+IMG_0740,elbow,IMG_0740|Elbow flare /elbow_flare2_ 5reps .csv|rep_2,left,elbow,50.0
+IMG_0740,elbow,IMG_0740|Elbow flare /elbow_flare2_ 5reps .csv|rep_2,right,elbow,50.0
+IMG_0740,elbow,IMG_0740|Elbow flare /elbow_flare2_ 5reps .csv|rep_3,left,elbow,50.0
+IMG_0740,elbow,IMG_0740|Elbow flare /elbow_flare2_ 5reps .csv|rep_3,right,elbow,50.0
+IMG_0740,elbow,IMG_0740|Elbow flare /elbow_flare2_ 5reps .csv|rep_4,right,elbow,50.0
+IMG_0740,elbow,IMG_0740|Elbow flare /elbow_flare2_ 5reps .csv|rep_4,left,elbow,50.0
+IMG_0740,elbow,IMG_0740|Elbow flare /elbow_flare2_ 5reps .csv|rep_5,left,elbow,50.0
+IMG_0740,elbow,IMG_0740|Elbow flare /elbow_flare2_ 5reps .csv|rep_5,right,elbow,50.0
+IMG_0740,hip_swing,IMG_0740|Hip swing /hipswing_2_5reps.csv|rep_1,left,elbow,50.0
+IMG_0740,hip_swing,IMG_0740|Hip swing /hipswing_2_5reps.csv|rep_1,right,hip_swing,50.0
+IMG_0740,hip_swing,IMG_0740|Hip swing /hipswing_2_5reps.csv|rep_2,left,hip_swing,50.0
+IMG_0740,hip_swing,IMG_0740|Hip swing /hipswing_2_5reps.csv|rep_2,right,hip_swing,50.0
+IMG_0740,hip_swing,IMG_0740|Hip swing /hipswing_2_5reps.csv|rep_3,left,hip_swing,50.0
+IMG_0740,hip_swing,IMG_0740|Hip swing /hipswing_2_5reps.csv|rep_3,right,spine_shoulder,50.0
+IMG_0740,hip_swing,IMG_0740|Hip swing /hipswing_2_5reps.csv|rep_4,left,elbow,50.0
+IMG_0740,hip_swing,IMG_0740|Hip swing /hipswing_2_5reps.csv|rep_5,left,hip_swing,50.0
+IMG_0740,hip_swing,IMG_0740|Hip swing /hipswing_2_5reps.csv|rep_4,right,elbow,50.0
+IMG_0740,spine_shoulder,IMG_0740|Spine:Shoulder /spine_sh2_5reps .csv|rep_1,left,hip_swing,50.0
+IMG_0740,spine_shoulder,IMG_0740|Spine:Shoulder /spine_sh2_5reps .csv|rep_1,right,elbow,50.0
+IMG_0740,spine_shoulder,IMG_0740|Spine:Shoulder /spine_sh2_5reps .csv|rep_2,left,hip_swing,50.0
+IMG_0740,spine_shoulder,IMG_0740|Spine:Shoulder /spine_sh2_5reps .csv|rep_2,right,elbow,50.0
+IMG_0740,spine_shoulder,IMG_0740|Spine:Shoulder /spine_sh2_5reps .csv|rep_3,left,hip_swing,50.0
+IMG_0740,spine_shoulder,IMG_0740|Spine:Shoulder /spine_sh2_5reps .csv|rep_3,right,elbow,50.0
+IMG_0740,spine_shoulder,IMG_0740|Spine:Shoulder /spine_sh2_5reps .csv|rep_4,left,hip_swing,50.0
+IMG_0740,spine_shoulder,IMG_0740|Spine:Shoulder /spine_sh2_5reps .csv|rep_4,right,elbow,50.0
+IMG_0740,spine_shoulder,IMG_0740|Spine:Shoulder /spine_sh2_5reps .csv|rep_5,left,hip_swing,50.0
+IMG_0740,spine_shoulder,IMG_0740|Spine:Shoulder /spine_sh2_5reps .csv|rep_5,right,elbow,50.0
+IMG_0733,hip_swing,IMG_0733|Hip swing /hipswing3_5reps .csv|rep_1,left,hip_swing,0.5
+IMG_0733,hip_swing,IMG_0733|Hip swing /hipswing3_5reps .csv|rep_1,right,hip_swing,0.5
+IMG_0733,hip_swing,IMG_0733|Hip swing /hipswing3_5reps .csv|rep_2,left,hip_swing,0.5
+IMG_0733,hip_swing,IMG_0733|Hip swing /hipswing3_5reps .csv|rep_2,right,hip_swing,0.5
+IMG_0733,hip_swing,IMG_0733|Hip swing /hipswing3_5reps .csv|rep_3,left,hip_swing,0.5
+IMG_0733,hip_swing,IMG_0733|Hip swing /hipswing3_5reps .csv|rep_3,right,hip_swing,0.5
+IMG_0733,hip_swing,IMG_0733|Hip swing /hipswing3_5reps .csv|rep_4,left,elbow,0.5
+IMG_0733,hip_swing,IMG_0733|Hip swing /hipswing3_5reps .csv|rep_4,right,good,0.5
+IMG_0733,hip_swing,IMG_0733|Hip swing /hipswing3_5reps .csv|rep_5,left,hip_swing,0.5
+IMG_0733,hip_swing,IMG_0733|Hip swing /hipswing3_5reps .csv|rep_5,right,good,0.5
+IMG_0733,spine_shoulder,IMG_0733|Spine:Shoulder /spine_sh3_5reps.csv|rep_1,right,spine_shoulder,0.5
+IMG_0733,spine_shoulder,IMG_0733|Spine:Shoulder /spine_sh3_5reps.csv|rep_1,left,spine_shoulder,0.5
+IMG_0733,spine_shoulder,IMG_0733|Spine:Shoulder /spine_sh3_5reps.csv|rep_2,left,hip_swing,0.5
+IMG_0733,spine_shoulder,IMG_0733|Spine:Shoulder /spine_sh3_5reps.csv|rep_2,right,spine_shoulder,0.5
+IMG_0733,spine_shoulder,IMG_0733|Spine:Shoulder /spine_sh3_5reps.csv|rep_3,left,spine_shoulder,0.5
+IMG_0733,spine_shoulder,IMG_0733|Spine:Shoulder /spine_sh3_5reps.csv|rep_3,right,spine_shoulder,0.5
+IMG_0733,spine_shoulder,IMG_0733|Spine:Shoulder /spine_sh3_5reps.csv|rep_4,left,spine_shoulder,0.5
+IMG_0733,spine_shoulder,IMG_0733|Spine:Shoulder /spine_sh3_5reps.csv|rep_4,right,hip_swing,0.5
+IMG_0733,spine_shoulder,IMG_0733|Spine:Shoulder /spine_sh3_5reps.csv|rep_5,left,hip_swing,0.5
+IMG_0733,spine_shoulder,IMG_0733|Spine:Shoulder /spine_sh3_5reps.csv|rep_5,right,spine_shoulder,0.5

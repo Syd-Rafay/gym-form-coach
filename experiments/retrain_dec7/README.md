@@ -68,3 +68,21 @@ Removed `max_torso_dev`, `mean_torso_dev`, `std_torso_dev` (report only; not use
 - Selected `C = 50.0` via 4-session LOSO macro-F1 (`0.4595`) on the 22-feature recipe only (ignoring Step 3).
 - Fitted on all `492` rows and saved to `experiments/retrain_dec7/curl_form_classifier_retrained_dec7.joblib` (with `curl_form_classifier_retrained_dec7_meta.json`).
 - **This saved model has no independent accuracy of its own; the LOSO numbers above are the only evidence.**
+
+## Cross-session result (leave-one-session-out)
+
+- **Scope & caveats:** Evaluation covers 4 sessions (`original` laptop export, `367` rows; phone exports `suffix_1` `66`, `IMG_0740` `39`, `IMG_0733` `20`), all from one person, with intended class labels (`UNVERIFIED` against independent video review). Each phone session has `5–10` physical reps per present class (`9–20` rows), with left and right arms stored as separate rows. **`IMG_0733` contains only `hip_swing` and `spine_shoulder` (`good` and `elbow` absent).**
+- **Pooled 3 phone sessions (`125` rows, `65` physical reps) — sources: `task13_ablation_report.json`, `task16_variant_e_report.json`, `task17_variant_f_report.json`:**
+
+| Variant | Features (`n`) | `class_weight` | Acc | Bal. Acc | `good` recall | `elbow` recall | `hip_swing` recall | `spine_shoulder` recall |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | All 22 | `'balanced'` | 0.464 | 0.449 | 0.200 | 0.833 | 0.538 | 0.222 |
+| B | 19 (drop `*_torso_dev`) | `'balanced'` | 0.576 | 0.544 | 0.150 | 1.000 | 0.667 | 0.361 |
+| C | 17 (B minus `duration_sec`, `rep_frames_count`) | `'balanced'` | 0.616 | 0.606 | 0.400 | 1.000 | 0.718 | 0.306 |
+| **D** | **15** (C minus `*_shoulder_tilt`) | `'balanced'` | **0.712** | **0.701** | 0.500 | 1.000 | 0.692 | 0.611 |
+| E | 15 (same as D) | `None` | 0.696 | 0.693 | 0.550 | 1.000 | 0.667 | 0.556 |
+| F | 18 (D + `*_torso_dev`) | `'balanced'` | 0.640 | 0.632 | 0.400 | 1.000 | 0.487 | 0.639 |
+
+- **Best-performing variant tested & uncertainty (`task14_variant_d_uncertainty.json`, 2000 rep-clustered resamples):** Variant D (`15` features; drops `torso_dev`, `duration_sec`, `rep_frames_count`, `shoulder_tilt`) reached pooled phone accuracy **0.712** (`95% CI [0.625, 0.794]`), balanced accuracy **0.701** (`[0.635, 0.761]`), `good` recall **0.500** (`[0.500, 0.500]` — every one of the 10 physical `good` reps had 1 arm right and 1 wrong), and `hip_swing` recall **0.692** (`[0.538, 0.841]`). By phone fold (`task13_ablation_report.json`): `suffix_1` `0.833`, `IMG_0740` `0.513`, `IMG_0733` `0.700` (2 classes only). **Variant D was not frozen or wired into the app.**
+- **Separate `original`-session fold caveat (`task14_variant_d_uncertainty.json`):** Holding out `original` (`367` rows) gave accuracy `0.572` (`bal_acc = 0.295`), only `+0.027` above the `"always good"` majority baseline (`0.545`).
+- **Control tests & open limitations:** Switching `class_weight='balanced'` to `None` (Variant E, `task16_variant_e_report.json`) made no meaningful difference to `good` recall (`50%` vs `55%`, within noise on `20` rows). Adding `*_torso_dev` back into Variant D (Variant F, `task17_variant_f_report.json`) worsened phone `hip_swing` recall (`0.692 → 0.487`) and pooled accuracy (`0.712 → 0.640`), so torso lean as currently computed (angle from camera vertical) is not treated as a reliable cross-session hip-sway signal; recalibrating it (e.g., against a per-clip stand-still baseline) is unimplemented future work, not evaluated here. Across every variant tested, **`good` remains the weakest class** (never exceeding `55%` on phone sessions) and is an open limitation. No accuracy figure is claimed for any model; the app uses the original model.
