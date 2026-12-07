@@ -1,0 +1,114 @@
+{
+  "name": "candidate_d15",
+  "note": "Separate Variant D (15-feature) candidate fitted on all 4 sessions. Not wired into any app. Training-set accuracy is intentionally omitted; grouped LOSO CV scores are the only evaluation evidence.",
+  "feature_names": [
+    "arm",
+    "min_elbow_angle",
+    "max_elbow_angle",
+    "rom_elbow_angle",
+    "mean_elbow_angle",
+    "std_elbow_angle",
+    "max_upper_arm_dev",
+    "mean_upper_arm_dev",
+    "std_upper_arm_dev",
+    "max_wrist_lateral_dev",
+    "mean_wrist_lateral_dev",
+    "min_contra_elbow_angle",
+    "max_contra_elbow_angle",
+    "mean_contra_elbow_angle",
+    "max_contra_upper_arm_dev"
+  ],
+  "class_names": [
+    "elbow",
+    "good",
+    "hip_swing",
+    "spine_shoulder"
+  ],
+  "chosen_C": 0.1,
+  "cv_method": "LeaveOneGroupOut over 4 sessions, maximizing 4-class pooled OOF macro-F1",
+  "cv_grid_scores": [
+    {
+      "C": 0.01,
+      "loso_4class_macro_f1": 0.5162498843144043,
+      "loso_all4_acc": 0.6097560975609756,
+      "loso_all4_bal_acc": 0.4865732176415316
+    },
+    {
+      "C": 0.05,
+      "loso_4class_macro_f1": 0.5072274521015389,
+      "loso_all4_acc": 0.6016260162601627,
+      "loso_all4_bal_acc": 0.47939496711299034
+    },
+    {
+      "C": 0.1,
+      "loso_4class_macro_f1": 0.5224916200152049,
+      "loso_all4_acc": 0.6117886178861789,
+      "loso_all4_bal_acc": 0.49125080749354005
+    },
+    {
+      "C": 0.25,
+      "loso_4class_macro_f1": 0.5127768946416238,
+      "loso_all4_acc": 0.6056910569105691,
+      "loso_all4_bal_acc": 0.48339389534883725
+    },
+    {
+      "C": 0.5,
+      "loso_4class_macro_f1": 0.5136898209259507,
+      "loso_all4_acc": 0.6077235772357723,
+      "loso_all4_bal_acc": 0.48453025898520086
+    },
+    {
+      "C": 1.0,
+      "loso_4class_macro_f1": 0.5165536754818467,
+      "loso_all4_acc": 0.6097560975609756,
+      "loso_all4_bal_acc": 0.4873080367629786
+    },
+    {
+      "C": 2.0,
+      "loso_4class_macro_f1": 0.5127630795455104,
+      "loso_all4_acc": 0.6077235772357723,
+      "loso_all4_bal_acc": 0.48664809431524547
+    },
+    {
+      "C": 5.0,
+      "loso_4class_macro_f1": 0.5207727112546403,
+      "loso_all4_acc": 0.6138211382113821,
+      "loso_all4_bal_acc": 0.4949814276485788
+    },
+    {
+      "C": 10.0,
+      "loso_4class_macro_f1": 0.5202982059848598,
+      "loso_all4_acc": 0.6158536585365854,
+      "loso_all4_bal_acc": 0.49581498120742307
+    },
+    {
+      "C": 50.0,
+      "loso_4class_macro_f1": 0.5194056487331868,
+      "loso_all4_acc": 0.6178861788617886,
+      "loso_all4_bal_acc": 0.49820516208597604
+    }
+  ],
+  "edge_check_next_2_larger_C": [],
+  "training_sessions": [
+    "original",
+    "suffix_1",
+    "IMG_0740",
+    "IMG_0733"
+  ],
+  "n_training_rows": 492,
+  "rows_per_session": {
+    "original": 367,
+    "suffix_1": 66,
+    "IMG_0740": 39,
+    "IMG_0733": 20
+  },
+  "rows_per_class": {
+    "good": 220,
+    "hip_swing": 96,
+    "elbow": 90,
+    "spine_shoulder": 86
+  },
+  "git_commit_at_fit": "d7f73e9a47c64b7a1ed3fb575be83accbe76f2b0",
+  "sklearn_version": "1.9.0",
+  "date": "2026-12-07"
+}
