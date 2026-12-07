@@ -1,0 +1,64 @@
+{
+  "name": "candidate_d15_all5",
+  "note": "TASK 27 Part A frozen control model fitted on all 531 rows of combined_5sessions.csv with elbow_factor=1.0 before any scoring.",
+  "elbow_factor": 1.0,
+  "C": 0.1,
+  "class_weight_method": "compute_class_weight('balanced') then cw['elbow'] *= 1.0",
+  "computed_class_weights": {
+    "elbow": 1.3275,
+    "good": 0.5771739130434783,
+    "hip_swing": 1.2642857142857142,
+    "spine_shoulder": 1.3828125
+  },
+  "feature_names": [
+    "arm",
+    "min_elbow_angle",
+    "max_elbow_angle",
+    "rom_elbow_angle",
+    "mean_elbow_angle",
+    "std_elbow_angle",
+    "max_upper_arm_dev",
+    "mean_upper_arm_dev",
+    "std_upper_arm_dev",
+    "max_wrist_lateral_dev",
+    "mean_wrist_lateral_dev",
+    "min_contra_elbow_angle",
+    "max_contra_elbow_angle",
+    "mean_contra_elbow_angle",
+    "max_contra_upper_arm_dev"
+  ],
+  "class_names": [
+    "elbow",
+    "good",
+    "hip_swing",
+    "spine_shoulder"
+  ],
+  "training_sessions": [
+    "original",
+    "suffix_1",
+    "IMG_0740",
+    "IMG_0733",
+    "fresh_1"
+  ],
+  "n_training_rows": 531,
+  "rows_per_session": {
+    "original": 367,
+    "suffix_1": 66,
+    "IMG_0740": 39,
+    "fresh_1": 39,
+    "IMG_0733": 20
+  },
+  "rows_per_class": {
+    "good": 230,
+    "hip_swing": 105,
+    "elbow": 100,
+    "spine_shoulder": 96
+  },
+  "sha256_joblib": "36a4c789b097d31110e47845d7013581cd038143343abb517f2defc4adb92720",
+  "sha256_combined_5sessions_csv": "a40af12e2dddbc4cb51690cd24b05c457b1a23464f9b8485c868168722b7577c",
+  "new_csv_path": "/Users/drsyed/Downloads/curlcoach_results_1796662621.csv",
+  "sha256_new_csv": "8aa323768daa088cc3506bdec719dd423fbb6be3e88226fc764519d7497d0acf",
+  "timestamp": "2026-12-07T22:07:07.871615+05:00",
+  "git_commit_before_task27_part_a": "1a68d7c78e1035fd4df79f8b8372cdcb9ee69f33",
+  "sklearn_version": "1.9.0"
+}
