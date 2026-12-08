@@ -308,20 +308,15 @@ public enum ImportedCSVParser {
                 } else if ch == "," {
                     currentRow.append(currentField)
                     currentField = ""
-                } else if ch == "\r" {
+                } else if ch == "\r\n" || ch == "\r" || ch == "\n" {
                     currentRow.append(currentField)
                     rows.append(currentRow)
                     currentRow = []
                     currentField = ""
-                    if nextIdx < text.endIndex && text[nextIdx] == "\n" {
+                    if ch == "\r", nextIdx < text.endIndex && text[nextIdx] == "\n" {
                         idx = text.index(after: nextIdx)
                         continue
                     }
-                } else if ch == "\n" {
-                    currentRow.append(currentField)
-                    rows.append(currentRow)
-                    currentRow = []
-                    currentField = ""
                 } else {
                     currentField.append(ch)
                 }

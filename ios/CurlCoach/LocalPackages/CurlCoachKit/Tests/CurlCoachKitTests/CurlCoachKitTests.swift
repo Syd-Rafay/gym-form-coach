@@ -315,4 +315,17 @@ final class CurlCoachKitStage2Tests: XCTestCase {
         let reloaded = CurlCoachSettingsStore(defaults: defaults)
         XCTAssertFalse(reloaded.showSkeletonPreview)
     }
+
+    func testStage3CSVImportSupportsCRLFLineEndings() throws {
+        guard let csvURL = Bundle.module.url(forResource: "stage3_phone_export_4rows", withExtension: "csv", subdirectory: "Fixtures") else {
+            XCTFail("Missing stage3_phone_export_4rows.csv fixture")
+            return
+        }
+        let raw = try String(contentsOf: csvURL, encoding: .utf8)
+        let crlf = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n")
+        let parsed = try ImportedCSVParser.parse(csvText: crlf)
+        XCTAssertEqual(parsed.accepted.count, 4)
+        XCTAssertEqual(parsed.rejected.count, 0)
+        XCTAssertEqual(parsed.headerColumns.last, "rep_frames_count")
+    }
 }
