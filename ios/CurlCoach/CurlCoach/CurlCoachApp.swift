@@ -19,17 +19,50 @@ struct CurlCoachApp: App {
                 historyStore: historyStore,
                 settings: settings
             )
-            .preferredColorScheme(.light)
+            .preferredColorScheme(.dark)
         }
     }
 }
 
 private enum AppMode: String, CaseIterable, Identifiable {
-    case live = "Live Camera"
     case video = "Analyze Video"
+    case live = "Live Camera"
     case history = "History"
 
     var id: String { rawValue }
+}
+
+private enum CoachTheme {
+    // Matches gym-form-coach/frontend/src/index.css coach tokens
+    static let background = Color(red: 15 / 255, green: 17 / 255, blue: 23 / 255)
+    static let surface = Color(red: 26 / 255, green: 29 / 255, blue: 39 / 255)
+    static let surfaceElevated = Color(red: 34 / 255, green: 37 / 255, blue: 54 / 255)
+    static let border = Color.white.opacity(0.10)
+
+    static let green = Color(red: 0 / 255, green: 230 / 255, blue: 118 / 255)
+    static let amber = Color(red: 255 / 255, green: 179 / 255, blue: 0 / 255)
+    static let red = Color(red: 255 / 255, green: 82 / 255, blue: 82 / 255)
+    static let purple = Color(red: 186 / 255, green: 104 / 255, blue: 200 / 255)
+
+    static let textPrimary = Color.white.opacity(0.94)
+    static let textSecondary = Color.white.opacity(0.62)
+    static let textMuted = Color.white.opacity(0.42)
+
+    static func accent(for rawClass: String, isUnsure: Bool = false) -> Color {
+        if isUnsure { return amber }
+        switch rawClass.lowercased() {
+        case "good":
+            return green
+        case "elbow":
+            return amber
+        case "hip_swing":
+            return red
+        case "spine_shoulder":
+            return purple
+        default:
+            return .gray
+        }
+    }
 }
 
 private struct ContentView: View {
@@ -37,62 +70,67 @@ private struct ContentView: View {
     @ObservedObject var videoAnalyzer: VideoFileAnalyzer
     @ObservedObject var historyStore: VideoHistoryStore
     @ObservedObject var settings: CurlCoachSettingsStore
-    @State private var mode: AppMode = .live
+    @State private var mode: AppMode = .video
     @State private var showingSettings = false
     @State private var showingCSVImporter = false
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("CurlCoach")
-                        .font(.largeTitle.bold())
-                    Text("Model: \(settings.selectedModel.displayName)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button {
-                    showingCSVImporter = true
-                } label: {
-                    Label("Import CSV", systemImage: "doc.badge.plus")
-                        .font(.caption.weight(.semibold))
-                }
-                .buttonStyle(.bordered)
-                .disabled(videoAnalyzer.isAnalyzing)
+        GeometryReader { proxy in
+            let compact = proxy.size.width <= 380 || proxy.size.height <= 680
+            let horizontalPad: CGFloat = compact ? 14 : 18
 
-                Button {
-                    showingSettings = true
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.subheadline)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel("Settings")
-            }
+            ZStack {
+                CoachTheme.background
+                    .ignoresSafeArea()
 
-            Picker("Mode", selection: $mode) {
-                ForEach(AppMode.allCases) { item in
-                    Text(item.rawValue).tag(item)
-                }
-            }
-            .pickerStyle(.segmented)
+                VStack(spacing: compact ? 10 : 14) {
+                    headerBar(compact: compact)
 
-            switch mode {
-            case .live:
-                LiveCameraView(capture: capture)
-            case .video:
-                VideoAnalysisView(analyzer: videoAnalyzer, historyStore: historyStore, settings: settings)
-            case .history:
-                HistoryView(historyStore: historyStore)
+                    Picker("Mode", selection: $mode) {
+                        ForEach(AppMode.allCases) { item in
+                            Text(item.rawValue).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    Group {
+                        switch mode {
+                        case .video:
+                            VideoAnalysisView(
+                                analyzer: videoAnalyzer,
+                                historyStore: historyStore,
+                                settings: settings,
+                                compact: compact,
+                                availableHeight: proxy.size.height,
+                                onImportCSV: { showingCSVImporter = true }
+                            )
+                        case .live:
+                            LiveCameraView(
+                                capture: capture,
+                                compact: compact,
+                                availableHeight: proxy.size.height
+                            )
+                        case .history:
+                            HistoryView(
+                                historyStore: historyStore,
+                                compact: compact
+                            )
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
+                .padding(.horizontal, horizontalPad)
+                .padding(.top, compact ? 8 : 12)
+                .padding(.bottom, compact ? 8 : 12)
             }
         }
-        .padding()
+        .tint(CoachTheme.green)
         .onChange(of: settings.selectedModel) { newValue in
             capture.refreshModelSelection(newValue)
         }
         .sheet(isPresented: $showingSettings) {
             SettingsView(settings: settings)
+                .preferredColorScheme(.dark)
         }
         .fileImporter(
             isPresented: $showingCSVImporter,
@@ -127,6 +165,53 @@ private struct ContentView: View {
             }
         }
     }
+
+    @ViewBuilder
+    private func headerBar(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("CurlCoach")
+                    .font(compact ? .title2.bold() : .title.bold())
+                    .foregroundStyle(CoachTheme.textPrimary)
+                    .lineLimit(1)
+
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(settings.selectedModel == .retrained ? CoachTheme.amber : CoachTheme.green)
+                        .frame(width: 6, height: 6)
+                    Text(settings.selectedModel.displayName)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(CoachTheme.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                showingCSVImporter = true
+            } label: {
+                Label("Import CSV", systemImage: "doc.badge.plus")
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .buttonStyle(.bordered)
+            .tint(CoachTheme.textPrimary)
+            .fixedSize(horizontal: true, vertical: false)
+            .disabled(videoAnalyzer.isAnalyzing)
+
+            Button {
+                showingSettings = true
+            } label: {
+                Image(systemName: "gearshape.fill")
+                    .font(.subheadline)
+            }
+            .buttonStyle(.bordered)
+            .tint(CoachTheme.textPrimary)
+            .accessibilityLabel("Settings")
+        }
+    }
 }
 
 private struct SettingsView: View {
@@ -136,7 +221,7 @@ private struct SettingsView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section("Model") {
+                Section("Form Classifier") {
                     Picker("Model", selection: $settings.selectedModel) {
                         ForEach(CurlModelChoice.allCases) { choice in
                             Text(choice.displayName).tag(choice)
@@ -169,18 +254,22 @@ private struct SettingsView: View {
 
 private struct SkeletonPreviewCard: View {
     let snapshot: ExtractionPreviewSnapshot
+    let compact: Bool
 
     var body: some View {
         let segments = SkeletonPreviewBuilder.visibleSegments(from: snapshot.landmarks)
+        let maxImageHeight: CGFloat = compact ? 165 : 220
+        let maxCardHeight: CGFloat = compact ? 205 : 260
+
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Frame \(snapshot.frameIndex)")
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(CoachTheme.textSecondary)
                 Spacer()
                 Text("\(snapshot.landmarks.count) landmarks")
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(CoachTheme.textSecondary)
             }
             Image(uiImage: snapshot.image)
                 .resizable()
@@ -198,69 +287,114 @@ private struct SkeletonPreviewCard: View {
                                 x: segment.end.x * size.width,
                                 y: segment.end.y * size.height
                             ))
-                            context.stroke(path, with: .color(.green), lineWidth: 2)
+                            context.stroke(path, with: .color(CoachTheme.green), lineWidth: 2)
                         }
                         for point in snapshot.landmarks {
                             let center = CGPoint(x: point.x * size.width, y: point.y * size.height)
                             let dotRect = CGRect(x: center.x - 3, y: center.y - 3, width: 6, height: 6)
-                            context.fill(Path(ellipseIn: dotRect), with: .color(.yellow))
+                            context.fill(Path(ellipseIn: dotRect), with: .color(CoachTheme.amber))
                         }
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                .frame(maxWidth: .infinity, maxHeight: 220)
+                .frame(maxWidth: .infinity, maxHeight: maxImageHeight)
         }
         .padding(8)
         .frame(maxWidth: .infinity)
-        .frame(maxHeight: 260)
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(10)
+        .frame(maxHeight: maxCardHeight)
+        .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(CoachTheme.border, lineWidth: 1)
+        )
     }
 }
 
 private struct LiveCameraView: View {
     @ObservedObject var capture: WorkoutCapture
+    let compact: Bool
+    let availableHeight: CGFloat
 
     var body: some View {
-        VStack(spacing: 16) {
-            CameraPreview(session: capture.session)
-                .frame(maxWidth: .infinity)
-                .aspectRatio(3 / 4, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .overlay(alignment: .bottomLeading) {
-                    Text(capture.status)
-                        .font(.caption.weight(.semibold))
-                        .padding(8)
-                        .background(.black.opacity(0.65), in: Capsule())
-                        .foregroundStyle(.white)
-                        .padding(12)
+        let previewHeight = max(210, min(400, availableHeight * (compact ? 0.42 : 0.48)))
+
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: compact ? 10 : 14) {
+                CameraPreview(session: capture.session)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: previewHeight)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(CoachTheme.border, lineWidth: 1)
+                    )
+                    .overlay(alignment: .bottomLeading) {
+                        Text(capture.status)
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(.black.opacity(0.70), in: Capsule())
+                            .foregroundStyle(.white)
+                            .padding(10)
+                    }
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("DETECTED REPS")
+                            .font(.caption2.bold())
+                            .foregroundStyle(CoachTheme.textSecondary)
+                        Text("\(capture.repCount)")
+                            .font(.system(size: compact ? 28 : 34, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(CoachTheme.textPrimary)
+                    }
+
+                    Spacer()
+
+                    Button {
+                        if capture.isRunning {
+                            capture.stop()
+                        } else {
+                            capture.start()
+                        }
+                    } label: {
+                        Label(
+                            capture.isRunning ? "Stop & Analyze" : "Start Session",
+                            systemImage: capture.isRunning ? "stop.fill" : "play.fill"
+                        )
+                        .font(.subheadline.bold())
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(capture.isRunning ? CoachTheme.red : CoachTheme.green)
+                    .foregroundStyle(capture.isRunning ? Color.white : Color.black)
+                    .disabled(capture.isPreparing)
                 }
+                .padding(12)
+                .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(CoachTheme.border, lineWidth: 1)
+                )
 
-            Text("Detected reps: \(capture.repCount)")
-                .font(.title2.monospacedDigit())
-
-            Button(capture.isRunning ? "Stop and Analyze" : "Start") {
-                if capture.isRunning {
-                    capture.stop()
-                } else {
-                    capture.start()
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Live Session Notes")
+                        .font(.caption.bold())
+                        .foregroundStyle(CoachTheme.textSecondary)
+                    Text(capture.summary.isEmpty ? "Stand face-on with your upper body in frame, then tap Start Session." : capture.summary)
+                        .font(.callout)
+                        .foregroundStyle(CoachTheme.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .padding(12)
+                .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(CoachTheme.border, lineWidth: 1)
+                )
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(capture.isPreparing)
-
-            ScrollView {
-                Text(capture.summary.isEmpty ? "Predictions will appear here after you stop." : capture.summary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .font(.body.monospaced())
-                    .textSelection(.enabled)
-            }
-            .frame(maxHeight: 160)
-
-            Spacer(minLength: 0)
+            .padding(.bottom, 8)
         }
-        .task { capture.prepare() }
     }
 }
 
@@ -268,56 +402,43 @@ private struct VideoAnalysisView: View {
     @ObservedObject var analyzer: VideoFileAnalyzer
     @ObservedObject var historyStore: VideoHistoryStore
     @ObservedObject var settings: CurlCoachSettingsStore
+    let compact: Bool
+    let availableHeight: CGFloat
+    let onImportCSV: () -> Void
     @State private var showingPhotoPicker = false
     @State private var showingFileImporter = false
 
     var body: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 12) {
-                Button("Choose from Photos") {
-                    showingPhotoPicker = true
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(analyzer.isAnalyzing)
-
-                Button("Choose from Files") {
-                    showingFileImporter = true
-                }
-                .buttonStyle(.bordered)
-                .disabled(analyzer.isAnalyzing)
-            }
-
+        VStack(spacing: compact ? 10 : 12) {
             if analyzer.isAnalyzing {
-                VStack(spacing: 8) {
-                    ProgressView(value: analyzer.progress)
-                    HStack {
-                        Text(analyzer.status)
-                        Spacer()
-                        Text(String(format: "%.1fs elapsed", analyzer.elapsedSeconds))
-                            .monospacedDigit()
+                analyzingCard
+            } else if let report = analyzer.report {
+                HStack(spacing: 8) {
+                    Button {
+                        showingPhotoPicker = true
+                    } label: {
+                        Label("Photos", systemImage: "photo.on.rectangle")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    if settings.showSkeletonPreview, let preview = analyzer.extractionPreview {
-                        SkeletonPreviewCard(snapshot: preview)
-                    }
-                    Button("Cancel", role: .destructive) {
-                        analyzer.cancel()
+                    .buttonStyle(.borderedProminent)
+                    .tint(CoachTheme.green)
+                    .foregroundStyle(Color.black)
+
+                    Button {
+                        showingFileImporter = true
+                    } label: {
+                        Label("Files", systemImage: "folder")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
+                    .tint(CoachTheme.textPrimary)
                 }
-                .padding(.vertical, 4)
-            } else {
-                Text(analyzer.status)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
 
-            if let report = analyzer.report {
-                VideoReportView(report: report)
+                VideoReportView(report: report, compact: compact)
             } else {
-                Spacer(minLength: 0)
+                emptyOnboardingView
             }
         }
         .sheet(isPresented: $showingPhotoPicker) {
@@ -368,474 +489,767 @@ private struct VideoAnalysisView: View {
             }
         }
     }
+
+    @ViewBuilder
+    private var analyzingCard: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Label("Analyzing Set", systemImage: "waveform.path.ecg")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(CoachTheme.green)
+                        Spacer()
+                        Text(String(format: "%.1fs elapsed", analyzer.elapsedSeconds))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(CoachTheme.textSecondary)
+                    }
+
+                    ProgressView(value: analyzer.progress)
+                        .tint(CoachTheme.green)
+
+                    Text(analyzer.status)
+                        .font(.caption)
+                        .foregroundStyle(CoachTheme.textSecondary)
+                }
+                .padding(14)
+                .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(CoachTheme.border, lineWidth: 1)
+                )
+
+                if settings.showSkeletonPreview, let preview = analyzer.extractionPreview {
+                    SkeletonPreviewCard(snapshot: preview, compact: compact)
+                }
+
+                Button(role: .destructive) {
+                    analyzer.cancel()
+                } label: {
+                    Text("Cancel")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.bordered)
+                .tint(CoachTheme.red)
+            }
+            .frame(maxHeight: availableHeight)
+        }
+    }
+
+    @ViewBuilder
+    private var emptyOnboardingView: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: compact ? 10 : 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Analyze a Bicep Curl Set")
+                        .font(compact ? .headline : .title3.bold())
+                        .foregroundStyle(CoachTheme.textPrimary)
+                    Text("Everything runs offline on your iPhone. Pick a curl clip or import a CSV export.")
+                        .font(.caption)
+                        .foregroundStyle(CoachTheme.textSecondary)
+                }
+
+                if analyzer.status != "Pick a curl video to analyze" {
+                    Text(analyzer.status)
+                        .font(.caption)
+                        .foregroundStyle(analyzer.status.localizedCaseInsensitiveContains("fail") || analyzer.status.localizedCaseInsensitiveContains("error") ? CoachTheme.red : CoachTheme.amber)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+                }
+
+                Button {
+                    showingPhotoPicker = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "photo.on.rectangle.angled")
+                            .font(.title3)
+                            .foregroundStyle(.black)
+                            .frame(width: 40, height: 40)
+                            .background(CoachTheme.green, in: RoundedRectangle(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Choose from Photos")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(CoachTheme.textPrimary)
+                            Text("Select a workout video from your library")
+                                .font(.caption)
+                                .foregroundStyle(CoachTheme.textSecondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.bold())
+                            .foregroundStyle(CoachTheme.textMuted)
+                    }
+                    .padding(12)
+                    .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(CoachTheme.green.opacity(0.45), lineWidth: 1.2)
+                    )
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    showingFileImporter = true
+                } label: {
+                    actionRow(
+                        icon: "folder.fill",
+                        iconColor: .white,
+                        iconBg: CoachTheme.surfaceElevated,
+                        title: "Choose from Files",
+                        subtitle: "Open an .mp4 or .mov clip from Files"
+                    )
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    onImportCSV()
+                } label: {
+                    actionRow(
+                        icon: "doc.badge.plus",
+                        iconColor: CoachTheme.amber,
+                        iconBg: CoachTheme.amber.opacity(0.16),
+                        title: "Import CSV",
+                        subtitle: "Score an exported rep-feature CSV file"
+                    )
+                }
+                .buttonStyle(.plain)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Recording Tips", systemImage: "lightbulb.fill")
+                        .font(.caption.bold())
+                        .foregroundStyle(CoachTheme.amber)
+                    Text("Face the camera straight-on with both shoulders, elbows, and hips clearly visible.")
+                        .font(.caption)
+                        .foregroundStyle(CoachTheme.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(CoachTheme.border, lineWidth: 1)
+                )
+            }
+            .padding(.bottom, 12)
+        }
+    }
+
+    private func actionRow(
+        icon: String,
+        iconColor: Color,
+        iconBg: Color,
+        title: String,
+        subtitle: String
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.headline)
+                .foregroundStyle(iconColor)
+                .frame(width: 40, height: 40)
+                .background(iconBg, in: RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(CoachTheme.textPrimary)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(CoachTheme.textSecondary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.caption.bold())
+                .foregroundStyle(CoachTheme.textMuted)
+        }
+        .padding(12)
+        .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(CoachTheme.border, lineWidth: 1)
+        )
+    }
 }
 
 private struct VideoReportView: View {
     let report: VideoAnalysisReport
+    let compact: Bool
     @State private var shareItem: ShareFileItem?
     @State private var exportError: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: compact ? 10 : 14) {
                 if report.source == VideoAnalysisReport.csvImportSource {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "doc.text.fill")
-                                .foregroundStyle(.orange)
-                            Text(VideoAnalysisReport.csvImportBannerText)
-                                .font(.caption.bold())
-                        }
-                        if let csvSummary = report.csvImportSummary {
-                            Text("Accepted: \(csvSummary.acceptedCount) row(s)  •  Rejected: \(csvSummary.rejectedCount) row(s)")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                            if !csvSummary.rejectedRows.isEmpty {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Rejected rows:")
-                                        .font(.caption2.bold())
-                                        .foregroundStyle(.orange)
-                                    ForEach(csvSummary.rejectedRows) { rej in
-                                        Text("• \(rej.reason)")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(Color.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
+                    csvImportBanner
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Review Complete")
-                        .font(.title3.bold())
-                    Text("\(report.fileName) • \(report.reps.count) reps detected")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text("Model: \(report.modelName)  •  Source: \(report.source)")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    if report.source == VideoAnalysisReport.csvImportSource {
-                        Text(
-                            String(
-                                format: "Timing — Classify: %.4fs · Total: %.3fs  •  Build: %@",
-                                report.timing.classifySeconds,
-                                report.timing.totalSeconds,
-                                report.timing.buildConfiguration
-                            )
-                        )
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    } else {
-                        Text(
-                            String(
-                                format: "Measured FPS: %.1f  •  Processed: %d×%d (Source: %d×%d)",
-                                report.measuredFps,
-                                Int(report.pixelSize.width),
-                                Int(report.pixelSize.height),
-                                Int(report.sourceSize.width),
-                                Int(report.sourceSize.height)
-                            )
-                        )
-                        .font(.caption.monospacedDigit())
-                        Text(
-                            String(
-                                format: "Frames: %d  •  Total: %.2f s  •  Build: %@",
-                                report.frameCount,
-                                report.timing.totalSeconds,
-                                report.timing.buildConfiguration
-                            )
-                        )
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        Text(
-                            String(
-                                format: "Timing — Decode: %.2fs · Pose: %.2fs · Features: %.3fs · Classify: %.4fs · Total: %.2fs",
-                                report.timing.decodeSeconds,
-                                report.timing.poseSeconds,
-                                report.timing.featuresSeconds,
-                                report.timing.classifySeconds,
-                                report.timing.totalSeconds
-                            )
-                        )
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                heroSummaryCard
 
-                Text("Evaluation Scope: \(report.scopeNote)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Set Feedback")
-                        .font(.subheadline.bold())
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Set Verdict")
-                            .font(.caption2.bold())
-                            .foregroundStyle(.secondary)
-                        Text(report.feedback.verdict)
-                            .font(.caption.weight(.medium))
-                    }
-
-                    if !report.feedback.topDeviations.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Key Differences vs. Training Good Form")
-                                .font(.caption2.bold())
-                                .foregroundStyle(.secondary)
-                            ForEach(report.feedback.topDeviations) { dev in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack {
-                                        Text(dev.label)
-                                            .font(.caption.weight(.medium))
-                                        Spacer()
-                                        Text(dev.direction.uppercased())
-                                            .font(.caption2.bold())
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Text(
-                                        String(
-                                            format: "this set: %.4g, training good reps: %.4g",
-                                            dev.setValue,
-                                            dev.trainingGoodValue
-                                        )
-                                    )
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                }
-                                .padding(8)
-                                .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
-                            }
-                            Text(report.feedback.sessionCaveat)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Borderline Reps (< 60% confidence)")
-                            .font(.caption2.bold())
-                            .foregroundStyle(.secondary)
-                        if report.feedback.borderlineReps.isEmpty {
-                            Text("None detected (all reps had ≥ 60% confidence)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(report.feedback.borderlineReps) { item in
-                                Text("Rep #\(item.rep) (\(item.arm)): \(item.predictedClass) (\(item.confidencePercent)%)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.orange)
-                            }
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Rejected Reps (Not Scored)")
-                            .font(.caption2.bold())
-                            .foregroundStyle(.secondary)
-                        if report.feedback.rejectedReps.isEmpty {
-                            Text("None skipped. Every rep was scored by the model.")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(report.feedback.rejectedReps) { rep in
-                                Text("Rep #\(rep.repNumber) (\(rep.arm)): \(rep.plainReason)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-
-                    Text(report.feedback.caveat)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                setFeedbackCard
 
                 if !report.warnings.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("Quality Warnings", systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption.bold())
-                            .foregroundStyle(.orange)
-                        ForEach(Array(report.warnings.enumerated()), id: \.offset) { _, warning in
-                            Text("• \(warning)")
-                                .font(.caption)
+                    warningsCard
+                }
+
+                breakdownCard
+
+                perRepSection
+
+                Button {
+                    do {
+                        let urls = try VideoFileAnalyzer.exportResultsFiles(for: report)
+                        shareItem = ShareFileItem(urls: urls)
+                        exportError = nil
+                    } catch {
+                        exportError = error.localizedDescription
+                    }
+                } label: {
+                    Label("Export Results (JSON + CSV)", systemImage: "square.and.arrow.up")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(CoachTheme.green)
+                .foregroundStyle(Color.black)
+
+                if let exportError {
+                    Text(exportError)
+                        .font(.caption2)
+                        .foregroundStyle(CoachTheme.red)
+                }
+
+                Text("Evaluation Scope: \(report.scopeNote)")
+                    .font(.caption2)
+                    .foregroundStyle(CoachTheme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+
+                diagnosticsDisclosure
+            }
+            .padding(.bottom, 12)
+        }
+        .sheet(item: $shareItem) { item in
+            ShareSheet(activityItems: item.urls)
+        }
+    }
+
+    @ViewBuilder
+    private var csvImportBanner: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "doc.text.fill")
+                    .foregroundStyle(CoachTheme.amber)
+                Text(VideoAnalysisReport.csvImportBannerText)
+                    .font(.caption.bold())
+                    .foregroundStyle(CoachTheme.textPrimary)
+            }
+            if let csvSummary = report.csvImportSummary {
+                Text("Accepted: \(csvSummary.acceptedCount) row(s)  •  Rejected: \(csvSummary.rejectedCount) row(s)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(CoachTheme.textSecondary)
+                if !csvSummary.rejectedRows.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Rejected rows:")
+                            .font(.caption2.bold())
+                            .foregroundStyle(CoachTheme.amber)
+                        ForEach(csvSummary.rejectedRows) { rej in
+                            Text("• \(rej.reason)")
+                                .font(.caption2)
+                                .foregroundStyle(CoachTheme.textSecondary)
                         }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(CoachTheme.amber.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(CoachTheme.amber.opacity(0.45), lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private var heroSummaryCard: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: compact ? 30 : 36))
+                .foregroundStyle(CoachTheme.green)
+
+            Text("Review Complete")
+                .font(compact ? .headline : .title3.bold())
+                .foregroundStyle(CoachTheme.textPrimary)
+
+            Text("\(report.fileName) • \(report.reps.count) reps")
+                .font(.caption)
+                .foregroundStyle(CoachTheme.textSecondary)
+                .multilineTextAlignment(.center)
+
+            HStack(spacing: 6) {
+                Text("Model: \(report.modelName)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(CoachTheme.textPrimary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(CoachTheme.surfaceElevated, in: Capsule())
+
+                Text("Source: \(report.source)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(CoachTheme.textSecondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(CoachTheme.surfaceElevated, in: Capsule())
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(compact ? 12 : 16)
+        .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(CoachTheme.border, lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private var setFeedbackCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Coach Summary", systemImage: "sparkles")
+                .font(.subheadline.bold())
+                .foregroundStyle(CoachTheme.green)
+
+            Text(report.feedback.verdict)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(CoachTheme.textPrimary)
+
+            if !report.feedback.topDeviations.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Key Differences vs. Training Good Form")
+                        .font(.caption2.bold())
+                        .foregroundStyle(CoachTheme.textSecondary)
+                    ForEach(report.feedback.topDeviations) { dev in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(dev.label)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(CoachTheme.textPrimary)
+                                Spacer()
+                                Text(dev.direction.uppercased())
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(CoachTheme.amber)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(CoachTheme.amber.opacity(0.16), in: Capsule())
+                            }
+                            Text(
+                                String(
+                                    format: "This set: %.4g  •  Good-form ref: %.4g",
+                                    dev.setValue,
+                                    dev.trainingGoodValue
+                                )
+                            )
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(CoachTheme.textSecondary)
+                        }
+                        .padding(9)
+                        .background(CoachTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    Text(report.feedback.sessionCaveat)
+                        .font(.caption2)
+                        .foregroundStyle(CoachTheme.textSecondary)
+                }
+            }
+
+            if !report.feedback.borderlineReps.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Unsure / Borderline (< 60% confidence)")
+                        .font(.caption2.bold())
+                        .foregroundStyle(CoachTheme.amber)
+                    ForEach(report.feedback.borderlineReps) { item in
+                        Text("• Rep #\(item.rep) (\(item.arm)): \(item.displayClassLabel) (\(item.confidencePercent)%)")
+                            .font(.caption2)
+                            .foregroundStyle(CoachTheme.amber)
+                    }
+                }
+            }
+
+            if !report.feedback.rejectedReps.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Skipped Reps (Not Scored)")
+                        .font(.caption2.bold())
+                        .foregroundStyle(CoachTheme.textSecondary)
+                    ForEach(report.feedback.rejectedReps) { rep in
+                        Text("• Rep #\(rep.repNumber) (\(rep.arm)): \(rep.plainReason)")
+                            .font(.caption2)
+                            .foregroundStyle(CoachTheme.textSecondary)
+                    }
+                }
+            }
+
+            Text(report.feedback.caveat)
+                .font(.caption2)
+                .foregroundStyle(CoachTheme.textMuted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(CoachTheme.border, lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private var warningsCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Quality Warnings", systemImage: "exclamationmark.triangle.fill")
+                .font(.caption.bold())
+                .foregroundStyle(CoachTheme.amber)
+            ForEach(Array(report.warnings.enumerated()), id: \.offset) { _, warning in
+                Text("• \(warning)")
+                    .font(.caption)
+                    .foregroundStyle(CoachTheme.textPrimary)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CoachTheme.amber.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(CoachTheme.amber.opacity(0.45), lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private var breakdownCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Form Breakdown")
+                .font(.subheadline.bold())
+                .foregroundStyle(CoachTheme.textPrimary)
+
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                ForEach(report.classCounts) { item in
+                    let color = CoachTheme.accent(for: item.id)
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(color)
+                            .frame(width: 8, height: 8)
+                        Text(item.label)
+                            .font(.caption)
+                            .foregroundStyle(CoachTheme.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        Spacer(minLength: 2)
+                        Text("\(item.count) (\(Int((item.fraction * 100).rounded()))%)")
+                            .font(.caption.bold().monospacedDigit())
+                            .foregroundStyle(color)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                     .padding(10)
+                    .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(CoachTheme.border, lineWidth: 1)
+                    )
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var perRepSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Rep-by-Rep Breakdown (\(report.reps.count))")
+                .font(.subheadline.bold())
+                .foregroundStyle(CoachTheme.textPrimary)
+
+            if report.reps.isEmpty {
+                Text("No complete repetitions detected.")
+                    .font(.caption)
+                    .foregroundStyle(CoachTheme.textSecondary)
+                    .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.orange.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
-                }
+                    .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+            } else {
+                ForEach(report.reps) { rep in
+                    let accent = rep.isRejected
+                        ? Color.gray
+                        : CoachTheme.accent(for: rep.predictedClass, isUnsure: rep.isUnsure)
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Form Classification Breakdown")
-                        .font(.subheadline.bold())
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                        ForEach(report.classCounts) { item in
-                            HStack {
-                                Text(item.label)
-                                    .font(.caption)
-                                Spacer()
-                                Text("\(item.count) (\(Int((item.fraction * 100).rounded()))%)")
-                                    .font(.caption.bold().monospacedDigit())
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .center) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Rep #\(rep.repNumber) • \(rep.arm.capitalized)")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(CoachTheme.textPrimary)
+                                if !rep.startTimeSec.isEmpty || !rep.endTimeSec.isEmpty {
+                                    Text("\(rep.startTimeSec)s – \(rep.endTimeSec)s")
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(CoachTheme.textSecondary)
+                                }
                             }
-                            .padding(8)
-                            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                            Spacer()
+                            if rep.isRejected {
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text("Not scored")
+                                        .font(.caption.bold())
+                                        .foregroundStyle(CoachTheme.textSecondary)
+                                    Text(rep.plainDiscardReason.isEmpty ? rep.discardReason : rep.plainDiscardReason)
+                                        .font(.caption2)
+                                        .foregroundStyle(CoachTheme.textMuted)
+                                }
+                            } else {
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text(rep.isUnsure ? "Unsure (\(rep.displayClassLabel))" : rep.displayClassLabel)
+                                        .font(.caption.bold())
+                                        .foregroundStyle(accent)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(accent.opacity(0.15), in: Capsule())
+                                    Text(
+                                        rep.isUnsure
+                                            ? "Top probability: \(rep.confidencePercent)% (< \(Int((VideoFileAnalyzer.unsureProbabilityThreshold * 100).rounded()))%)"
+                                            : "Top probability: \(rep.confidencePercent)%"
+                                    )
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(rep.isUnsure ? CoachTheme.amber : CoachTheme.textSecondary)
+                                }
+                            }
                         }
-                    }
-                }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Per-Rep Analysis (\(report.reps.count) Reps)")
-                        .font(.subheadline.bold())
-                    if report.reps.isEmpty {
-                        Text("No complete repetitions detected.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(report.reps) { rep in
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Rep #\(rep.repNumber) (\(rep.arm))")
-                                            .font(.caption.bold())
-                                        Text("\(rep.startTimeSec)s – \(rep.endTimeSec)s")
-                                            .font(.caption2.monospacedDigit())
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    if rep.isRejected {
-                                        VStack(alignment: .trailing, spacing: 2) {
-                                            Text("Not scored")
-                                                .font(.caption.bold())
-                                                .foregroundStyle(.secondary)
-                                            Text(rep.plainDiscardReason.isEmpty ? rep.discardReason : rep.plainDiscardReason)
+                        if !rep.isRejected && !rep.classProbabilities.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Model probabilities")
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(CoachTheme.textSecondary)
+                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
+                                    ForEach(rep.classProbabilities) { item in
+                                        HStack {
+                                            Text(item.label)
                                                 .font(.caption2)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    } else {
-                                        VStack(alignment: .trailing, spacing: 2) {
-                                            if rep.isUnsure {
-                                                Text("Unsure (\(rep.displayClassLabel))")
-                                                    .font(.caption.bold())
-                                                    .foregroundStyle(.orange)
-                                                Text("Top probability: \(rep.confidencePercent)% (< \(Int((VideoFileAnalyzer.unsureProbabilityThreshold * 100).rounded()))%)")
-                                                    .font(.caption2.monospacedDigit())
-                                                    .foregroundStyle(.orange)
-                                            } else {
-                                                Text(rep.displayClassLabel)
-                                                    .font(.caption.bold())
-                                                Text("Top probability: \(rep.confidencePercent)%")
-                                                    .font(.caption2.monospacedDigit())
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                        }
-                                    }
-                                }
-
-                                if !rep.isRejected && !rep.classProbabilities.isEmpty {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text("Model probabilities")
-                                            .font(.caption2.bold())
-                                            .foregroundStyle(.secondary)
-                                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
-                                            ForEach(rep.classProbabilities) { item in
-                                                HStack {
-                                                    Text(item.label)
-                                                        .font(.caption2)
-                                                        .foregroundStyle(.secondary)
-                                                    Spacer()
-                                                    Text("\(item.percent)%")
-                                                        .font(.caption2.bold().monospacedDigit())
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                if !rep.isRejected && !rep.topReasons.isEmpty {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text("Why this label, not \(rep.displayRunnerUpLabel)")
-                                            .font(.caption2.bold())
-                                            .foregroundStyle(.secondary)
-                                        ForEach(rep.topReasons) { reason in
-                                            HStack {
-                                                Text(reason.label)
-                                                    .font(.caption2)
-                                                    .foregroundStyle(.secondary)
-                                                Spacer()
-                                                Text(String(format: "%+.2f", reason.contribution))
-                                                    .font(.caption2.bold().monospacedDigit())
-                                            }
+                                                .foregroundStyle(CoachTheme.textSecondary)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.75)
+                                            Spacer()
+                                            Text("\(item.percent)%")
+                                                .font(.caption2.bold().monospacedDigit())
+                                                .foregroundStyle(CoachTheme.textPrimary)
                                         }
                                     }
                                 }
                             }
-                            .padding(8)
-                            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                        }
+
+                        if !rep.isRejected && !rep.topReasons.isEmpty {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Why this label, not \(rep.displayRunnerUpLabel)")
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(CoachTheme.textSecondary)
+                                ForEach(rep.topReasons) { reason in
+                                    HStack {
+                                        Text(reason.label)
+                                            .font(.caption2)
+                                            .foregroundStyle(CoachTheme.textSecondary)
+                                        Spacer()
+                                        Text(String(format: "%+.2f", reason.contribution))
+                                            .font(.caption2.bold().monospacedDigit())
+                                            .foregroundStyle(CoachTheme.textPrimary)
+                                    }
+                                }
+                            }
                         }
                     }
+                    .padding(11)
+                    .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(CoachTheme.border, lineWidth: 1)
+                    )
                 }
+            }
+        }
+    }
 
-                HStack(spacing: 10) {
-                    Button("Export Results (JSON + CSV)") {
+    @ViewBuilder
+    private var diagnosticsDisclosure: some View {
+        DisclosureGroup("Technical Diagnostics") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Spacer()
+                    Button("Share JSON + Images") {
                         do {
-                            let urls = try VideoFileAnalyzer.exportResultsFiles(for: report)
+                            let urls = try VideoFileAnalyzer.exportDiagnosticsFiles(for: report)
                             shareItem = ShareFileItem(urls: urls)
                             exportError = nil
                         } catch {
                             exportError = error.localizedDescription
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered)
+                    .tint(CoachTheme.textPrimary)
                 }
 
-                if let exportError {
-                    Text(exportError)
-                        .font(.caption2)
-                        .foregroundStyle(.red)
+                if report.source == VideoAnalysisReport.csvImportSource {
+                    Text(
+                        String(
+                            format: "Timing — Classify: %.4fs · Total: %.3fs  •  Build: %@",
+                            report.timing.classifySeconds,
+                            report.timing.totalSeconds,
+                            report.timing.buildConfiguration
+                        )
+                    )
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(CoachTheme.textSecondary)
+                } else {
+                    Text(
+                        String(
+                            format: "Measured FPS: %.1f  •  Processed: %d×%d (Source: %d×%d)",
+                            report.measuredFps,
+                            Int(report.pixelSize.width),
+                            Int(report.pixelSize.height),
+                            Int(report.sourceSize.width),
+                            Int(report.sourceSize.height)
+                        )
+                    )
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(CoachTheme.textSecondary)
+
+                    Text(
+                        String(
+                            format: "Frames: %d  •  Timing — Decode: %.2fs · Pose: %.2fs · Features: %.3fs · Classify: %.4fs · Total: %.2fs (%@)",
+                            report.frameCount,
+                            report.timing.decodeSeconds,
+                            report.timing.poseSeconds,
+                            report.timing.featuresSeconds,
+                            report.timing.classifySeconds,
+                            report.timing.totalSeconds,
+                            report.timing.buildConfiguration
+                        )
+                    )
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(CoachTheme.textSecondary)
                 }
 
-                DisclosureGroup("Diagnostics") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Spacer()
-                            Button("Share JSON + Images") {
-                                do {
-                                    let urls = try VideoFileAnalyzer.exportDiagnosticsFiles(for: report)
-                                    shareItem = ShareFileItem(urls: urls)
-                                    exportError = nil
-                                } catch {
-                                    exportError = error.localizedDescription
-                                }
-                            }
-                            .buttonStyle(.bordered)
-                        }
+                Text("Source orientation: \(report.sourceOrientationLabel)  •  MPImage: up")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(CoachTheme.textSecondary)
+                Text(String(format: "LR probability verification max diff: %.3e", report.mathVerificationMaxDiff))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(report.mathVerificationMaxDiff > 1e-6 ? CoachTheme.red : CoachTheme.textSecondary)
 
-                    Text("Source orientation: \(report.sourceOrientationLabel)  •  MPImage: up")
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.secondary)
-                    Text(String(format: "LR probability verification max diff: %.3e", report.mathVerificationMaxDiff))
+                ForEach(report.frameDiagnostics) { snap in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(
+                            String(
+                                format: "Frame #%d (%.3fs)  •  %d×%d px",
+                                snap.frameIndex,
+                                snap.timestampSec,
+                                Int(snap.pixelSize.width),
+                                Int(snap.pixelSize.height)
+                            )
+                        )
+                        .font(.caption.bold().monospacedDigit())
+                        .foregroundStyle(CoachTheme.textPrimary)
+
+                        Text(
+                            "torso_dev: \(snap.torsoDevDeg.map { String(format: "%.2f°", $0) } ?? "nil")  •  shoulder_tilt: \(snap.shoulderTiltDeg.map { String(format: "%.2f°", $0) } ?? "nil")"
+                        )
                         .font(.caption2.monospacedDigit())
-                        .foregroundStyle(report.mathVerificationMaxDiff > 1e-6 ? .red : .secondary)
+                        .foregroundStyle(CoachTheme.textSecondary)
 
-                    ForEach(report.frameDiagnostics) { snap in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(
-                                String(
-                                    format: "Frame #%d (%.3fs)  •  %d×%d px",
-                                    snap.frameIndex,
-                                    snap.timestampSec,
-                                    Int(snap.pixelSize.width),
-                                    Int(snap.pixelSize.height)
-                                )
-                            )
-                            .font(.caption.bold().monospacedDigit())
-
-                            Text(
-                                "torso_dev: \(snap.torsoDevDeg.map { String(format: "%.2f°", $0) } ?? "nil")  •  shoulder_tilt: \(snap.shoulderTiltDeg.map { String(format: "%.2f°", $0) } ?? "nil")"
-                            )
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-
-                            if let image = snap.annotatedImage {
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(maxHeight: 260)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                            }
-
-                            if !snap.imageLandmarks.isEmpty {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Image Landmarks (normalized x, y, z, vis)")
-                                        .font(.caption2.bold())
-                                    ForEach(snap.imageLandmarks) { lm in
-                                        Text(
-                                            String(
-                                                format: "%@ (%d): x=%.4f y=%.4f z=%.4f vis=%.3f",
-                                                lm.label, lm.id, lm.x, lm.y, lm.z, lm.visibility
-                                            )
-                                        )
-                                        .font(.caption2.monospacedDigit())
-                                    }
-                                }
-                            }
-
-                            if !snap.worldLandmarks.isEmpty {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("World Landmarks (meters x, y, z, vis)")
-                                        .font(.caption2.bold())
-                                    ForEach(snap.worldLandmarks) { lm in
-                                        Text(
-                                            String(
-                                                format: "%@ (%d): x=%.4f y=%.4f z=%.4f vis=%.3f",
-                                                lm.label, lm.id, lm.x, lm.y, lm.z, lm.visibility
-                                            )
-                                        )
-                                        .font(.caption2.monospacedDigit())
-                                    }
-                                }
-                            }
+                        if let image = snap.annotatedImage {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxHeight: compact ? 200 : 260)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(8)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
-                    }
 
-                    ForEach(report.reps) { rep in
-                        DisclosureGroup("Rep #\(rep.repNumber) (\(rep.arm)) • \(rep.isRejected ? "Not scored" : "\(rep.displayClassLabel) (\(rep.confidencePercent)%)")") {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("\(rep.qualityFlagLabel): \(rep.qualityStatus.isEmpty ? "NONE" : rep.qualityStatus)\(rep.qualityFaults.isEmpty ? "" : " — \(rep.qualityFaults)")")
-                                    .font(.caption2.monospaced())
-                                    .foregroundStyle(.secondary)
-                                ForEach(rep.features) { feat in
+                        if !snap.imageLandmarks.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Image Landmarks (normalized x, y, z, vis)")
+                                    .font(.caption2.bold())
+                                ForEach(snap.imageLandmarks) { lm in
                                     Text(
                                         String(
-                                            format: "%@: %@ (mean %.3f, scale %.3f)",
-                                            feat.name,
-                                            feat.value,
-                                            feat.trainingMean,
-                                            feat.trainingScale
+                                            format: "%@ (%d): x=%.4f y=%.4f z=%.4f vis=%.3f",
+                                            lm.label, lm.id, lm.x, lm.y, lm.z, lm.visibility
                                         )
                                     )
                                     .font(.caption2.monospacedDigit())
                                 }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 4)
                         }
-                        .font(.caption)
-                        .padding(8)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+
+                        if !snap.worldLandmarks.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("World Landmarks (meters x, y, z, vis)")
+                                    .font(.caption2.bold())
+                                ForEach(snap.worldLandmarks) { lm in
+                                    Text(
+                                        String(
+                                            format: "%@ (%d): x=%.4f y=%.4f z=%.4f vis=%.3f",
+                                            lm.label, lm.id, lm.x, lm.y, lm.z, lm.visibility
+                                        )
+                                    )
+                                    .font(.caption2.monospacedDigit())
+                                }
+                            }
+                        }
                     }
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(CoachTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 8))
                 }
-                .font(.subheadline.bold())
-                .padding(12)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+
+                ForEach(report.reps) { rep in
+                    DisclosureGroup("Rep #\(rep.repNumber) (\(rep.arm)) • \(rep.isRejected ? "Not scored" : "\(rep.displayClassLabel) (\(rep.confidencePercent)%)")") {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(rep.qualityFlagLabel): \(rep.qualityStatus.isEmpty ? "NONE" : rep.qualityStatus)\(rep.qualityFaults.isEmpty ? "" : " — \(rep.qualityFaults)")")
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(CoachTheme.textSecondary)
+                            ForEach(rep.features) { feat in
+                                Text(
+                                    String(
+                                        format: "%@: %@ (mean %.3f, scale %.3f)",
+                                        feat.name,
+                                        feat.value,
+                                        feat.trainingMean,
+                                        feat.trainingScale
+                                    )
+                                )
+                                .font(.caption2.monospacedDigit())
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 4)
+                    }
+                    .font(.caption)
+                    .padding(8)
+                    .background(CoachTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 8))
+                }
             }
+            .padding(.top, 6)
         }
-        .sheet(item: $shareItem) { item in
-            ShareSheet(activityItems: item.urls)
-        }
+        .font(.subheadline.bold())
+        .foregroundStyle(CoachTheme.textPrimary)
+        .padding(12)
+        .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(CoachTheme.border, lineWidth: 1)
+        )
     }
 }
 
 private struct HistoryView: View {
     @ObservedObject var historyStore: VideoHistoryStore
+    let compact: Bool
     @State private var selectedRun: SavedVideoAnalysisRun?
 
     private var totalReps: Int {
@@ -860,68 +1274,45 @@ private struct HistoryView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Workout History & Saved Runs")
+                    Text("Workout History")
                         .font(.headline)
-                    Text("Saved locally on this phone (no network). Tap a run to open Set Summary.")
+                        .foregroundStyle(CoachTheme.textPrimary)
+                    Text("Saved locally on this phone. Tap a session to open its summary.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(CoachTheme.textSecondary)
                 }
 
                 if let error = historyStore.storageError {
                     Text(error)
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(CoachTheme.red)
                 }
 
                 HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("TOTAL REPS")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        Text("\(totalReps)")
-                            .font(.title3.bold().monospacedDigit())
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("GOOD FORM")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        Text("\(goodSharePercent)%")
-                            .font(.title3.bold().monospacedDigit())
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("SAVED RUNS")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        Text("\(historyStore.runs.count)")
-                            .font(.title3.bold().monospacedDigit())
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                    statBox(title: "TOTAL REPS", value: "\(totalReps)", accent: CoachTheme.textPrimary)
+                    statBox(title: "GOOD FORM", value: "\(goodSharePercent)%", accent: CoachTheme.green)
+                    statBox(title: "SAVED RUNS", value: "\(historyStore.runs.count)", accent: CoachTheme.textPrimary)
                 }
 
                 if historyStore.runs.isEmpty {
-                    Text("No workout runs recorded yet. Analyze a video to save runs here.")
+                    Text("No sessions saved yet. Analyze a video or import a CSV to see your sets here.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(CoachTheme.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                        .padding(14)
+                        .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(CoachTheme.border, lineWidth: 1)
+                        )
                 } else {
                     HStack {
-                        Text("Saved Evaluation Runs")
+                        Text("Saved Runs")
                             .font(.subheadline.bold())
+                            .foregroundStyle(CoachTheme.textPrimary)
                         Spacer()
                         Button("Clear All", role: .destructive) {
                             historyStore.clearAll()
@@ -936,23 +1327,26 @@ private struct HistoryView: View {
                             Button {
                                 selectedRun = run
                             } label: {
-                                VStack(alignment: .leading, spacing: 3) {
+                                VStack(alignment: .leading, spacing: 4) {
                                     Text(run.fileName)
                                         .font(.caption.bold())
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(CoachTheme.textPrimary)
+                                        .lineLimit(1)
                                     Text("Model: \(run.modelName)  •  Source: \(run.source)")
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(CoachTheme.textSecondary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
                                     Text(run.analyzedAt.formatted(date: .abbreviated, time: .shortened))
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(CoachTheme.textMuted)
                                     Text(
                                         run.rejectedReps.isEmpty
                                             ? "\(good) / \(scored) good form reps"
                                             : "\(run.rejectedReps.count) reps not scored"
                                     )
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(CoachTheme.green)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -965,28 +1359,60 @@ private struct HistoryView: View {
                                     .font(.caption)
                             }
                             .buttonStyle(.borderless)
+                            .tint(CoachTheme.red)
                         }
-                        .padding(10)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                        .padding(11)
+                        .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(CoachTheme.border, lineWidth: 1)
+                        )
                     }
                 }
             }
+            .padding(.bottom, 12)
         }
         .sheet(item: $selectedRun) { run in
             NavigationView {
-                VideoReportView(report: run.toReport())
-                    .padding()
-                    .navigationTitle("Set Summary")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") {
-                                selectedRun = nil
-                            }
+                ZStack {
+                    CoachTheme.background.ignoresSafeArea()
+                    VideoReportView(report: run.toReport(), compact: compact)
+                        .padding()
+                }
+                .navigationTitle("Set Summary")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") {
+                            selectedRun = nil
                         }
                     }
+                }
             }
+            .preferredColorScheme(.dark)
         }
+    }
+
+    private func statBox(title: String, value: String, accent: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(CoachTheme.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.70)
+            Text(value)
+                .font(.title3.bold().monospacedDigit())
+                .foregroundStyle(accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(compact ? 8 : 10)
+        .background(CoachTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(CoachTheme.border, lineWidth: 1)
+        )
     }
 }
 
