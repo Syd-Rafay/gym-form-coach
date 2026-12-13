@@ -73,6 +73,7 @@ private struct ContentView: View {
     @State private var mode: AppMode = .video
     @State private var showingSettings = false
     @State private var showingCSVImporter = false
+    @State private var showingVideoFileImporter = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -102,6 +103,7 @@ private struct ContentView: View {
                                 settings: settings,
                                 compact: compact,
                                 availableHeight: proxy.size.height,
+                                onChooseVideoFile: { showingVideoFileImporter = true },
                                 onImportCSV: { showingCSVImporter = true }
                             )
                         case .live:
@@ -132,36 +134,78 @@ private struct ContentView: View {
             SettingsView(settings: settings)
                 .preferredColorScheme(.dark)
         }
-        .fileImporter(
-            isPresented: $showingCSVImporter,
-            allowedContentTypes: [.commaSeparatedText]
-        ) { result in
-            switch result {
-            case .success(let url):
-                let accessed = url.startAccessingSecurityScopedResource()
-                defer {
-                    if accessed { url.stopAccessingSecurityScopedResource() }
-                }
-                let displayName = url.lastPathComponent
-                let tempURL = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("\(UUID().uuidString)_\(displayName)")
-                do {
-                    try FileManager.default.copyItem(at: url, to: tempURL)
-                    mode = .video
-                    videoAnalyzer.importCSV(
-                        temporaryFileURL: tempURL,
-                        displayName: displayName,
-                        modelChoice: settings.selectedModel
-                    ) { saved in
-                        historyStore.save(report: saved)
+        .background {
+            HStack(spacing: 0) {
+                Color.clear
+                    .frame(width: 0, height: 0)
+                    .fileImporter(
+                        isPresented: $showingCSVImporter,
+                        allowedContentTypes: [.commaSeparatedText, .plainText]
+                    ) { result in
+                        switch result {
+                        case .success(let url):
+                            let accessed = url.startAccessingSecurityScopedResource()
+                            defer {
+                                if accessed { url.stopAccessingSecurityScopedResource() }
+                            }
+                            let displayName = url.lastPathComponent
+                            let tempURL = FileManager.default.temporaryDirectory
+                                .appendingPathComponent("\(UUID().uuidString)_\(displayName)")
+                            do {
+                                try FileManager.default.copyItem(at: url, to: tempURL)
+                                mode = .video
+                                videoAnalyzer.importCSV(
+                                    temporaryFileURL: tempURL,
+                                    displayName: displayName,
+                                    modelChoice: settings.selectedModel
+                                ) { saved in
+                                    historyStore.save(report: saved)
+                                }
+                            } catch {
+                                mode = .video
+                                videoAnalyzer.reportError("Could not copy selected CSV: \(error.localizedDescription)")
+                            }
+                        case .failure(let error):
+                            mode = .video
+                            videoAnalyzer.reportError("CSV selection failed: \(error.localizedDescription)")
+                        }
                     }
-                } catch {
-                    mode = .video
-                    videoAnalyzer.reportError("Could not copy selected CSV: \(error.localizedDescription)")
-                }
-            case .failure(let error):
-                mode = .video
-                videoAnalyzer.reportError("CSV selection failed: \(error.localizedDescription)")
+
+                Color.clear
+                    .frame(width: 0, height: 0)
+                    .fileImporter(
+                        isPresented: $showingVideoFileImporter,
+                        allowedContentTypes: [.movie, .mpeg4Movie, .quickTimeMovie, .video]
+                    ) { result in
+                        switch result {
+                        case .success(let url):
+                            let accessed = url.startAccessingSecurityScopedResource()
+                            defer {
+                                if accessed { url.stopAccessingSecurityScopedResource() }
+                            }
+                            let displayName = url.lastPathComponent
+                            let tempURL = FileManager.default.temporaryDirectory
+                                .appendingPathComponent("\(UUID().uuidString)_\(displayName)")
+                            do {
+                                try FileManager.default.copyItem(at: url, to: tempURL)
+                                mode = .video
+                                videoAnalyzer.analyze(
+                                    temporaryFileURL: tempURL,
+                                    displayName: displayName,
+                                    modelChoice: settings.selectedModel,
+                                    showSkeletonPreview: settings.showSkeletonPreview
+                                ) { saved in
+                                    historyStore.save(report: saved)
+                                }
+                            } catch {
+                                mode = .video
+                                videoAnalyzer.reportError("Could not copy selected file: \(error.localizedDescription)")
+                            }
+                        case .failure(let error):
+                            mode = .video
+                            videoAnalyzer.reportError("File selection failed: \(error.localizedDescription)")
+                        }
+                    }
             }
         }
     }
@@ -404,9 +448,9 @@ private struct VideoAnalysisView: View {
     @ObservedObject var settings: CurlCoachSettingsStore
     let compact: Bool
     let availableHeight: CGFloat
+    let onChooseVideoFile: () -> Void
     let onImportCSV: () -> Void
     @State private var showingPhotoPicker = false
-    @State private var showingFileImporter = false
 
     var body: some View {
         VStack(spacing: compact ? 10 : 12) {
@@ -426,7 +470,7 @@ private struct VideoAnalysisView: View {
                     .foregroundStyle(Color.black)
 
                     Button {
-                        showingFileImporter = true
+                        onChooseVideoFile()
                     } label: {
                         Label("Files", systemImage: "folder")
                             .font(.caption.weight(.semibold))
@@ -457,36 +501,6 @@ private struct VideoAnalysisView: View {
                     analyzer.reportError(message)
                 }
             )
-        }
-        .fileImporter(
-            isPresented: $showingFileImporter,
-            allowedContentTypes: [.movie, .mpeg4Movie, .quickTimeMovie]
-        ) { result in
-            switch result {
-            case .success(let url):
-                let accessed = url.startAccessingSecurityScopedResource()
-                defer {
-                    if accessed { url.stopAccessingSecurityScopedResource() }
-                }
-                let displayName = url.lastPathComponent
-                let tempURL = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("\(UUID().uuidString)_\(displayName)")
-                do {
-                    try FileManager.default.copyItem(at: url, to: tempURL)
-                    analyzer.analyze(
-                        temporaryFileURL: tempURL,
-                        displayName: displayName,
-                        modelChoice: settings.selectedModel,
-                        showSkeletonPreview: settings.showSkeletonPreview
-                    ) { saved in
-                        historyStore.save(report: saved)
-                    }
-                } catch {
-                    analyzer.reportError("Could not copy selected file: \(error.localizedDescription)")
-                }
-            case .failure(let error):
-                analyzer.reportError("File selection failed: \(error.localizedDescription)")
-            }
         }
     }
 
@@ -592,7 +606,7 @@ private struct VideoAnalysisView: View {
                 .buttonStyle(.plain)
 
                 Button {
-                    showingFileImporter = true
+                    onChooseVideoFile()
                 } label: {
                     actionRow(
                         icon: "folder.fill",
