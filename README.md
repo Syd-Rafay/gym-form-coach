@@ -1,87 +1,49 @@
-# Gym Form Coach
+# Gym Form Coach (CurlCoach)
 
-An AI-powered bicep-curl form reviewer built as a final-year engineering project. It uses MediaPipe Pose to extract joint angles from video, then classifies each rep as good form, elbow flare, hip swing, or spine/shoulder lean with a multinomial logistic-regression model.
-
-**Current scope:** unweighted barbell curls, supinated (palms-up) grip, face-on camera, review mode only. Weighted curls, other exercises, and real-time feedback are not implemented.
+Gym Form Coach is a bicep-curl form reviewer built with MediaPipe Pose tracking and a 22-feature multinomial logistic-regression classifier (`good`, `elbow`, `hip_swing`, `spine_shoulder`). Hand-set geometric thresholds remain in `src/exercise/curl_state_machine.py` and `src/ml/live_coach.py` alongside the learned classifier.
 
 ---
 
-## Requirements
+## Scope and Limits
 
-- Python 3.11+ with the project's `.venv` already set up
-- Node.js 18+ and pnpm
-- macOS (tested) — MediaPipe's GPU path uses OpenGL
-
-**Video requirements:** face-on camera, 1920x1080, about 60 fps. Other frame rates and resolutions are untested and may be scored less reliably.
+- **Capture scope:** unweighted barbell curls, supinated (palms-up) grip, face-on camera, one person.
+- **Label & split limits:** labels are user-intended session labels not checked against independent frame-by-frame video review; phone clips share one camera setup and are not independent test distributions; pronated clips were never evaluated.
+- **App behavior:** CSV import in the app replays exported per-rep features and is **not** video analysis. The iPhone port is in progress and has **no** accuracy figure; phone timings are not saved in the repository and are not evidence.
 
 ---
 
-## Starting the app
+## Branches
 
-**1. Backend** (from repo root):
-```bash
-.venv/bin/uvicorn src.api.server:app --port 8000
-```
-
-**2. Frontend** (new terminal, from repo root):
-```bash
-pnpm --prefix frontend dev
-```
-
-The frontend opens at **http://localhost:8443** (Vite default configured in `frontend/vite.config.ts`, line 35). The backend API runs at **http://localhost:8000**.
+| Branch | Purpose | Status |
+|---|---|---|
+| `main` | Core Python/FastAPI/React pipeline, saved CSV evaluation, and `claims_to_evidence.md` | Active (updated via PR from `portfolio-organize`) |
+| `retrain-sessions` | Follow-up CSV-only retraining experiments (`candidate_d15`, `task27_report.json`) | Pushed (reference experiment branch) |
+| `demo-final` | Demo UI/iOS build with `"Retrained (experimental)"` (`candidate_d15_elbow025`) and original model selectable | Local worktree (kept local; contains an unpushed iOS build-fix ancestor commit) |
+| `ios-port` | Swift/Xcode iOS port in progress (`ios/CurlCoach`) | Local worktree (kept local; contains an unpushed iOS build-fix ancestor commit) |
 
 ---
 
-## Using the app
+## Results
 
-### CSV upload (fast — seconds)
-1. Open http://localhost:8443, click **Exercise Selection → Bicep Curl**.
-2. On the Upload screen, choose the **Upload CSV** tab.
-3. Drop a `curls_dataset_reps.csv` file produced by the extraction pipeline.
-4. The Set Summary appears immediately with per-rep predictions and feedback.
-
-Pre-extracted CSVs for all 8 test sessions live in `data/testing/test*/`.
-
-### Video upload (slow — ~6 minutes for a 54-second clip)
-1. Same flow, but keep the default **Upload Video** tab.
-2. Drop a `.mov` or `.mp4` file. The progress bar shows five stages: Started → Extracting → Filtering → Predicting → Done.
-3. Processing runs MediaPipe on every frame; expect roughly 6× real time on the development machine.
-
-A run uploaded once appears in **History** and can be reopened at any time without re-processing.
+- **Original 22-feature model (`models/curl_form_classifier.joblib`):** Fitted on `367` rep-arm rows from 4 training recordings (keeping left and right arms of the same rep in the same cross-validation group). Tested across 8 separate recordings (`160` rows): **`121/160` (`75.6%`)** correct vs **`100/160`** for always predicting `good`, with per-recording accuracy ranging from **`15.0%` (`3/20`)** to **`100.0%` (`20/20`)** (`docs/evidence/e2e/csv_rescore.txt`).
+- **Second same-setup phone clip (`40` rows, `experiments/retrain_dec7/task27_report.json`):** Original model scored **`17/40` (`42.5%`)**; `candidate_d15` (`experiments/retrain_dec7/candidate_d15.joblib`) scored **`30/40` (`75.0%`)**. `candidate_d15` differs from the original model in three ways: `492` training rows, `15` features, and `C=0.1`.
+- **Experimental elbow-weight variant (`candidate_d15_elbow025`, class weight × `0.25` for `elbow`):** Scored `+2` rows (`34` vs `32`) where its written pass rule required `+4`, so it was **not** adopted as an improvement. Because its rule was committed in the same commit as its result (`c5d490c`), it is not an independent prior criterion. It remains selectable on `demo-final` only as `"Retrained (experimental)"` alongside the original model.
+- **Timing:** Saved runs took `87` to `126` ms per frame (`126` ms/frame from a Mac batch run on `testing_curls2`; hardware specifications are not recorded in the repo). See [`docs/claims_to_evidence.md`](docs/claims_to_evidence.md).
 
 ---
 
-## UI demo-only screens
+## Reproducing Without Raw Videos
 
-The following screens are scaffolded UI previews. They do not connect to live camera hardware and no model runs behind them:
-
-| Screen | Label shown in UI |
-|--------|------------------|
-| Calibration | "Simulated preview" (amber badge) |
-| Live Coaching | "Simulated preview" (amber badge) |
-| Settings | "Simulated preview" (amber badge); toggles are client-only state |
-
----
-
-## Where things live
-
-| Path | Contents |
-|------|----------|
-| `src/api/server.py` | FastAPI backend — `/api/analyze` (video), `/api/analyze-csv`, `/api/runs` |
-| `src/batch/` | Extraction pipeline and per-rep feature aggregation |
-| `src/exercise/` | State machine, pose estimation, heuristic gates |
-| `models/curl_form_classifier.joblib` | Trained LR model |
-| `models/curl_good_stats.json` | Per-feature mean/std for good reps (feedback reference) |
-| `data/testing/` | 8 test-session CSVs and their source videos |
-| `docs/instructor_report.md` | Full project report |
-| `docs/evidence/` | All reproducibility evidence, screenshots, and claim checks |
-
----
-
-## Reproducing the evaluation numbers
+Raw training and test videos are personal recordings and are **not** included in the repository. All evaluation tables can be reproduced directly from the saved per-rep CSVs:
 
 ```bash
 .venv/bin/python scripts/eval_day_one.py
 ```
 
-Expected output: LR total 121/160 (75.6%) across 8 test sessions, fitted on all 367 clean training rows. See `docs/evidence/e2e/csv_rescore.txt` for the saved run.
+Expected result: `121/160` (`75.6%`) across Tests 1–8 (`docs/evidence/e2e/csv_rescore.txt`). Dependencies are pinned in `requirements.txt` (`scikit-learn==1.9.0`).
+
+---
+
+## Evidence Index
+
+See [`docs/claims_to_evidence.md`](docs/claims_to_evidence.md) for the full mapping from each claim to its saved file and line numbers.
