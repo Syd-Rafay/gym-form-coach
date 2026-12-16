@@ -1,0 +1,16 @@
+# Claims to Evidence
+
+Every technical claim in the project `README.md`, application letter, and CV maps to the saved repository files below. Claims marked **NOT FOUND** are not stored in the repository and are not treated as verified evidence.
+
+| Claim | Status | Saved File Path & Location | Notes |
+|---|---|---|---|
+| MediaPipe pose tracking | **OBSERVED** | `src/pose/estimator.py` | Imports `mediapipe` and runs pose landmark extraction. |
+| First prototype hand-set geometric rules for bicep curls | **OBSERVED** | `src/exercise/curl_state_machine.py` (lines 55–62, 322–356); `src/ml/live_coach.py` (lines 48–49) | Thresholds remain in both files (rules were not replaced). |
+| Logistic regression, 22 upper-body features, 4 classes (`good`, `elbow`, `hip_swing`, `spine_shoulder`), shared rep group ID in CV | **OBSERVED** | `docs/evidence/e2e/csv_rescore.txt` (lines 15, 22); `scripts/eval_day_one.py`; `experiments/retrain_dec7/README.md` (lines 7–9) | `176` pairs + `15` singletons = `191` groups; `LeaveOneGroupOut`. |
+| Trained on 4 videos (`367` rep-arm rows); tested on 8 recordings: `121/160` rows vs `100/160` always-good baseline; per-recording `15%` to `100%` | **OBSERVED** | `docs/evidence/e2e/csv_rescore.txt` (lines 8–14, 74–83); `docs/day_one_predictions.csv` | `100/160` = Tests 1–5 (`20 × 5` rows labeled `good`). Per-recording range: Test 7 (`3/20`, `15.0%`) to Tests 3/5/6 (`20/20`, `100.0%`). |
+| Second same-setup phone clip (`40` rows): original `17/40`, `candidate_d15` `30/40` | **OBSERVED** | `experiments/retrain_dec7/README.md` (lines 115–116); `experiments/retrain_dec7/task27_report.json`; `experiments/retrain_dec7/task27_predictions.csv`; `experiments/retrain_dec7/candidate_d15.joblib` (`sha256`: `72fc314743d6d30d3d564b69ca044a08d8b6fd8353e2983f7361787758ff96ba`) | `candidate_d15` differs from the original in 3 ways: `492` training rows, `15` features, and `C=0.1`. |
+| `candidate_d15_elbow025` failed written rule (`+2` rows where `+4` was required) and is included on `demo-final` as `"Retrained (experimental)"` with original selectable | **OBSERVED** | `experiments/retrain_dec7/README.md` (lines 118–119); `experiments/retrain_dec7/task27_report.json`; `demo-final:ios/CurlCoach/CurlCoach/Resources/candidate_d15_elbow025_export.json` (lines 3–5); `demo-final:ios/CurlCoach/CurlCoach/CurlCoachApp.swift` (lines 268–274) | Rule and result were committed together (`c5d490c`), so the rule is not independent prior criteria. Not adopted as an improvement. |
+| Saved runs took `87` to `126` ms per frame (`126` ms/frame on a Mac batch run on `testing_curls2`) | **PARTIAL** | `docs/evidence/e2e/testing_curls2_timing.json` (`elapsed_seconds: 269.76`); `data/testing/test1/testing_curl_output/batch_processing_summary.json` (`processing_time_sec: 338.24`) | Sourced from saved timing files plus one Mac batch run on `testing_curls2`; hardware specifications are not recorded in the repo. |
+| Phone timings | **NOT FOUND** | — | Not saved in the repository and not used as evidence. |
+| iPhone version in progress | **OBSERVED** | `ios-port` and `demo-final` branches (`ios/CurlCoach/`) | In progress; no accuracy figure is saved or claimed for the phone app. |
+| `scikit-learn==1.9.0` dependency pin | **OBSERVED** | `requirements.txt` (line 28) | Pinned at `scikit-learn==1.9.0`. |

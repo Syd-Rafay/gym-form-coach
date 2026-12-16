@@ -18,6 +18,37 @@ export interface ResultSummary {
   class_fractions: Record<string, number>
 }
 
+export interface TopDeviation {
+  feature: string
+  label: string
+  set_value: number
+  training_good_value: number
+  direction: 'higher' | 'lower'
+  z_score: number
+}
+
+export interface BorderlineRep {
+  rep: number
+  arm: string
+  predicted_class: string
+  confidence: number
+}
+
+export interface RejectedRep {
+  rep: number
+  arm: string
+  reason: string
+}
+
+export interface SetFeedback {
+  verdict: string
+  top_deviations: TopDeviation[]
+  borderline_reps: BorderlineRep[]
+  rejected_reps: RejectedRep[]
+  session_caveat?: string
+  caveat: string
+}
+
 export interface AnalysisResult {
   schema_version: number
   status: 'ok' | 'failed' | string
@@ -26,11 +57,48 @@ export interface AnalysisResult {
   rows: RepRow[]
   summary: ResultSummary
   warnings: string[]
+  feedback?: SetFeedback
   error?: string | null
   isSampleData?: boolean
+  run_id?: string
+}
+
+export interface RunItem {
+  id: string
+  source: 'video' | 'csv' | string
+  original_filename: string
+  timestamp: string
+  model_file_name: string
+  training_row_count: number
+  n_reps: number
+  class_counts: Record<string, number>
+  rejected_count?: number
 }
 
 export type ProcessingStage = 'started' | 'extraction' | 'filtering' | 'predicting' | 'done'
+
+/**
+ * Normalizes backend or fixture stage names to the ProcessingStage expected by ProcessingScreen.
+ * Maps 'extraction_done' -> 'extraction' and 'filtering_done' -> 'filtering',
+ * while preserving 'extraction', 'filtering', 'started', 'predicting', and 'done'.
+ */
+export function normalizeProcessingStage(stage: string): ProcessingStage {
+  switch (stage) {
+    case 'extraction':
+    case 'extraction_done':
+      return 'extraction'
+    case 'filtering':
+    case 'filtering_done':
+      return 'filtering'
+    case 'predicting':
+      return 'predicting'
+    case 'done':
+      return 'done'
+    case 'started':
+    default:
+      return 'started'
+  }
+}
 
 /**
  * Run video analysis.
@@ -56,7 +124,7 @@ export async function analyzeVideo(
     ]
 
     for (const step of stages) {
-      if (onStageChange) onStageChange(step.stage)
+      if (onStageChange) onStageChange(normalizeProcessingStage(step.stage))
       await new Promise((resolve) => setTimeout(resolve, step.delayMs))
     }
 
@@ -122,7 +190,9 @@ export async function analyzeVideo(
         const payload = JSON.parse(jsonStr)
         if (payload.type === 'progress') {
           if (onStageChange && payload.stage) {
-            onStageChange(payload.stage as ProcessingStage)
+            onStageChange(normalizeProcessingStage(payload.stage))
+            // Yield so the browser UI visibly updates each checklist stage
+            await new Promise((resolve) => setTimeout(resolve, 1200))
           }
         } else if (payload.type === 'result') {
           finalResult = {
@@ -150,4 +220,121 @@ export async function analyzeVideo(
   }
 
   return finalResult
+}
+
+export async function analyzeCsv(file: File): Promise<AnalysisResult> {
+  const urlParams = new URLSearchParams(window.location.search)
+  const isFailedFixture = urlParams.get('fixture') === 'failed'
+  const isMockExplicit = urlParams.get('fixture') === 'sample' || urlParams.get('mock') === 'true'
+
+  if (isFailedFixture || isMockExplicit) {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    if (isFailedFixture) {
+      return {
+        ...(failedResult as AnalysisResult),
+        video_filename: file.name || failedResult.video_filename,
+        isSampleData: true,
+      }
+    }
+    return {
+      ...(sampleResult as AnalysisResult),
+      video_filename: file.name || sampleResult.video_filename,
+      isSampleData: true,
+    }
+  }
+
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const response = await fetch('/api/analyze-csv', {
+    method: 'POST',
+    body: formData,
+  })
+
+  if (!response.ok) {
+    let errorDetail = response.statusText
+    try {
+      const errJson = await response.json()
+      errorDetail = errJson.detail || errorDetail
+    } catch {
+      errorDetail = await response.text()
+    }
+    throw new Error(errorDetail || `Server returned ${response.status}`)
+  }
+
+  const result = await response.json()
+  return {
+    ...result,
+    isSampleData: false,
+  }
+}
+
+export async function fetchRuns(): Promise<RunItem[]> {
+  const urlParams = new URLSearchParams(window.location.search)
+  const isMockExplicit = urlParams.get('fixture') === 'sample' || urlParams.get('mock') === 'true'
+
+  if (isMockExplicit) {
+    return [
+      {
+        id: 'mock_run_1',
+        source: 'video',
+        original_filename: 'without_weights2.mov',
+        timestamp: new Date().toISOString(),
+        model_file_name: 'curl_form_classifier.joblib',
+        training_row_count: 367,
+        n_reps: 20,
+        class_counts: { good: 20 },
+      },
+      {
+        id: 'mock_run_2',
+        source: 'csv',
+        original_filename: 'curls_dataset_reps.csv',
+        timestamp: new Date(Date.now() - 3600000).toISOString(),
+        model_file_name: 'curl_form_classifier.joblib',
+        training_row_count: 367,
+        n_reps: 20,
+        class_counts: { good: 5, hip_swing: 15 },
+      },
+    ]
+  }
+
+  const response = await fetch('/api/runs')
+  if (!response.ok) {
+    throw new Error(`Failed to fetch runs: ${response.statusText}`)
+  }
+  return response.json()
+}
+
+export async function fetchRun(runId: string): Promise<AnalysisResult> {
+  const urlParams = new URLSearchParams(window.location.search)
+  const isMockExplicit = urlParams.get('fixture') === 'sample' || urlParams.get('mock') === 'true'
+
+  if (isMockExplicit) {
+    return {
+      ...(sampleResult as AnalysisResult),
+      video_filename: 'mock_run_' + runId,
+      isSampleData: true,
+    }
+  }
+
+  const response = await fetch(`/api/runs/${runId}`)
+  if (!response.ok) {
+    throw new Error(`Failed to fetch run ${runId}: ${response.statusText}`)
+  }
+  return response.json()
+}
+
+export async function repredictRun(runId: string): Promise<AnalysisResult> {
+  const response = await fetch(`/api/runs/${runId}/repredict`, { method: 'POST' })
+  if (!response.ok) {
+    let errorDetail = response.statusText
+    try {
+      const errJson = await response.json()
+      errorDetail = errJson.detail || errorDetail
+    } catch {
+      errorDetail = await response.text()
+    }
+    throw new Error(errorDetail || `Failed to re-run model: ${response.statusText}`)
+  }
+  return response.json()
 }

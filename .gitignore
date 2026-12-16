@@ -273,3 +273,6 @@ dist/
 data/trial_videos/
 data/dry_run_dataset/
 data/testing/**/analyze_*/
+data/app_runs/
+
+docs/repository_learning_map.md

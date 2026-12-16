@@ -1,0 +1,65 @@
+# Video Route Verification — POST /api/analyze (10-second clip)
+# Date: 2026-11-17 19:46
+# Clip: /tmp/short_test.mov (10s trim of without_weights.mov)
+
+## SSE Events (with timestamps)
+  [+1s] data: {"type": "progress", "stage": "started", "percent": 0}
+  [+1s] 
+  [+64s] data: {"type": "progress", "stage": "extraction_done", "percent": 50}
+  [+64s] 
+  [+64s] data: {"type": "progress", "stage": "filtering_done", "percent": 75}
+  [+64s] 
+  [+64s] data: {"type": "progress", "stage": "predicting", "percent": 90}
+  [+64s] 
+  [+64s] data: {"type": "progress", "stage": "done", "percent": 100}
+  [+64s] 
+  [+64s] data: {"type": "result", "data": {"schema_version": 1, "status": "ok", "video_filename": "short_test.mov", "scope_note": "unweighted, supinated grip, face-on camera, review mode", "rows": [{"arm": "left", "rep_number": 1, "predicted_class": "hip_swing", "confidence": 0.9999387786171472, "probabilities": {"elbow": 2.895024471110632e-05, "good": 2.9852210890588102e-05, "hip_swing": 0.9999387786171472, "spine_shoulder": 2.4189272510812687e-06}, "discard_reason": "", "start_time_sec": 0.643, "end_time_sec": 1.659}, {"arm": "right", "rep_number": 1, "predicted_class": "hip_swing", "confidence": 0.9999747636184875, "probabilities": {"elbow": 7.0158637033364256e-06, "good": 1.0337625231719506e-05, "hip_swing": 0.9999747636184875, "spine_shoulder": 7.882892577456096e-06}, "discard_reason": "", "start_time_sec": 0.593, "end_time_sec": 1.744}, {"arm": "left", "rep_number": 2, "predicted_class": "hip_swing", "confidence": 0.9990693410574463, "probabilities": {"elbow": 0.00020698972448711899, "good": 0.0007120957214468975, "hip_swing": 0.9990693410574463, "spine_shoulder": 1.1573496619570783e-05}, "discard_reason": "", "start_time_sec": 3.437, "end_time_sec": 4.689}, {"arm": "right", "rep_number": 2, "predicted_class": "hip_swing", "confidence": 0.9997036677750061, "probabilities": {"elbow": 4.128950540753891e-05, "good": 0.00023564017842789395, "hip_swing": 0.9997036677750061, "spine_shoulder": 1.940254115840361e-05}, "discard_reason": "", "start_time_sec": 3.403, "end_time_sec": 4.74}, {"arm": "left", "rep_number": 3, "predicted_class": "hip_swing", "confidence": 0.9953010321792045, "probabilities": {"elbow": 7.027441490600194e-05, "good": 0.004566763754409347, "hip_swing": 0.9953010321792045, "spine_shoulder": 6.192965148012952e-05}, "discard_reason": "", "start_time_sec": 6.619, "end_time_sec": 8.092}, {"arm": "right", "rep_number": 3, "predicted_class": "hip_swing", "confidence": 0.9957843328808992, "probabilities": {"elbow": 8.043852557417144e-05, "good": 0.0038310820450531027, "hip_swing": 0.9957843328808992, "spine_shoulder": 0.0003041465484735854}, "discard_reason": "", "start_time_sec": 6.585, "end_time_sec": 8.143}], "summary": {"n_rows": 6, "class_counts": {"elbow": 0, "good": 0, "hip_swing": 6, "spine_shoulder": 0}, "class_fractions": {"elbow": 0.0, "good": 0.0, "hip_swing": 1.0, "spine_shoulder": 0.0}}, "warnings": [], "run_id": "20261117_144742_348d20"}}
+  [+64s] 
+
+## Done streaming
+
+## Step 3: GET /api/runs
+# Timestamp: 2026-11-17 19:48:14
+  id=20261117_144742_348d20  source=video  file=short_test.mov  reps=?  ts=2026-11-17T14:47:42.452202+00:00
+  id=20261117_143107_64af5f  source=csv  file=curls_dataset_reps.csv  reps=?  ts=2026-11-17T14:31:07.376989+00:00
+  id=20261117_143107_a6a30a  source=csv  file=curls_dataset_reps.csv  reps=?  ts=2026-11-17T14:31:07.355619+00:00
+  id=20261117_142947_f16e68  source=csv  file=curls_dataset_reps.csv  reps=?  ts=2026-11-17T14:29:47.156945+00:00
+  id=20261117_142947_882b84  source=csv  file=curls_dataset_reps.csv  reps=?  ts=2026-11-17T14:29:47.135049+00:00
+  id=20261117_142932_9f11d1  source=csv  file=curls_dataset_reps.csv  reps=?  ts=2026-11-17T14:29:32.529559+00:00
+  id=20261117_142932_572cb9  source=csv  file=curls_dataset_reps.csv  reps=?  ts=2026-11-17T14:29:32.497403+00:00
+  id=20261117_142710_d00c49  source=csv  file=curls_dataset_reps.csv  reps=?  ts=2026-11-17T14:27:10.372436+00:00
+  id=20261117_142710_892a90  source=csv  file=curls_dataset_reps.csv  reps=?  ts=2026-11-17T14:27:10.347151+00:00
+  id=20261117_142644_633a5d  source=csv  file=curls_dataset_reps.csv  reps=?  ts=2026-11-17T14:26:44.001962+00:00
+
+## Target run check
+  FOUND: id=20261117_144742_348d20 source=video filename=short_test.mov n_rows=None
+  source=video: PASS
+
+## GET /api/runs/20261117_144742_348d20/csv
+  HTTP status: 200
+  First 3 lines of CSV:
+source_video,video_label,rep_number,arm,quality_status,quality,quality_faults,discard_reason,min_elbow_angle,max_elbow_angle,rom_elbow_angle,mean_elbow_angle,std_elbow_angle,max_upper_arm_dev,mean_upper_arm_dev,std_upper_arm_dev,max_wrist_lateral_dev,mean_wrist_lateral_dev,max_torso_dev,mean_torso_dev,std_torso_dev,max_shoulder_tilt,mean_shoulder_tilt,min_contra_elbow_angle,max_contra_elbow_angle,mean_contra_elbow_angle,max_contra_upper_arm_dev,start_time_sec,end_time_sec,duration_sec,start_frame,end_frame,rep_frames_count,exercise,arm_variation,session_id
+short_test.mov,unlabeled,1,left,HEURISTIC_REJECT,BAD,WRIST_TOO_CLOSE_TO_SHOULDER (0.03 < 0.07);REP_TOO_FAST (total 1.02s < 1.64s minimum),,43.35,143.85,100.49,71.07,30.25,8.47,5.26,2.66,0.03,0.00,14.38,12.82,1.03,2.53,1.38,68.16,132.12,92.41,16.66,0.643,1.659,1.016,39,99,61,bicep_curl,supinated,session_20261117_194639_58a1f9
+short_test.mov,unlabeled,1,right,HEURISTIC_REJECT,BAD,WRIST_TOO_CLOSE_TO_SHOULDER (0.02 < 0.07);REP_TOO_FAST (total 1.15s < 1.64s minimum),,68.16,141.99,73.82,102.36,25.58,16.77,12.51,2.58,0.03,0.01,14.38,12.99,1.07,2.70,1.52,43.35,158.46,80.41,8.47,0.593,1.744,1.151,36,104,69,bicep_curl,supinated,session_20261117_194639_58a1f9
+  Row count:        7
+  CSV download: PASS
+
+## Step 6: UI Task 1 Verification
+# Commit: 085a9f3 'UI task 1: SSE stage mapping' — EXISTS
+# normalizeProcessingStage() in frontend/src/api/client.ts:
+#   extraction_done -> extraction
+#   filtering_done  -> filtering
+#   Other values (started, predicting, done) pass through unchanged
+# Source: frontend/src/api/client.ts lines 48-60
+# STAGE_MAP in ProcessingScreen.tsx:
+#   STAGES = [started, extraction, filtering, predicting, done]
+# UI checklist test: verified via browser subagent (see docs/evidence/ui_screens/ for screenshots)
+
+## Final SSE Stage Summary (from Step 2)
+# All 5 stages received for short_test.mov (10s clip, ~600 frames):
+#   [+1s]  started        0%
+#   [+64s] extraction_done 50%  (backend name) -> mapped to 'extraction'
+#   [+64s] filtering_done  75%  (backend name) -> mapped to 'filtering'
+#   [+64s] predicting      90%
+#   [+64s] done           100%
+#   run_id: 20261117_144742_348d20

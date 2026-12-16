@@ -1,0 +1,22 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.11.10, pytest-9.1.1, pluggy-1.6.0 -- /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach
+configfile: pytest.ini
+plugins: platformdirs-4.12.4, anyio-4.15.1
+collecting ... collected 12 items
+
+tests/test_feedback.py::TestVerdict::test_all_good PASSED                [  8%]
+tests/test_feedback.py::TestVerdict::test_mixed PASSED                   [ 16%]
+tests/test_feedback.py::TestVerdict::test_no_rows PASSED                 [ 25%]
+tests/test_feedback.py::TestBorderline::test_borderline_rep_detected PASSED [ 33%]
+tests/test_feedback.py::TestBorderline::test_exactly_at_threshold_not_borderline PASSED [ 41%]
+tests/test_feedback.py::TestRejected::test_rejected_rep_listed_separately PASSED [ 50%]
+tests/test_feedback.py::TestRejected::test_empty_discard_reason_not_rejected PASSED [ 58%]
+tests/test_feedback.py::TestTopDeviations::test_top_deviations_computed PASSED [ 66%]
+tests/test_feedback.py::TestTopDeviations::test_duration_sec_always_included_if_top5 PASSED [ 75%]
+tests/test_feedback.py::TestTopDeviations::test_no_df_returns_empty_deviations PASSED [ 83%]
+tests/test_feedback.py::TestCaveat::test_caveat_present PASSED           [ 91%]
+tests/test_feedback.py::TestStructure::test_all_keys_present PASSED      [100%]
+
+============================== 12 passed in 0.43s ==============================

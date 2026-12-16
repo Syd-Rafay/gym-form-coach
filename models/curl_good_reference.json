@@ -1,0 +1,93 @@
+{
+  "note": "Per-feature mean and std computed from the 200 good-form rows in the 367-clean-row training set.",
+  "source_files": [
+    "data/proper_curls_output/curls_dataset_reps.csv"
+  ],
+  "n_good_rows": 200,
+  "features": {
+    "min_elbow_angle": {
+      "mean": 73.09135,
+      "std": 8.702019
+    },
+    "max_elbow_angle": {
+      "mean": 150.56275,
+      "std": 10.318545
+    },
+    "rom_elbow_angle": {
+      "mean": 77.47085,
+      "std": 5.751413
+    },
+    "mean_elbow_angle": {
+      "mean": 95.7031,
+      "std": 10.654852
+    },
+    "std_elbow_angle": {
+      "mean": 24.30155,
+      "std": 2.326188
+    },
+    "max_upper_arm_dev": {
+      "mean": 19.19235,
+      "std": 1.943243
+    },
+    "mean_upper_arm_dev": {
+      "mean": 14.0081,
+      "std": 2.306862
+    },
+    "std_upper_arm_dev": {
+      "mean": 2.54105,
+      "std": 0.936289
+    },
+    "max_wrist_lateral_dev": {
+      "mean": 0.04775,
+      "std": 0.012895
+    },
+    "mean_wrist_lateral_dev": {
+      "mean": 0.02265,
+      "std": 0.011582
+    },
+    "max_torso_dev": {
+      "mean": 14.28215,
+      "std": 0.248408
+    },
+    "mean_torso_dev": {
+      "mean": 13.60215,
+      "std": 0.299722
+    },
+    "std_torso_dev": {
+      "mean": 0.4127,
+      "std": 0.24149
+    },
+    "max_shoulder_tilt": {
+      "mean": 1.53085,
+      "std": 0.344631
+    },
+    "mean_shoulder_tilt": {
+      "mean": 0.67205,
+      "std": 0.208296
+    },
+    "min_contra_elbow_angle": {
+      "mean": 73.09135,
+      "std": 8.702019
+    },
+    "max_contra_elbow_angle": {
+      "mean": 152.6536,
+      "std": 17.807872
+    },
+    "mean_contra_elbow_angle": {
+      "mean": 97.14405,
+      "std": 4.534471
+    },
+    "max_contra_upper_arm_dev": {
+      "mean": 19.1771,
+      "std": 1.933985
+    },
+    "duration_sec": {
+      "mean": 2.108985,
+      "std": 0.280806
+    },
+    "rep_frames_count": {
+      "mean": 127.29,
+      "std": 16.815759
+    }
+  }
+}

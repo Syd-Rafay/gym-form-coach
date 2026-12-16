@@ -1,0 +1,23 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.11.10, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach
+configfile: pytest.ini
+plugins: platformdirs-4.12.4, anyio-4.15.1
+collected 1 item
+
+tests/test_csv_upload_api.py F                                           [100%]
+
+=================================== FAILURES ===================================
+__________________________ test_analyze_csv_endpoint ___________________________
+
+    def test_analyze_csv_endpoint():
+        assert TEST4_CSV.is_file(), f"Test CSV not found: {TEST4_CSV}"
+        status, res = upload_file(f"{BASE_URL}/analyze-csv", TEST4_CSV)
+>       assert status == 200, f"Expected 200 OK, got {status}: {res}"
+E       AssertionError: Expected 200 OK, got 404: {'detail': 'Not Found'}
+E       assert 404 == 200
+
+tests/test_csv_upload_api.py:42: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_csv_upload_api.py::test_analyze_csv_endpoint - AssertionErr...
+============================== 1 failed in 0.09s ===============================

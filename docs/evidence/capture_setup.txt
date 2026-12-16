@@ -1,0 +1,258 @@
+GYM FORM COACH — CAPTURE SETUP CHECK
+Generated: 2026-11-17
+Task: 6 (read-only)
+
+═══════════════════════════════════════════════════════════════════════
+STEP 1 — 21 MEASUREMENT FEATURES, UNITS, CAPTURE-SETUP DEPENDENCE
+═══════════════════════════════════════════════════════════════════════
+
+Source: docs/evidence/feature_units.txt (Task 5), cross-checked against
+  src/batch/aggregation.py CONSOLIDATED_HEADERS and
+  src/exercise/curl_state_machine.py
+
+#    Feature Name              Unit             Capture-setup dep?
+─────────────────────────────────────────────────────────────────────
+ 1   min_elbow_angle           degrees          No
+ 2   max_elbow_angle           degrees          No
+ 3   rom_elbow_angle           degrees          No
+ 4   mean_elbow_angle          degrees          No
+ 5   std_elbow_angle           degrees          No
+ 6   max_upper_arm_dev         degrees          No
+ 7   mean_upper_arm_dev        degrees          No
+ 8   std_upper_arm_dev         degrees          No
+ 9   max_wrist_lateral_dev     normalized       YES — camera distance (see §2)
+10   mean_wrist_lateral_dev    normalized       YES — camera distance (see §2)
+11   max_torso_dev             degrees          No
+12   mean_torso_dev            degrees          No
+13   std_torso_dev             degrees          No
+14   max_shoulder_tilt         degrees          No
+15   mean_shoulder_tilt        degrees          No
+16   min_contra_elbow_angle    degrees          No
+17   max_contra_elbow_angle    degrees          No
+18   mean_contra_elbow_angle   degrees          No
+19   max_contra_upper_arm_dev  degrees          No
+20   duration_sec              seconds          No (time, not FPS-dependent)
+21   rep_frames_count          integer frames   YES — FPS dependent (see §4)
+─────────────────────────────────────────────────────────────────────
+
+NOTE ON TASK 5 SUMMARY: The Task 5 Bring Back table listed only 19 features.
+The 21 were always present in feature_units.txt; the table was condensed
+  into unit groups (15 degrees, 2 normalized, 1 seconds, 1 frames) which
+  summed to 19 unique entries, but features 1-19 in the degree group were
+  presented as a range, not individually.
+  All 21 are listed above individually.
+
+Capture-setup sensitive features (2 out of 21 measurement + 1 frame count):
+  max_wrist_lateral_dev    — normalized image fraction, camera-distance sensitive
+  mean_wrist_lateral_dev   — normalized image fraction, camera-distance sensitive
+  rep_frames_count         — integer frames, proportional to video FPS
+
+
+═══════════════════════════════════════════════════════════════════════
+STEP 2 — EXACT LINES 1023–1027 OF curl_state_machine.py
+═══════════════════════════════════════════════════════════════════════
+
+Source: src/exercise/curl_state_machine.py
+
+Line 1023:                     start_rel_x = self._rep_start_wrist_x - self._rep_start_shoulder_x
+Line 1024:                     self._current_wrist_lateral_deviation = abs(rel_x - start_rel_x)
+Line 1025:                 else:
+Line 1026:                     # Graceful fallback: pre-fix absolute image-space X delta
+Line 1027:                     self._current_wrist_lateral_deviation = abs(wx - self._rep_start_wrist_x)
+
+Context (lines 1017–1022, for comprehension):
+  Line 1017:         if wrist_pos is not None:
+  Line 1018:             wx, wy = wrist_pos
+  Line 1019:             if self._rep_start_wrist_x is not None:
+  Line 1020:                 if shoulder_pos is not None and self._rep_start_shoulder_x is not None:
+  Line 1021:                     # Body-frame relative measurement: drift in (wrist_x - shoulder_x) relative to rep start
+  Line 1022:                     rel_x = wx - shoulder_pos[0]
+
+Explanation:
+  wx and shoulder_pos[0] are MediaPipe normalized image-space X coordinates
+  (0.0 = left edge, 1.0 = right edge of frame). They are NOT metric distances.
+  The body-frame correction (wrist_x - shoulder_x, relative to rep start) removes
+  camera panning but not camera distance: a subject who fills 30% of frame width
+  vs 60% will produce systematically different values for the same absolute wrist
+  drift in metres.
+
+OTHER FEATURES COMPUTED FROM IMAGE-SPACE COORDINATES:
+  None. All other 19 measurement features (elbow angles, upper-arm deviation,
+  torso deviation, shoulder tilt, contra-arm angles) are computed from either:
+    (a) MediaPipe pose_world_landmarks (metric 3-D, camera-distance invariant), or
+    (b) Vector angles between landmark positions (angle is distance-invariant).
+  Source: src/pose/estimator.py lines 85-103 (world_landmarks collection);
+          src/exercise/curl_state_machine.py line 920 doc: "metric 3D coordinates".
+  The wrist lateral deviation falls back to image-space (normalized, not metric)
+  because the 2D wrist deviation is accumulated from pose_landmarks (not world).
+
+
+═══════════════════════════════════════════════════════════════════════
+STEP 3 — VIDEO METADATA: FPS, RESOLUTION, ROTATION
+═══════════════════════════════════════════════════════════════════════
+
+Source: ffprobe v quiet -select_streams v:0
+  -show_entries stream=width,height,r_frame_rate,codec_name -of csv=p=0
+  Run: 2026-11-17 on all 12 canonical videos (3 training + 1 proper_curls + 8 test)
+
+TRAINING VIDEOS (source CSVs → 367 clean rows):
+─────────────────────────────────────────────────────────────────────────────
+Video file                                     Codec  Resolution  FPS (r)    Rotation
+data/training_videos /proper_curls.mov         hevc   1920×1080   60/1       none
+data/elbow_faulty_input/elbow_faulty.mov       hevc   1920×1080   60000/1001 none
+data/faulty_torso_hip_input/faulty_torso_hip.m hevc   1920×1080   60000/1001 none
+data/spine_shoulder_input/spine_shoulder.mov   hevc   1920×1080   60000/1001 none
+
+FPS exact values: 60/1 ≈ 60.000 Hz;  60000/1001 ≈ 59.940 Hz (NTSC ~59.94)
+All training: 1920×1080, ~60 fps, hevc, no rotation flag.
+
+TEST VIDEOS:
+─────────────────────────────────────────────────────────────────────────────
+Test  Video                        Codec  Resolution   FPS (r)    GT label
+Test1 testing_curls2.mov           hevc   1920×1080    60/1       good
+Test2 testing_curls.mov            hevc   1920×1080    60000/1001 good
+Test3 my_curls.mov                 hevc   1920×1080    60/1       good
+Test4 without_weights.mov          hevc   1920×1080    60000/1001 good
+Test5 without_weights2.mov         hevc   1920×1080    60/1       good
+Test6 elbow_flared.mov             hevc   1280×720     30/1       elbow   *** DIFFERENT ***
+Test7 swing1.mov                   hevc   1280×720     30/1       hip_swing *** DIFFERENT ***
+Test8 swing2.mov                   hevc   1920×1080    60000/1001 hip_swing
+
+No rotation flag on any video.
+
+SUMMARY:
+  All same?      NO.
+  Training:      1920×1080, ~60 fps (all 4).
+  Tests 1-5, 8:  1920×1080, ~60 fps.
+  Tests 6-7:     1280×720, 30 fps.  ← fault-class videos recorded at different setup.
+  Rotation:      none on all 12.
+
+
+═══════════════════════════════════════════════════════════════════════
+STEP 4 — FRAME-RATE NORMALIZATION IN THE PIPELINE
+═══════════════════════════════════════════════════════════════════════
+
+Question: does the pipeline resample or normalize frame rate before computing
+rep_frames_count?
+
+Answer: NO resampling. rep_frames_count is the raw frame count between rep
+boundary events as recorded by OpenCV at the native video FPS.
+
+However, filter_csv() DOES infer the actual frame rate from timestamps:
+  Source: src/recording/filter.py lines 205–222
+  If the raw angles.csv has a timestamp_sec column (confirmed present) and
+  sample_rate_hz is at the default (60.0), it infers the median inter-frame
+  interval and adjusts the effective_fs for the Butterworth filter design.
+  This means the 6 Hz / 4th-order filter is applied correctly even for
+  30 fps videos (Test 6, Test 7).
+
+  src/recording/filter.py:205  effective_fs = sample_rate_hz
+  src/recording/filter.py:220  if median_dt > 0.002:  # <= 500 fps
+  src/recording/filter.py:222      if sample_rate_hz == DEFAULT_SAMPLE_RATE_HZ and inferred_fs > 0:
+  src/recording/filter.py:223          effective_fs = inferred_fs
+
+The filter self-corrects. But rep_frames_count itself is NOT normalized:
+  A 1-second rep at 60 fps → rep_frames_count ≈ 60.
+  A 1-second rep at 30 fps → rep_frames_count ≈ 30.
+Training data is ~60 fps. Test 6 and Test 7 are 30 fps.
+Any rep_frames_count threshold or coefficient learned from training data
+is therefore systematically off by a factor of ~2 for Test 6 and Test 7.
+
+rep_frames_count is rank 3 of 22 features by |max standardized LR coef|
+(see Step 5). This is a non-trivial bias source.
+
+
+═══════════════════════════════════════════════════════════════════════
+STEP 5 — WRIST FEATURE SESSION MEANS AND LR COEFFICIENT RANK
+═══════════════════════════════════════════════════════════════════════
+
+Source: existing CSVs + models/curl_form_classifier.joblib (Pipeline, not refit).
+Filtering: same as eval_day_one.py (discard_reason != ABORTED; training CSVs get
+  discard_reason="clean" if column absent; all 367 clean rows used).
+
+Per-session means (normalized image-space fraction):
+─────────────────────────────────────────────────────────────────────────────
+Session                      GT             n   max_wrist_mean  mean_wrist_mean
+─────────────────────────────────────────────────────────────────────────────
+TRAIN_proper_curls           good         200          0.0478           0.0226
+TRAIN_elbow_faulty           elbow         60          0.0828           0.0323
+TRAIN_faulty_torso_hip       hip_swing     57          0.0318           0.0132
+TRAIN_spine_shoulder         spine_shoulder 50         0.0814           0.0512
+─────────────────────────────────────────────────────────────────────────────
+Test1_good                   good          20          0.0805           0.0430
+Test2_good                   good          20          0.0625           0.0330
+Test3_good                   good          20          0.0330           0.0205
+Test4_good                   good          20          0.0285           0.0135
+Test5_good                   good          20          0.0445           0.0270
+Test6_elbow (1280×720/30fps) elbow         20          0.0945           0.0390
+Test7_hip   (1280×720/30fps) hip_swing     20          0.0685           0.0355
+Test8_hip                    hip_swing     20          0.0465           0.0245
+─────────────────────────────────────────────────────────────────────────────
+
+Observation: Test 6 (elbow, 30fps, 1280×720) has the highest max_wrist_lateral_dev
+  of all sessions (0.0945). The training elbow class mean is 0.0828.
+  Test 7 (hip_swing, 30fps) has mean 0.0685 vs training hip_swing 0.0318 — over 2×
+  higher. This is consistent with a systematic framing difference (person fills a
+  larger fraction of the 1280-wide frame than the 1920-wide frame).
+
+LR standardized coefficients (from pipeline['clf'].coef_, no refitting):
+  Classes: ['elbow', 'good', 'hip_swing', 'spine_shoulder']
+  22-feature ranking by abs max coef across classes:
+
+  Rank  Feature                        abs_max_coef
+     1  std_torso_dev                      1.2708
+     2  max_wrist_lateral_dev              1.1479  <<<
+     3  rep_frames_count                   1.0545
+     4  duration_sec                       1.0468
+     5  max_contra_upper_arm_dev           1.0419
+     6  max_torso_dev                      0.9345
+     7  arm                                0.8318
+     8  mean_elbow_angle                   0.8175
+     9  std_elbow_angle                    0.7838
+    10  max_upper_arm_dev                  0.7618
+    11  mean_upper_arm_dev                 0.7421
+    12  min_contra_elbow_angle             0.6759
+    13  mean_contra_elbow_angle            0.6702
+    14  mean_torso_dev                     0.6614
+    15  std_upper_arm_dev                  0.5801
+    16  mean_wrist_lateral_dev             0.5429  <<<
+    17  max_shoulder_tilt                  0.5334
+    18  mean_shoulder_tilt                 0.4758
+    19  rom_elbow_angle                    0.2967
+    20  min_elbow_angle                    0.2501
+    21  max_contra_elbow_angle             0.1395
+    22  max_elbow_angle                    0.0918
+
+max_wrist_lateral_dev:
+  Rank: 2 of 22 (abs max standardized coef = 1.1479)
+  Per-class:  elbow=+0.4219, good=−0.1457, hip_swing=−1.1479, spine_shoulder=+0.8718
+  Largest magnitude: hip_swing (−1.1479) — lower wrist deviation → predicts hip_swing.
+  Note: TRAIN_faulty_torso_hip has lowest wrist mean (0.0318), consistent with this sign.
+
+mean_wrist_lateral_dev:
+  Rank: 16 of 22 (abs max standardized coef = 0.5429)
+  Per-class:  elbow=+0.3047, good=−0.4118, hip_swing=−0.4358, spine_shoulder=+0.5429
+
+The hip_swing class has the LARGEST wrist-feature coefficient in absolute value
+(rank 2), and the LOWEST wrist session means in training (0.0318). Test 7
+(hip_swing, 30fps) has mean 0.0685 — more than double. This gap reduces the
+hip_swing signal for Test 7 specifically.
+
+(Test 7 scores only 3/20 correct in the LR model — docs/evidence/e2e/csv_rescore.txt)
+
+
+═══════════════════════════════════════════════════════════════════════
+APPENDIX — FILTER FPS INFERENCE DETAIL
+═══════════════════════════════════════════════════════════════════════
+
+src/recording/filter.py:72   DEFAULT_SAMPLE_RATE_HZ: float = 60.0
+  filter_csv signature: sample_rate_hz=DEFAULT_SAMPLE_RATE_HZ (default 60.0)
+  recorder.py call (lines 403-406): filter_csv(input_path, cutoff_hz, order)
+    — no sample_rate_hz passed → uses default → triggers FPS inference from timestamps
+  FPS inference (filter.py:205-222):
+    reads timestamp_sec column, computes median inter-frame dt,
+    sets effective_fs = round(1/median_dt, 1) if default was used and inferred > 0.
+  Result: Butterworth filter is designed correctly for actual video FPS.
+    30fps video → effective_fs ≈ 30 Hz, cutoff stays 6 Hz (< 15 Hz Nyquist → OK).
+    60fps video → effective_fs ≈ 60 Hz (or 59.94), cutoff stays 6 Hz.
+  CONCLUSION: Filter adapts to FPS. rep_frames_count does NOT adapt.

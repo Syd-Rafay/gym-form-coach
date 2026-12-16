@@ -1,7 +1,7 @@
 import React from 'react'
 import { Button, ButtonGroup } from '@figma/astraui'
 import { AnalysisResult } from '../api/client'
-import { AlertTriangle, CheckCircle2, XCircle, FileVideo, Info } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, XCircle, FileVideo, Info, Sparkles, AlertCircle } from 'lucide-react'
 
 interface SetSummaryScreenProps {
   result: AnalysisResult
@@ -37,10 +37,11 @@ const CLASS_THEMES: Record<string, { label: string; bg: string; text: string; do
 
 export default function SetSummaryScreen({ result, onTryAgain }: SetSummaryScreenProps) {
   const isFailed = result.status === 'failed'
+  const feedback = result.feedback
 
   return (
     <div
-      className="relative flex min-h-screen flex-col items-center justify-start p-6 pb-16"
+      className="relative flex min-h-screen flex-col items-center justify-start p-6 pb-20 overflow-y-auto"
       style={{
         background: 'radial-gradient(ellipse 80% 60% at 50% 20%, #151a24 0%, var(--coach-bg) 75%)',
         fontFamily: 'var(--coach-font)',
@@ -113,6 +114,112 @@ export default function SetSummaryScreen({ result, onTryAgain }: SetSummaryScree
               </div>
             )}
 
+            {/* Set Feedback Panel (Task 3) */}
+            {feedback && (
+              <div
+                className="flex flex-col gap-4 rounded-xl p-5 border border-white/10"
+                style={{ background: 'rgba(255, 255, 255, 0.03)' }}
+              >
+                <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <Sparkles size={16} className="text-[var(--coach-green)]" />
+                  <span>Set Feedback</span>
+                </div>
+
+                {/* (a) Verdict */}
+                <div className="rounded-lg bg-white/[0.04] p-3 border border-white/5">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-white/40 block mb-1">
+                    Set Verdict
+                  </span>
+                  <p className="text-sm font-medium text-white">{feedback.verdict}</p>
+                </div>
+
+                {/* (b) Top 3 Deviations */}
+                {feedback.top_deviations && feedback.top_deviations.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-white/40">
+                      Key Differences vs. Training Good Form
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {feedback.top_deviations.map((dev) => (
+                        <div
+                          key={dev.feature}
+                          className="flex flex-col justify-between rounded-lg bg-black/20 p-2.5 border border-white/5 text-xs"
+                        >
+                          <div>
+                            <span className="font-medium text-white block capitalize">{dev.label}</span>
+                            <span className="text-[10px] text-white/50 mt-1 block">
+                              this set: <strong className="text-white/80 font-mono">{dev.set_value}</strong>, training good reps: <span className="text-white/60 font-mono">{dev.training_good_value}</span>
+                            </span>
+                          </div>
+                          <div className="mt-2 flex items-center justify-between pt-1 border-t border-white/5">
+                            <span className="rounded bg-white/10 border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/70 uppercase">
+                              {dev.direction === 'higher' ? 'Higher' : 'Lower'}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-white/40 italic mt-0.5">
+                      {feedback.session_caveat || 'Training good reps come from one recording session, so differences can reflect that session as well as form.'}
+                    </p>
+                  </div>
+                )}
+
+                {/* (c) Borderline Reps */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-white/40">
+                    Borderline Reps (&lt; 60% confidence)
+                  </span>
+                  {feedback.borderline_reps && feedback.borderline_reps.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {feedback.borderline_reps.map((b) => (
+                        <span
+                          key={`${b.rep}-${b.arm}`}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-amber-500/10 border border-amber-500/30 px-2 py-1 text-xs text-amber-200"
+                        >
+                          <AlertCircle size={12} />
+                          <span>
+                            Rep #{b.rep} ({b.arm}): {b.predicted_class} ({Math.round(b.confidence * 100)}%)
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-white/40">None detected (all reps had ≥ 60% confidence)</span>
+                  )}
+                </div>
+
+                {/* (d) Rejected Reps */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-white/40">
+                    Rejected Reps (Not Scored)
+                  </span>
+                  {feedback.rejected_reps && feedback.rejected_reps.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {feedback.rejected_reps.map((r) => (
+                        <span
+                          key={`${r.rep}-${r.arm}`}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-white/10 border border-white/10 px-2 py-1 text-xs text-white/60"
+                        >
+                          <span className="size-1.5 rounded-full bg-white/40" />
+                          <span>
+                            Rep #{r.rep} ({r.arm}): {r.reason}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-white/40">None skipped. Every rep was scored by the model.</span>
+                  )}
+                </div>
+
+                {/* (e) Caveat */}
+                <p className="text-[11px] text-white/40 italic pt-1 border-t border-white/5">
+                  {feedback.caveat}
+                </p>
+              </div>
+            )}
+
             {/* Warnings list */}
             {result.warnings && result.warnings.length > 0 && (
               <div className="flex flex-col gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-xs text-amber-300">
@@ -128,13 +235,14 @@ export default function SetSummaryScreen({ result, onTryAgain }: SetSummaryScree
               </div>
             )}
 
-            {/* Predicted-class breakdown (counts and fractions) */}
+            {/* Rep Breakdown Summary Cards */}
             <div className="flex flex-col gap-3">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-white/40">
-                Class Breakdown
+                Form Classification Breakdown
               </h3>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {Object.entries(result.summary?.class_counts ?? {}).map(([cls, count]) => {
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {['good', 'elbow', 'hip_swing', 'spine_shoulder'].map((cls) => {
+                  const count = result.summary?.class_counts?.[cls] ?? 0
                   const theme = CLASS_THEMES[cls] || {
                     label: cls,
                     bg: 'rgba(255,255,255,0.06)',
@@ -171,6 +279,7 @@ export default function SetSummaryScreen({ result, onTryAgain }: SetSummaryScree
               </h3>
               <div className="max-h-72 overflow-y-auto rounded-xl border border-white/5 bg-black/20 divide-y divide-white/5">
                 {result.rows?.map((row) => {
+                  const isRejected = Boolean(row.discard_reason && row.discard_reason.trim())
                   const theme = CLASS_THEMES[row.predicted_class] || {
                     label: row.predicted_class,
                     bg: 'rgba(255,255,255,0.1)',
@@ -185,7 +294,7 @@ export default function SetSummaryScreen({ result, onTryAgain }: SetSummaryScree
 
                   return (
                     <div
-                      key={row.rep_number}
+                      key={`${row.rep_number}-${row.arm}`}
                       className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 text-xs hover:bg-white/[0.02]"
                     >
                       {/* Rep # & Arm */}
@@ -196,28 +305,37 @@ export default function SetSummaryScreen({ result, onTryAgain }: SetSummaryScree
                         </span>
                       </div>
 
-                      {/* Predicted Class Badge */}
+                      {/* Predicted Class Badge or Not Scored Tag */}
                       <div className="flex items-center gap-1.5">
-                        <span
-                          className="rounded-full px-2.5 py-0.5 font-medium inline-flex items-center gap-1"
-                          style={{ background: theme.bg, color: theme.text }}
-                        >
-                          <span className="size-1.5 rounded-full" style={{ background: theme.dot }} />
-                          {theme.label}
-                        </span>
-                        {row.discard_reason && (
-                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
-                            {row.discard_reason}
+                        {isRejected ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="rounded-full px-2.5 py-0.5 font-medium inline-flex items-center gap-1 bg-white/10 text-white/60 border border-white/10">
+                              <span className="size-1.5 rounded-full bg-white/40" />
+                              Not scored
+                            </span>
+                            <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-white/40">
+                              {row.discard_reason}
+                            </span>
+                          </div>
+                        ) : (
+                          <span
+                            className="rounded-full px-2.5 py-0.5 font-medium inline-flex items-center gap-1"
+                            style={{ background: theme.bg, color: theme.text }}
+                          >
+                            <span className="size-1.5 rounded-full" style={{ background: theme.dot }} />
+                            {theme.label}
                           </span>
                         )}
                       </div>
 
                       {/* Model Confidence & Duration */}
                       <div className="flex items-center gap-4 text-white/50">
-                        <span>
-                          Model confidence:{' '}
-                          <strong className="text-white/80 font-mono">{confidencePct}%</strong>
-                        </span>
+                        {!isRejected && (
+                          <span>
+                            Model confidence:{' '}
+                            <strong className="text-white/80 font-mono">{confidencePct}%</strong>
+                          </span>
+                        )}
                         <span className="font-mono">{times}</span>
                       </div>
                     </div>

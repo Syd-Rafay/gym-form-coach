@@ -1,0 +1,24 @@
+================================================================
+UI TASK 2: API ERROR RESPONSES AUDIT
+================================================================
+Case 1: Deliberately broken CSV (feature columns removed)
+HTTP Status: 400
+Response JSON:
+{"detail":"Missing required classifier feature columns: ['duration_sec', 'max_contra_elbow_angle', 'max_contra_upper_arm_dev', 'max_elbow_angle', 'max_shoulder_tilt', 'max_torso_dev', 'max_upper_arm_dev', 'max_wrist_lateral_dev', 'mean_contra_elbow_angle', 'mean_elbow_angle', 'mean_shoulder_tilt', 'mean_torso_dev', 'mean_upper_arm_dev', 'mean_wrist_lateral_dev', 'min_contra_elbow_angle', 'min_elbow_angle', 'rep_frames_count', 'std_elbow_angle', 'std_torso_dev', 'std_upper_arm_dev']"}
+
+Case 2: Non-CSV file (.txt)
+HTTP Status: 400
+Response JSON:
+{"detail":"Only .csv files are supported"}
+
+Case 3: Empty CSV file
+HTTP Status: 400
+Response JSON:
+{"detail":"Uploaded CSV file is empty"}
+
+Case 4: Invalid arm column value
+HTTP Status: 400
+Response JSON:
+{"detail":"Expected only left/right arms, found: ['middle']"}
+
+================================================================

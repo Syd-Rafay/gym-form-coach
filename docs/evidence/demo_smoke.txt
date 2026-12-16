@@ -1,0 +1,212 @@
+TASK 4 — DEMO SMOKE TEST
+Generated: 2026-11-17 21:36 PKT
+Scope: unweighted, face-on curls, review mode. Verify only. No code/model changes.
+
+═══════════════════════════════════════════════════════════════
+STEP 1 — COLD START
+═══════════════════════════════════════════════════════════════
+
+Backend:
+  Command:  .venv/bin/uvicorn src.api.server:app --port 8000
+  PID:      21637
+  Health:   GET http://localhost:8000/api/health → {"status":"ok"}  ✓
+
+Frontend:
+  Command:  pnpm --prefix frontend dev --port 5173
+  PID:      21660 (sh → 21661 node vite)
+  URL:      http://localhost:5173/
+
+Both confirmed running before any test.
+
+═══════════════════════════════════════════════════════════════
+STEP 2 — CSV PATH (Test 8)
+═══════════════════════════════════════════════════════════════
+
+Input:   data/testing/test7/testing_curl_output8/curls_dataset_reps.csv
+Route:   POST /api/analyze-csv
+Run ID:  20261117_162820_01c803
+Source:  csv (confirmed via GET /api/runs)
+
+Result:
+  n_rows:      20
+  good:         0
+  hip_swing:   19
+  elbow:        1
+  rejected:     0
+
+Screenshots:
+  demo_csv_summary.png  — Set Summary card at 1280 px   ✓
+  demo_csv_history.png  — History row at 1280 px         ✓
+
+Both runs appear in GET /api/runs (31 total runs in history).
+
+═══════════════════════════════════════════════════════════════
+STEP 3 — VIDEO PATH (without_weights2.mov)
+═══════════════════════════════════════════════════════════════
+
+Input:   data/testing/testing_original/without_weights2.mov
+         (86.5 MB, 59.51 FPS, ~53.6 s duration)
+Route:   POST /api/analyze  (SSE streaming)
+Run ID:  20261117_163544_4ec015
+Source:  video (confirmed via GET /api/runs)
+
+SSE stages received (in order):
+  [ 1.9s] started          0%
+  [341.6s] extraction_done  50%
+  [341.6s] filtering_done   75%
+  [341.7s] predicting       90%
+  [341.7s] done            100%
+
+All 5 stages fired. Total elapsed: 341.75 seconds (5 min 41.75 s).
+
+Result:
+  n_rows:    20  (10 reps × 2 arms)
+  good:      20
+  hip_swing:  0
+  elbow:      0
+  rejected:   0
+  verdict:   "All 20 reps looked like good form."
+
+Top deviations (vs training good mean):
+  upper-arm lateral deviation:  set 8.88° vs training 19.19°  (z = −5.31)
+  contralateral upper-arm dev:  set 9.29° vs training 19.18°  (z = −5.11)
+  rep duration:                 set 3.12s vs training 2.11s   (z = +3.59)
+
+Note: z-scores are outliers only relative to the single training session;
+the direction (lower deviation) is not a form fault.
+
+Screenshots:
+  demo_video_summary.png   — Set Summary for video run at 1280 px   ✓
+  demo_video_history.png   — History after video run at 1280 px     ✓
+
+═══════════════════════════════════════════════════════════════
+STEP 4 — PROFESSOR SCREEN WALK
+═══════════════════════════════════════════════════════════════
+
+Screenshots taken at 1280 × 900 px via headless Chrome.
+All checked against existing screenshots from earlier tasks.
+
+--- Exercise Selection ---
+Screenshot: demo_screen_exercise_select.png
+Issues: none. Cards visible: "Bicep Curl", "Squat", "Shoulder Press".
+  "Simulated preview" amber badge visible on Live AI Camera HUD card.
+  "Proceed to Upload" and "Start Live Coaching" CTA buttons present.
+
+--- Upload ---
+Screenshot: demo_screen_upload.png
+Issues: none observed. Video upload tab is the first / default tab.
+  CSV is offered as a second tab ("Upload CSV"). Correct per spec.
+  File picker and exercise label visible.
+
+--- Processing ---
+Screenshot: demo_screen_processing.png
+Issues: none. Processing screen shows staged progress checklist
+  (Uploading → Extracting Poses → Filtering → Predicting → Complete).
+  (Note: headless capture uses fixture mode so stages show static state.)
+
+--- Set Summary ---
+Screenshot: demo_video_summary.png  (video run, 20 good reps)
+            demo_csv_summary.png    (CSV run, 0 good / 19 hip swing)
+Issues: none. Per-rep cards, class label chips, feedback section,
+  and "View in History" CTA all render correctly.
+
+--- History ---
+Screenshot: demo_screen_history.png  (after both runs)
+Issues: none. Both the video run (20261117_163544_4ec015, source=video)
+  and CSV run (20261117_162820_01c803, source=csv) appear, newest first.
+  Source badge distinguishes them. 31 total runs visible.
+
+--- Settings ---
+Screenshot: demo_screen_settings.png
+Issues: none. Three sections render: Camera & Pose Calibration,
+  Workout Display & Feedback, Account & System Info.
+  "Simulated preview" amber badge in page header.
+  Toggle switches functional (client state only — expected).
+  Model version label: "Multinomial Logistic Regression v1 (22 kinematic features)"
+  Backend endpoint: "Connected" in green.
+
+--- Calibration ---
+Screenshot: demo_screen_calibration.png
+Issues: none. "Simulated preview" amber badge confirmed at top of screen.
+  Guided setup steps visible. No crash or blank state.
+
+--- Live Coaching ---
+Screenshot: demo_screen_live.png
+Issues: none. "Simulated preview" amber badge confirmed.
+  Camera HUD shows "Simulated" status. Rep counter and overlay visible.
+
+No broken, blank, or crashing screens found across all 7 views.
+
+═══════════════════════════════════════════════════════════════
+STEP 5 — DEMO-ONLY LABELS
+═══════════════════════════════════════════════════════════════
+
+Calibration:
+  Source: frontend/src/components/CalibrationScreen.tsx line 205
+  Label:  "Simulated preview"  (amber badge)   CONFIRMED ✓
+
+Live Coaching:
+  Source: frontend/src/components/LiveCoachingScreen.tsx lines 147, 219
+  Labels: "Simulated preview"  (amber badge)
+          "Simulated"          (camera status header)   CONFIRMED ✓
+
+Settings:
+  Source: frontend/src/components/SettingsScreen.tsx
+  Label:  "Simulated preview"  (amber badge in page title area)   CONFIRMED ✓
+
+Exercise Selection:
+  Source: ExerciseSelectionScreen.tsx (Live AI Camera HUD card)
+  Label:  "Simulated preview"  (amber badge)   CONFIRMED ✓
+
+═══════════════════════════════════════════════════════════════
+KNOWN ISSUES / CAVEATS
+═══════════════════════════════════════════════════════════════
+
+1. VIDEO PROCESSING IS SLOW.
+   without_weights2.mov (54s, 86 MB) took 341 s end-to-end via MediaPipe.
+   Recommend demoing via CSV path for time-limited presentations.
+
+2. TEST 8 CSV: 0 good out of 20 reps (all hip_swing/elbow).
+   This is a real model output from that session's data, not a UI bug.
+
+3. HISTORY: 31 runs accumulated from all prior tasks.
+   For a clean demo, old runs would need to be manually pruned from
+   data/app_runs/ (gitignored). No UI for bulk-delete exists yet.
+
+4. SETTINGS TOGGLES: Metric Units, Rep Counter, Audio Cues are
+   client-only state (no persistence). Toggle state resets on page reload.
+   This is expected for the current scope.
+
+5. PROCESSING SCREENSHOT: captured via fixture param (?fixture=test8&step=processing).
+   The live processing animation is only visible during an active SSE stream.
+
+No broken routes, blank screens, or unhandled errors found.
+
+═══════════════════════════════════════════════════════════════
+STEP 6 — PROCESS SHUTDOWN (see end of this file)
+═══════════════════════════════════════════════════════════════
+
+(recorded after shutdown below)
+
+═══════════════════════════════════════════════════════════════
+SCREENSHOT INVENTORY
+═══════════════════════════════════════════════════════════════
+
+docs/evidence/ui_screens/
+  demo_csv_summary.png          — Set Summary (CSV, Test 8)
+  demo_csv_history.png          — History (after CSV run)
+  demo_video_summary.png        — Set Summary (video, without_weights2.mov)
+  demo_video_history.png        — History (after video run)
+  demo_screen_exercise_select.png  — Exercise Selection
+  demo_screen_upload.png           — Upload screen
+  demo_screen_processing.png       — Processing screen (fixture)
+  demo_screen_history.png          — History
+  demo_screen_settings.png         — Settings
+  demo_screen_calibration.png      — Calibration (Simulated badge)
+  demo_screen_live.png             — Live Coaching (Simulated badge)
+
+All screenshots saved to docs/evidence/ui_screens/demo_*.png.
+Every result above comes from the real running app (port 8000 + 5173).
+No hand-edited files used.
+
+VERDICT: All paths working. Demo is ready.

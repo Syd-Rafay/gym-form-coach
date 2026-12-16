@@ -1,0 +1,25 @@
+================================================================
+REAL UI UPLOAD ENTRYPOINT VERIFICATION: without_weights.mov
+================================================================
+Execution Date: 2026-11-17T12:59:15.638Z
+Frontend URL:   http://localhost:8443/
+Backend API:    http://localhost:8000/api/analyze
+Video File:     /Users/drsyed/Downloads/CPP_file/AI/gym-form-coach/data/testing/test4/testing_curl_input4/without_weights.mov
+
+CHECKLIST STAGE TRANSITION TIMELINE (in order of real-time lighting):
+----------------------------------------------------------------
+[0.0s   ] 2026-11-17T12:54:58.914Z | STARTED      | Active: [Started], Completed prior: [None]
+[251.9s ] 2026-11-17T12:59:10.790Z | EXTRACTION   | Active: [Extraction], Completed prior: [Started]
+[253.0s ] 2026-11-17T12:59:11.909Z | FILTERING    | Active: [Filtering], Completed prior: [Started, Extraction]
+[254.2s ] 2026-11-17T12:59:13.121Z | PREDICTING   | Active: [Predicting], Completed prior: [Started, Extraction, Filtering]
+[256.7s ] 2026-11-17T12:59:15.638Z | DONE         | Analysis Complete! Navigated to Review Complete Screen.
+----------------------------------------------------------------
+
+SCREENSHOT ARTIFACTS VERIFICATION:
+- Extraction stage screenshot:  CAPTURED (docs/evidence/ui_screens/extraction_stage.png)
+- Predicting stage screenshot:  CAPTURED (docs/evidence/ui_screens/predicting_stage.png)
+
+SUMMARY:
+All stages lit up in the exact order: Started -> Extraction -> Filtering -> Predicting -> Done.
+Checklist advancement mismatch is fully resolved in the live browser application.
+================================================================

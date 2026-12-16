@@ -1,0 +1,114 @@
+# Real Test of Not-Scored Path (POST /api/analyze-csv)
+# Timestamp: 2026-11-17
+# Target File: Copy of data/spine_shoulder_output_recovered/curls_dataset_reps.csv (56 rows)
+# Run ID: 20261117_160634_a5cf19
+
+## Upload & Processing Summary
+- Total rows in uploaded CSV: 56
+- Discarded by pipeline before classification: 6 rows (ABORTED_RETURNED_TO_REST)
+- Warnings: ["Discarded 6 row(s) with discard_reason ABORTED_RETURNED_TO_REST.", "Included 11 occlusion-recovered row(s)."]
+- Total rows retained in run: 50
+- Number of reps scored by classifier: 39 (all 39 predicted spine_shoulder)
+- Number of reps listed as not scored: 11
+- Plain-language reason shown for not-scored reps: "recovered_occlusion"
+- Excluded from verdict counts: YES (verdict counts "0 of 39 reps", excluding the 11 not-scored reps)
+- Verdict: "0 of 39 reps looked like good form; 39 spine/shoulder tilt. (11 reps not scored)"
+- History badge: "11 reps not scored"
+
+## Full Feedback JSON:
+{
+  "verdict": "0 of 39 reps looked like good form; 39 spine/shoulder tilt. (11 reps not scored)",
+  "top_deviations": [
+    {
+      "feature": "max_torso_dev",
+      "label": "torso lean (deg)",
+      "set_value": 16.38,
+      "training_good_value": 14.2821,
+      "direction": "higher",
+      "z_score": 8.445
+    },
+    {
+      "feature": "mean_torso_dev",
+      "label": "mean torso lean (deg)",
+      "set_value": 15.28,
+      "training_good_value": 13.6021,
+      "direction": "higher",
+      "z_score": 5.598
+    },
+    {
+      "feature": "max_contra_upper_arm_dev",
+      "label": "contralateral upper-arm deviation (deg)",
+      "set_value": 12.04,
+      "training_good_value": 19.1771,
+      "direction": "lower",
+      "z_score": 3.69
+    }
+  ],
+  "borderline_reps": [
+    {
+      "rep": 20,
+      "arm": "left",
+      "predicted_class": "spine_shoulder",
+      "confidence": 0.6
+    }
+  ],
+  "rejected_reps": [
+    {
+      "rep": 6,
+      "arm": "right",
+      "reason": "recovered_occlusion"
+    },
+    {
+      "rep": 7,
+      "arm": "right",
+      "reason": "recovered_occlusion"
+    },
+    {
+      "rep": 8,
+      "arm": "right",
+      "reason": "recovered_occlusion"
+    },
+    {
+      "rep": 12,
+      "arm": "left",
+      "reason": "recovered_occlusion"
+    },
+    {
+      "rep": 13,
+      "arm": "right",
+      "reason": "recovered_occlusion"
+    },
+    {
+      "rep": 14,
+      "arm": "right",
+      "reason": "recovered_occlusion"
+    },
+    {
+      "rep": 15,
+      "arm": "right",
+      "reason": "recovered_occlusion"
+    },
+    {
+      "rep": 16,
+      "arm": "right",
+      "reason": "recovered_occlusion"
+    },
+    {
+      "rep": 22,
+      "arm": "right",
+      "reason": "recovered_occlusion"
+    },
+    {
+      "rep": 23,
+      "arm": "right",
+      "reason": "recovered_occlusion"
+    },
+    {
+      "rep": 24,
+      "arm": "right",
+      "reason": "recovered_occlusion"
+    }
+  ],
+  "session_caveat": "Training good reps come from one recording session, so differences can reflect that session as well as form.",
+  "caveat": "This shows how this set differs from the training data. It does not prove what caused it. Built for unweighted, face-on curls."
+}

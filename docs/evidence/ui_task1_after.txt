@@ -1,0 +1,53 @@
+================================================================
+TEST: SSE Stage Name Mapping (Backend Events -> Frontend Client)
+================================================================
+
+1. Feeding real backend SSE events:
+   * Backend emitted: stage="started" (0%)
+   * Backend emitted: stage="extraction_done" (50%)
+   * Backend emitted: stage="filtering_done" (75%)
+   * Backend emitted: stage="predicting" (90%)
+   * Backend emitted: stage="done" (100%)
+
+2. Running client.analyzeVideo()...
+
+3. All raw stages emitted to onStageChange:
+   [0] "started" (VALID ProcessingScreen stage)
+   [1] "started" (VALID ProcessingScreen stage)
+   [2] "extraction" (VALID ProcessingScreen stage)
+   [3] "filtering" (VALID ProcessingScreen stage)
+   [4] "predicting" (VALID ProcessingScreen stage)
+   [5] "done" (VALID ProcessingScreen stage)
+   [6] "done" (VALID ProcessingScreen stage)
+
+4. Resulting unique checklist progression:
+   Observed: ["started" -> "extraction" -> "filtering" -> "predicting" -> "done"]
+   Expected: ["started" -> "extraction" -> "filtering" -> "predicting" -> "done"]
+
+----------------------------------------------------------------
+STAGE PROGRESSION ASSERTIONS:
+----------------------------------------------------------------
+✅ PASS: All emitted stages are valid ProcessingScreen stages
+✅ PASS: Checklist advances in correct order: ["started","extraction","filtering","predicting","done"]
+
+----------------------------------------------------------------
+MOCK FIXTURE STAGE COMPATIBILITY ASSERTIONS:
+----------------------------------------------------------------
+✅ PASS: "started" correctly maps to "started"
+✅ PASS: "extraction_done" correctly maps to "extraction"
+✅ PASS: "extraction" correctly maps to "extraction"
+✅ PASS: "filtering_done" correctly maps to "filtering"
+✅ PASS: "filtering" correctly maps to "filtering"
+✅ PASS: "predicting" correctly maps to "predicting"
+✅ PASS: "done" correctly maps to "done"
+
+----------------------------------------------------------------
+MOCK FIXTURE EXECUTION TESTS:
+----------------------------------------------------------------
+✅ PASS: Query "?fixture=sample" executed all stages in order: ["started","extraction","filtering","predicting","done"] (status=ok)
+✅ PASS: Query "?fixture=failed" executed all stages in order: ["started","extraction","filtering","predicting","done"] (status=failed)
+✅ PASS: Query "?mock=true" executed all stages in order: ["started","extraction","filtering","predicting","done"] (status=ok)
+
+================================================================
+OVERALL RESULT: PASSED (All stage mappings verified)
+================================================================

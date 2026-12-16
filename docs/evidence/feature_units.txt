@@ -1,0 +1,66 @@
+GYM FORM COACH — 21 MEASUREMENT FEATURES: UNITS AND BODY-SIZE DEPENDENCE
+Generated: 2026-11-17
+Sources:
+  - src/exercise/curl_state_machine.py  (angle + deviation computation)
+  - src/batch/aggregation.py            (CONSOLIDATED_HEADERS, per-rep aggregation)
+  - src/exercise/config.py              (threshold comments: "deg", "metres", normalized)
+  - src/exercise/curl_state_machine.py line 316 comment: "Angle thresholds (degrees, for backward compatibility)"
+  - src/exercise/curl_state_machine.py line 920: "Optional normalized (x, y) coordinates of the ipsilateral shoulder"
+  - src/exercise/curl_state_machine.py lines 1024-1027: wrist_lateral_dev computed as abs(wx - shoulder_x) drift in normalized image space
+
+NOTE: The 22 classifier features = arm (categorical, label-encoded) + the 21 measurement features below.
+"arm" is not a measurement feature; it encodes left vs right.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+#   Feature Name              Unit             Body-size / Camera-dist flag?
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1   min_elbow_angle           degrees          No — angle is distance-invariant
+2   max_elbow_angle           degrees          No
+3   rom_elbow_angle           degrees          No — (max - min elbow angle)
+4   mean_elbow_angle          degrees          No
+5   std_elbow_angle           degrees          No
+6   max_upper_arm_dev         degrees          No — angle of upper arm from calibration baseline
+7   mean_upper_arm_dev        degrees          No
+8   std_upper_arm_dev         degrees          No
+9   max_wrist_lateral_dev     normalized       YES — see note below
+10  mean_wrist_lateral_dev    normalized       YES — see note below
+11  max_torso_dev             degrees          No — angle of torso lean
+12  mean_torso_dev            degrees          No
+13  std_torso_dev             degrees          No
+14  max_shoulder_tilt         degrees          No — bilateral shoulder height difference angle
+15  mean_shoulder_tilt        degrees          No
+16  min_contra_elbow_angle    degrees          No — contralateral (resting) arm elbow angle
+17  max_contra_elbow_angle    degrees          No
+18  mean_contra_elbow_angle   degrees          No
+19  max_contra_upper_arm_dev  degrees          No — contralateral upper-arm lateral swing
+20  duration_sec              seconds          No — wall-clock time, camera-fps dependent only
+21  rep_frames_count          integer (frames) No — frame count at recording FPS; redundant with duration
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+FLAGGED FEATURES (body-size / camera-distance sensitive):
+
+  9  max_wrist_lateral_dev   (normalized image fraction, partially body-normalized)
+  10 mean_wrist_lateral_dev  (normalized image fraction, partially body-normalized)
+
+  Source: curl_state_machine.py lines 1023-1027.
+  Computation: drift in (wrist_x - shoulder_x) during a rep, where x is MediaPipe's
+  normalized image coordinate (0.0 = left edge, 1.0 = right edge of frame).
+  The body-frame correction (subtracting shoulder_x) removes gross camera panning,
+  but the resulting value still depends on how much of the image the person occupies
+  (i.e. camera distance and zoom). A person farther from the camera fills less of the
+  frame, so the same absolute wrist drift produces a smaller normalized value.
+
+  config.py line 150 uses a threshold of 0.12 (12% of frame width) for a heuristic
+  fault gate; the threshold was set empirically for the single recording setup used.
+
+  rep_frames_count is not flagged for body-size but IS camera-FPS dependent:
+  the same rep at 30 FPS yields half as many frames as at 60 FPS.
+  The shipped model was trained at 59.51 FPS (without_weights2.mov confirmed).
+  duration_sec is preferred over rep_frames_count for FPS robustness.
+
+UNIT SUMMARY:
+  Degrees:    features 1–8, 11–15, 16–19  (15 of 21)
+  Normalized: features 9–10               ( 2 of 21)  — camera/body-size sensitive
+  Seconds:    feature 20                  ( 1 of 21)
+  Frames:     feature 21                  ( 1 of 21)  — FPS sensitive
+  Categorical: arm (not in the 21; label-encoded as a classifier input)

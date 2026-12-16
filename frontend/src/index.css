@@ -19,9 +19,24 @@
   /* Borders */
   --coach-border: rgba(255, 255, 255, 0.08);
   --coach-border-selected: var(--coach-green);
+  --coach-line-width: 1px;
+  --coach-line-color: rgba(255, 255, 255, 0.08);
+
+  /* Calibration overlay tokens */
+  --coach-overlay-bg: rgba(0, 0, 0, 0.45);
+  --coach-silhouette: rgba(255, 255, 255, 0.12);
+  --coach-silhouette-aligned: rgba(0, 230, 118, 0.35);
+  --coach-status-text: #ffffff;
+  --coach-status-bg-adjusting: rgba(255, 179, 0, 0.18);
+  --coach-status-border-adjusting: rgba(255, 179, 0, 0.45);
+  --coach-status-bg-aligned: rgba(0, 230, 118, 0.18);
+  --coach-status-border-aligned: rgba(0, 230, 118, 0.45);
+  --coach-card-bg: rgba(0, 0, 0, 0.62);
+  --coach-card-border: rgba(255, 255, 255, 0.10);
+  --coach-card-text: rgba(255, 255, 255, 0.75);
 
   /* Typography */
-  --coach-font: var(--font-sans, 'Instrument Sans', system-ui, sans-serif);
+  --coach-font: var(--font-sans, 'Instrument Sans', system-ui, -apple-system, sans-serif);
 
   /* Text */
   --coach-text-primary: rgba(255, 255, 255, 0.92);
@@ -56,6 +71,46 @@
   --coach-rep-display-weight: 700;
   --coach-rep-display-lh: 1;
 }
+
+/* Scoped Badge colors for Settings & History */
+.coach-status-badge {
+  --success: var(--coach-green);
+  --warning: var(--coach-amber);
+}
+
+/* Animations for Live Coaching Screen */
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.9; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(1.2); }
+}
+
+@keyframes pulse-ring {
+  0%, 100% { opacity: 0.15; transform: scale(1); }
+  50% { opacity: 0.05; transform: scale(1.4); }
+}
+
+@keyframes live-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+@keyframes scan-line {
+  0% { transform: translateY(0); opacity: 0.06; }
+  50% { opacity: 0.12; }
+  100% { transform: translateY(780px); opacity: 0.06; }
+}
+
+@keyframes rep-flash {
+  0% { opacity: 1; }
+  30% { opacity: 0.35; }
+  100% { opacity: 1; }
+}
+
+.joint-dot { animation: pulse-dot 2s ease-in-out infinite; }
+.joint-ring { animation: pulse-ring 2s ease-in-out infinite; }
+.live-dot { animation: live-blink 1.4s ease-in-out infinite; }
+.scan { animation: scan-line 4s linear infinite; }
+.rep-flash { animation: rep-flash 0.28s ease-out; }
 
 body {
   margin: 0;
