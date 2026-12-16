@@ -17,9 +17,9 @@ Gym Form Coach is a bicep-curl form reviewer built with MediaPipe Pose tracking 
 | Branch | Purpose |
 |---|---|
 | [`main`](https://github.com/Syd-Rafay/gym-form-coach/tree/main) | Saved evidence for the claims in the application (`docs/claims_to_evidence.md`) |
+| [`ios-port`](https://github.com/Syd-Rafay/gym-form-coach/tree/ios-port) | iPhone port in progress, no accuracy figure |
+| [`demo-final`](https://github.com/Syd-Rafay/gym-form-coach/tree/demo-final) | Laptop demo with `"Retrained (experimental)"` (`candidate_d15_elbow025`) next to the original; `candidate_d15_elbow025` failed its written rule and is included as an experimental option with the original selectable |
 | [`retrain-sessions`](https://github.com/Syd-Rafay/gym-form-coach/tree/retrain-sessions) | Retraining experiments (`candidate_d15`, `task27_report.json`) |
-
-*(An iPhone port in progress with no accuracy figure, and a laptop demo where `candidate_d15_elbow025` failed its written rule and is included as `"Retrained (experimental)"` with the original selectable, are kept in local branches only and not pushed to GitHub because their commit history contains an Apple Team ID.)*
 
 ---
 
