@@ -14,12 +14,12 @@ Gym Form Coach is a bicep-curl form reviewer built with MediaPipe Pose tracking 
 
 ## Branches
 
-| Branch | Purpose | Status |
-|---|---|---|
-| `main` | Core Python/FastAPI/React pipeline, saved CSV evaluation, and `claims_to_evidence.md` | Active (updated via PR from `portfolio-organize`) |
-| `retrain-sessions` | Follow-up CSV-only retraining experiments (`candidate_d15`, `task27_report.json`) | Pushed (reference experiment branch) |
-| `demo-final` | Demo UI/iOS build with `"Retrained (experimental)"` (`candidate_d15_elbow025`) and original model selectable | Local worktree (kept local; contains an unpushed iOS build-fix ancestor commit) |
-| `ios-port` | Swift/Xcode iOS port in progress (`ios/CurlCoach`) | Local worktree (kept local; contains an unpushed iOS build-fix ancestor commit) |
+| Branch | Purpose |
+|---|---|
+| [`main`](https://github.com/Syd-Rafay/gym-form-coach/tree/main) | Saved evidence for the claims in the application (`docs/claims_to_evidence.md`) |
+| [`retrain-sessions`](https://github.com/Syd-Rafay/gym-form-coach/tree/retrain-sessions) | Retraining experiments (`candidate_d15`, `task27_report.json`) |
+
+*(An iPhone port in progress with no accuracy figure, and a laptop demo where `candidate_d15_elbow025` failed its written rule and is included as `"Retrained (experimental)"` with the original selectable, are kept in local branches only and not pushed to GitHub because their commit history contains an Apple Team ID.)*
 
 ---
 
