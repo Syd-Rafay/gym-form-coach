@@ -42,6 +42,23 @@ Raw training and test videos are personal recordings and are **not** included in
 
 Expected result: `121/160` (`75.6%`) across Tests 1–8 (`docs/evidence/e2e/csv_rescore.txt`). Dependencies are pinned in `requirements.txt` (`scikit-learn==1.9.0`).
 
+### Running the web app locally
+
+```bash
+git clone https://github.com/Syd-Rafay/gym-form-coach.git
+cd gym-form-coach
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/uvicorn src.api.server:app --port 8000
+```
+
+In a second terminal (Node.js 18+ and `pnpm`):
+
+```bash
+pnpm --prefix frontend install && pnpm --prefix frontend dev
+```
+
+Open the local URL printed by Vite (`http://localhost:8443` or `http://localhost:5173`). Use **CSV Import** with any saved `curls_dataset_reps.csv` under `data/` to replay exported features, or upload your own `.mp4`/`.mov` clip to run MediaPipe locally.
+
 ---
 
 ## Evidence Index
