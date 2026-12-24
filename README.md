@@ -59,6 +59,16 @@ pnpm --prefix frontend install && pnpm --prefix frontend dev
 
 Open the local URL printed by Vite (`http://localhost:8443` or `http://localhost:5173`). Use **CSV Import** with any saved `curls_dataset_reps.csv` under `data/` to replay exported features, or upload your own `.mp4`/`.mov` clip to run MediaPipe locally.
 
+### Render upload demo
+
+The `render-demo` branch packages the built frontend and FastAPI API in the Docker image. On Render, create a Docker web service from that branch and use the Dockerfile's default command:
+
+```bash
+uvicorn src.api.server:app --host 0.0.0.0 --port ${PORT:-10000}
+```
+
+Video uploads are limited to 10 seconds and 25 MB. Each clip is staged in a temporary directory for processing and removed afterward; video run artifacts are not saved. The page labels this as an unvalidated demo and displays no accuracy metric. No Render service has been created by this change.
+
 ---
 
 ## Evidence Index

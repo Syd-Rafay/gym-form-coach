@@ -2,6 +2,8 @@ import React, { useState, useRef } from 'react'
 import { Button, ButtonGroup } from '@figma/astraui'
 import { UploadCloud, FileVideo, FileSpreadsheet, AlertCircle, ArrowLeft } from 'lucide-react'
 
+const MAX_VIDEO_BYTES = 25 * 1024 * 1024
+
 type UploadMode = 'video' | 'csv'
 
 interface UploadScreenProps {
@@ -22,6 +24,10 @@ export default function UploadScreen({ onAnalyze, onBack }: UploadScreenProps) {
 
     if (uploadMode === 'video') {
       if (ext.endsWith('.mp4') || ext.endsWith('.mov')) {
+        if (selected.size > MAX_VIDEO_BYTES) {
+          alert('Video uploads must be 25 MB or smaller.')
+          return
+        }
         setFile(selected)
       } else {
         alert('Please upload a .mp4 or .mov video file.')
@@ -140,6 +146,14 @@ export default function UploadScreen({ onAnalyze, onBack }: UploadScreenProps) {
           </div>
         </div>
 
+        {uploadMode === 'video' ? (
+          <div className="flex flex-col gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 text-xs text-amber-100">
+            <p>Uploaded clips are sent to a public server for processing and deleted afterward.</p>
+            <p>Demo, not validated. Live coaching and phone accuracy untested.</p>
+            <p className="text-amber-100/70">Maximum clip length: 10 seconds. Maximum file size: 25 MB.</p>
+          </div>
+        ) : null}
+
         {/* Drop Zone */}
         <div
           onDrop={handleDrop}
@@ -191,7 +205,7 @@ export default function UploadScreen({ onAnalyze, onBack }: UploadScreenProps) {
                 </p>
                 <p className="text-xs text-white/40 mt-1">
                   {uploadMode === 'video'
-                    ? 'Supports .mp4 or .mov files'
+                    ? 'Supports .mp4 or .mov files up to 10 seconds and 25 MB'
                     : 'Requires per-rep feature extraction CSV'}
                 </p>
               </div>

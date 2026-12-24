@@ -180,8 +180,6 @@ export default function HistoryScreen({
   }
 
   const totalReps = runs.reduce((acc, r) => acc + (r.n_reps || 0), 0)
-  const totalGood = runs.reduce((acc, r) => acc + (r.class_counts?.good || 0), 0)
-  const formAccuracy = totalReps > 0 ? Math.round((totalGood / totalReps) * 100) : 0
 
   return (
     <div
@@ -219,16 +217,10 @@ export default function HistoryScreen({
         )}
 
         {/* Quick KPI stats row */}
-        <div className="grid grid-cols-3 gap-lg max-w-3xl">
+        <div className="grid grid-cols-2 gap-lg max-w-3xl">
           <div className="rounded-xl border border-white/8 bg-surface-bg p-lg flex flex-col gap-1">
             <span className="text-xs text-text-secondary uppercase tracking-wider">Total Reps</span>
             <span className="text-2xl font-bold text-white">{totalReps}</span>
-          </div>
-          <div className="rounded-xl border border-white/8 bg-surface-bg p-lg flex flex-col gap-1">
-            <span className="text-xs text-text-secondary uppercase tracking-wider">Form Accuracy</span>
-            <span className="text-2xl font-bold text-[var(--coach-green)]">
-              {formAccuracy}%
-            </span>
           </div>
           <div className="rounded-xl border border-white/8 bg-surface-bg p-lg flex flex-col gap-1">
             <span className="text-xs text-text-secondary uppercase tracking-wider">Saved Runs</span>

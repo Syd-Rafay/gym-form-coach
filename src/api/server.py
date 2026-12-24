@@ -6,6 +6,7 @@ import asyncio
 from datetime import datetime, timezone
 import io
 import json
+import math
 from pathlib import Path
 import queue
 import shutil
@@ -14,9 +15,11 @@ import threading
 from typing import Any, AsyncGenerator, Dict, List
 import uuid
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+import cv2
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 import pandas as pd
 
 from src.inference.analyze_video import analyze_video, classify_dataframe
@@ -24,6 +27,10 @@ from src.inference.analyze_video import analyze_video, classify_dataframe
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RUNS_DIR = PROJECT_ROOT / "data" / "app_runs"
 RUNS_DIR.mkdir(parents=True, exist_ok=True)
+MAX_VIDEO_UPLOAD_BYTES = 25 * 1024 * 1024
+MAX_MULTIPART_OVERHEAD_BYTES = 64 * 1024
+MAX_VIDEO_DURATION_SECONDS = 10
+FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 
 app = FastAPI(title="Gym Form Coach Review API")
 
@@ -35,6 +42,55 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def reject_oversized_video_requests(request: Request, call_next):
+    if request.url.path == "/api/analyze":
+        content_length = request.headers.get("content-length")
+        if content_length is not None:
+            try:
+                request_size = int(content_length)
+            except ValueError:
+                return JSONResponse(
+                    status_code=400,
+                    content={"detail": "Invalid Content-Length header."},
+                )
+            if request_size > MAX_VIDEO_UPLOAD_BYTES + MAX_MULTIPART_OVERHEAD_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": "Video uploads must be 25 MB or smaller."},
+                )
+    return await call_next(request)
+
+
+def _validate_video_duration(video_path: Path) -> None:
+    capture = cv2.VideoCapture(str(video_path))
+    try:
+        if not capture.isOpened():
+            raise HTTPException(
+                status_code=400,
+                detail="Could not read the uploaded video. Use a valid .mp4 or .mov clip.",
+            )
+        frame_count = float(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+        frames_per_second = float(capture.get(cv2.CAP_PROP_FPS))
+        if (
+            not math.isfinite(frame_count)
+            or not math.isfinite(frames_per_second)
+            or frame_count <= 0
+            or frames_per_second <= 0
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Could not verify video duration. Use a standard video up to 10 seconds.",
+            )
+        if frame_count / frames_per_second > MAX_VIDEO_DURATION_SECONDS:
+            raise HTTPException(
+                status_code=400,
+                detail="Video must be 10 seconds or shorter.",
+            )
+    finally:
+        capture.release()
 
 
 def save_app_run(
@@ -253,76 +309,83 @@ async def analyze_video_endpoint(file: UploadFile = File(...)) -> StreamingRespo
     if suffix not in (".mp4", ".mov"):
         raise HTTPException(status_code=400, detail="Only .mp4 and .mov files are supported")
 
-    # Create temporary directory for input video and output artifacts
     temp_dir = tempfile.mkdtemp(prefix="coach-upload-")
-    temp_video_path = Path(temp_dir) / file.filename
-    output_dir = Path(temp_dir) / "output"
+    response_created = False
+    try:
+        temp_video_path = Path(temp_dir) / f"uploaded_clip{suffix}"
+        output_dir = Path(temp_dir) / "output"
 
-    # Save uploaded file content to disk
-    with temp_video_path.open("wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+        uploaded_size = 0
+        with temp_video_path.open("wb") as buffer:
+            while chunk := file.file.read(64 * 1024):
+                uploaded_size += len(chunk)
+                if uploaded_size > MAX_VIDEO_UPLOAD_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Video uploads must be 25 MB or smaller.",
+                    )
+                buffer.write(chunk)
 
-    event_queue: queue.Queue[dict[str, Any] | None] = queue.Queue()
+        _validate_video_duration(temp_video_path)
+        event_queue: queue.Queue[dict[str, Any] | None] = queue.Queue()
 
-    def progress_callback(stage: str, percent: int) -> None:
-        event_queue.put({"type": "progress", "stage": stage, "percent": percent})
+        def progress_callback(stage: str, percent: int) -> None:
+            event_queue.put({"type": "progress", "stage": stage, "percent": percent})
 
-    def run_worker() -> None:
-        try:
-            result = analyze_video(
-                video_path=temp_video_path,
-                output_dir=output_dir,
-                progress_callback=progress_callback,
-            )
-
-            # Persist run if successful
-            extracted_csv = output_dir / "curls_dataset_reps.csv"
-            if extracted_csv.is_file() and result.get("status") == "ok":
-                csv_bytes = extracted_csv.read_bytes()
-                run_id = save_app_run(
-                    source="video",
-                    original_filename=file.filename,
-                    original_csv_bytes=csv_bytes,
-                    result=result,
+        def run_worker() -> None:
+            try:
+                result = analyze_video(
+                    video_path=temp_video_path,
+                    output_dir=output_dir,
+                    progress_callback=progress_callback,
                 )
-                result["run_id"] = run_id
+                event_queue.put({"type": "result", "data": result})
+            except Exception as exc:
+                event_queue.put({"type": "error", "error": str(exc)})
+            finally:
+                event_queue.put(None)
 
-            event_queue.put({"type": "result", "data": result})
-        except Exception as exc:
-            event_queue.put({"type": "error", "error": str(exc)})
-        finally:
-            event_queue.put(None)  # Sentinel to terminate generator
+        worker_thread = threading.Thread(target=run_worker, daemon=True)
+        worker_thread.start()
 
-    worker_thread = threading.Thread(target=run_worker, daemon=True)
-    worker_thread.start()
+        async def event_generator() -> AsyncGenerator[str, None]:
+            try:
+                while True:
+                    try:
+                        event = event_queue.get_nowait()
+                    except queue.Empty:
+                        await asyncio.sleep(0.1)
+                        continue
 
-    async def event_generator() -> AsyncGenerator[str, None]:
-        try:
-            while True:
-                # Check for queue item without blocking event loop
-                try:
-                    event = event_queue.get_nowait()
-                except queue.Empty:
-                    await asyncio.sleep(0.1)
-                    continue
+                    if event is None:
+                        break
 
-                if event is None:
-                    break
+                    yield f"data: {json.dumps(event)}\n\n"
+            finally:
+                await asyncio.to_thread(worker_thread.join)
+                shutil.rmtree(temp_dir)
 
-                yield f"data: {json.dumps(event)}\n\n"
-        finally:
-            # Clean up temp directory on disk
-            shutil.rmtree(temp_dir, ignore_errors=True)
+        response = StreamingResponse(
+            event_generator(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+        response_created = True
+        return response
+    finally:
+        if not response_created:
+            shutil.rmtree(temp_dir)
 
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
+
+app.mount(
+    "/",
+    StaticFiles(directory=str(FRONTEND_DIST), html=True, check_dir=False),
+    name="frontend",
+)
 
 
 if __name__ == "__main__":
