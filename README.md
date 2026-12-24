@@ -59,6 +59,10 @@ pnpm --prefix frontend install && pnpm --prefix frontend dev
 
 Open the local URL printed by Vite (`http://localhost:8443` or `http://localhost:5173`). Use **CSV Import** with any saved `curls_dataset_reps.csv` under `data/` to replay exported features, or upload your own `.mp4`/`.mov` clip to run MediaPipe locally.
 
+### Hosted demo: not available
+
+A hosted upload demo was not deployed. See [the hosted demo status and test results](docs/hosted_demo_not_available.md).
+
 ---
 
 ## Evidence Index
