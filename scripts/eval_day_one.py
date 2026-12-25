@@ -201,6 +201,13 @@ def build_dt_clf(max_depth: int = 4, random_state: int = RANDOM_STATE) -> Decisi
     )
 
 
+def prepare_training_labels(raw: pd.DataFrame) -> pd.DataFrame:
+    """Apply the current notebook-compatible label mapping to a training table."""
+    prepared = raw.copy()
+    prepared.loc[prepared["video_label"] == "unlabeled", "video_label"] = "good"
+    return prepared
+
+
 # -----------------------------------------------------------------------------
 # 2. Main Execution Routine
 # -----------------------------------------------------------------------------
@@ -234,7 +241,7 @@ def main() -> None:
         raw["discard_reason"] = raw["discard_reason"].fillna("clean")
 
     # Notebook Cell 6 cleaning
-    raw.loc[raw["video_label"] == "unlabeled", "video_label"] = "good"
+    raw = prepare_training_labels(raw)
     df_clean = raw[raw["discard_reason"] != "ABORTED_RETURNED_TO_REST"].copy().reset_index(drop=True)
     dropped_aborted = len(raw) - len(df_clean)
     print(f"\nMerged raw rows: {len(raw)} | Dropped ABORTED: {dropped_aborted} | Clean rows: {len(df_clean)}")
