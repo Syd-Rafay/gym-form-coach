@@ -151,7 +151,7 @@ Compared the laptop app's `analyze_video -> batch_process_videos -> src.main` pa
 
 ## Follow-up verification — 2026-12-25
 
-This was a documentation-only audit. No video processing, model fitting/retraining, merge, or push was performed. Only `README.md` and this report were edited.
+The original hardening verification pass changed only `README.md` and this report; it performed no video processing, model fitting/retraining, merge, or push. The later release-readme work added test-only skip guards but did not change application behavior.
 
 ### README audit
 
@@ -195,3 +195,18 @@ No measured end-to-end prediction change is asserted; the source differences bel
 ### Follow-up audit commit
 
 - README verification, fresh-clone resolution, and prediction-impact assessment: `41eb53d7efe0a678fcf0430b8e5eb17b05037995`
+
+## Release-readme public-branch validation
+
+- **Base:** latest `origin/main`, `5417d2f88fcde18834f13601bc91a118e340f209`.
+- **Scope copied from `hardening`:** `README.md`, `requirements-dev.txt`, `tests/test_hardening_saved_artifacts.py`, `.github/workflows/saved-data-tests.yml`, and this report. `requirements.txt` is byte-identical to both `hardening` and `origin/main`; no other paths were copied.
+- **README:** states laptop/iPhone prediction parity is unverified. Every internal README link/path was checked on this branch: **0 broken links**.
+- **Fresh-clone tests:** installed `requirements-dev.txt`; `pip check` found no broken requirements. `pytest -q tests/test_hardening_saved_artifacts.py tests/test_curl_state_machine.py`: **22 passed, 3 skipped**. No video processing or model fitting/retraining occurred.
+- **Warnings:** Joblib's multiprocessing probe was denied by the sandbox and fell back to serial mode; FastAPI telemetry and Starlette TestClient emitted deprecation warnings.
+- **Skipped tests and reasons:**
+  - `test_saved_training_angles_rebuild_367_feature_rows`: helper `scripts/run_fps_30_training_stage1.py` is outside the requested copy scope.
+  - `test_test3_saved_baseline_and_recorded_30fps_double_count`: its saved comparison report `docs/fps_60_vs_30_results.md` is outside the requested copy scope; the 30-fps result remains unverified on this branch.
+  - `test_unlabeled_saved_video_row_is_rejected_from_training`: `prepare_training_labels` is in the modified `scripts/eval_day_one.py`, which was not copied.
+- **Public data/model check:** test CSVs and model artifacts they use were already tracked on public `origin/main`; no data, model, or video files were added to this branch.
+- **Secret/personal-path scan:** no credential/token/private-key/email or personal home-path matches in the release files. The prior Corepack home path was generalized in this report.
+- **Initial release commit:** `728096f5fa7470217d0cd2ef2c194ac9c0be0909`.
