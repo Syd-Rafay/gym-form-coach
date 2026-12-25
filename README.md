@@ -1,66 +1,71 @@
-# Gym Form Coach (CurlCoach)
+# Gym Form Coach
 
-Gym Form Coach is a bicep-curl form reviewer built with MediaPipe Pose tracking and a 22-feature multinomial logistic-regression classifier (`good`, `elbow`, `hip_swing`, `spine_shoulder`). Hand-set geometric thresholds remain in `src/exercise/curl_state_machine.py` and `src/ml/live_coach.py` alongside the learned classifier.
+Gym Form Coach is a local video-review app for bicep curls. The backend extracts pose and per-repetition features from an uploaded video, applies the saved classifier, and returns rep-level predictions. It can also analyze an existing per-rep CSV.
 
----
+**Scope:** the documented evaluation covers unweighted, supinated curls filmed face-on. This is an offline review demo, not validated live coaching. Calibration, Live Coaching, and Settings screens are simulated previews.
 
-## Scope and Limits
+## Set up
 
-- **Capture scope:** unweighted barbell curls, supinated (palms-up) grip, face-on camera, one person.
-- **Label & split limits:** labels are user-intended session labels not checked against independent frame-by-frame video review; phone clips share one camera setup and are not independent test distributions; pronated clips were never evaluated.
-- **App behavior:** CSV import in the app replays exported per-rep features and is **not** video analysis. The iPhone port is in progress and has **no** accuracy figure; phone timings are not saved in the repository and are not evidence.
-
----
-
-## Branches
-
-| Branch | Purpose |
-|---|---|
-| [`main`](https://github.com/Syd-Rafay/gym-form-coach/tree/main) | Saved evidence for the claims in the application (`docs/claims_to_evidence.md`) |
-| [`ios-port`](https://github.com/Syd-Rafay/gym-form-coach/tree/ios-port) | iPhone port in progress, no accuracy figure |
-| [`demo-final`](https://github.com/Syd-Rafay/gym-form-coach/tree/demo-final) | Laptop demo with `"Retrained (experimental)"` (`candidate_d15_elbow025`) next to the original; `candidate_d15_elbow025` failed its written rule and is included as an experimental option with the original selectable |
-| [`retrain-sessions`](https://github.com/Syd-Rafay/gym-form-coach/tree/retrain-sessions) | Retraining experiments (`candidate_d15`, `task27_report.json`) |
-
----
-
-## Results
-
-- **Original 22-feature model (`models/curl_form_classifier.joblib`):** Fitted on `367` rep-arm rows from 4 training recordings (keeping left and right arms of the same rep in the same cross-validation group). Tested across 8 separate recordings (`160` rows): **`121/160` (`75.6%`)** correct vs **`100/160`** for always predicting `good`, with per-recording accuracy ranging from **`15.0%` (`3/20`)** to **`100.0%` (`20/20`)** (`docs/evidence/e2e/csv_rescore.txt`).
-- **Second same-setup phone clip (`40` rows, `experiments/retrain_dec7/task27_report.json`):** Original model scored **`17/40` (`42.5%`)**; `candidate_d15` (`experiments/retrain_dec7/candidate_d15.joblib`) scored **`30/40` (`75.0%`)**. `candidate_d15` differs from the original model in three ways: `492` training rows, `15` features, and `C=0.1`.
-- **Experimental elbow-weight variant (`candidate_d15_elbow025`, class weight × `0.25` for `elbow`):** Scored `+2` rows (`34` vs `32`) where its written pass rule required `+4`, so it was **not** adopted as an improvement. Because its rule was committed in the same commit as its result (`c5d490c`), it is not an independent prior criterion. It remains selectable on `demo-final` only as `"Retrained (experimental)"` alongside the original model.
-- **Timing:** Saved runs took `87` to `126` ms per frame (`126` ms/frame from a Mac batch run on `testing_curls2`; hardware specifications are not recorded in the repo). See [`docs/claims_to_evidence.md`](docs/claims_to_evidence.md).
-
----
-
-## Reproducing Without Raw Videos
-
-Raw training and test videos are personal recordings and are **not** included in the repository. All evaluation tables can be reproduced directly from the saved per-rep CSVs:
+From the repository root, create a Python environment and install the pinned runtime dependencies:
 
 ```bash
-.venv/bin/python scripts/eval_day_one.py
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+pnpm --dir frontend install --frozen-lockfile
 ```
 
-Expected result: `121/160` (`75.6%`) across Tests 1–8 (`docs/evidence/e2e/csv_rescore.txt`). Dependencies are pinned in `requirements.txt` (`scikit-learn==1.9.0`).
-
-### Running the web app locally
+For the saved-data test suite, install the development requirements instead of the runtime requirements:
 
 ```bash
-git clone https://github.com/Syd-Rafay/gym-form-coach.git
-cd gym-form-coach
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn src.api.server:app --port 8000
+.venv/bin/python -m pip install -r requirements-dev.txt
 ```
 
-In a second terminal (Node.js 18+ and `pnpm`):
+The clean dependency install was tested with Python 3.11.9; other Python versions are unverified ([hardening report](./docs/hardening_report.md)). The frontend uses the checked-in pnpm lockfile; the frozen install command is shown above.
+
+The fresh-clone frontend install attempt was blocked by a Corepack `EPERM` reading `lastKnownGood.json` in the sandbox. Whether this reproduces outside the sandbox is unverified ([hardening report](./docs/hardening_report.md)).
+
+## Run locally
+
+Start the backend from the repository root:
 
 ```bash
-pnpm --prefix frontend install && pnpm --prefix frontend dev
+.venv/bin/python -m uvicorn src.api.server:app --port 8000
 ```
 
-Open the local URL printed by Vite (`http://localhost:8443` or `http://localhost:5173`). Use **CSV Import** with any saved `curls_dataset_reps.csv` under `data/` to replay exported features, or upload your own `.mp4`/`.mov` clip to run MediaPipe locally.
+In another terminal, start the frontend:
 
----
+```bash
+pnpm --dir frontend dev
+```
 
-## Evidence Index
+The backend command above selects port `8000`, which is also the backend default in [`server.py`](./src/api/server.py#L331); Vite's development port is configured in [`vite.config.ts`](./frontend/vite.config.ts#L35).
 
-See [`docs/claims_to_evidence.md`](docs/claims_to_evidence.md) for the full mapping from each claim to its saved file and line numbers.
+On the Upload screen, select a per-rep CSV produced by the extraction pipeline or upload a supported `.mp4`/`.mov` video. The API routes and processing flow are in [`server.py`](./src/api/server.py) and [`analyze_video.py`](./src/inference/analyze_video.py).
+
+## Results and limits
+
+The saved evaluation refits on 367 clean training rows and reports 121 correct predictions out of 160 rows (75.6%) across 8 recorded test sessions. These figures are reproduced by [`eval_day_one.py`](./scripts/eval_day_one.py) and checked in [`report_claims_check.md`](./docs/evidence/report_claims_check.md) and [`csv_rescore.txt`](./docs/evidence/e2e/csv_rescore.txt). They are not an estimate of performance on new people or recording setups: the training data has one video per class, and the saved training and test recordings show the same person ([known-issues decisions D1 and D10](./docs/known_issues_and_decisions.md)).
+
+The saved hardening report records a Test 3 rep-count difference between the 60-fps and 30-fps runs; the cause remains uncertain. Numerical prediction parity between the laptop and iPhone implementations is unverified; the comparison was source-only ([`hardening_report.md`](./docs/hardening_report.md)).
+
+## Known failures and tests
+
+- The `unlabeled` training-label case is a known failure in the hardening report. Its regression test is skipped on this branch because the helper it exercises is not included in the release file scope ([`hardening_report.md`](./docs/hardening_report.md), [`test_hardening_saved_artifacts.py`](./tests/test_hardening_saved_artifacts.py)).
+- Re-extracting saved Test 1 had prediction drift; the cause remains unverified (decision D11 in [`known_issues_and_decisions.md`](./docs/known_issues_and_decisions.md) and the [hardening report](./docs/hardening_report.md)).
+- Run the saved-data and rep-counter tests with:
+
+  ```bash
+  .venv/bin/python -m pytest -q tests/test_hardening_saved_artifacts.py tests/test_curl_state_machine.py
+  ```
+
+  These tests use saved artifacts and do not process videos. The documented expected-fail remains intentional; see [`hardening_report.md`](./docs/hardening_report.md) for the test results and other known limitations.
+
+## Project map
+
+- [`src/api/server.py`](./src/api/server.py): FastAPI routes for video/CSV analysis and saved runs.
+- [`src/batch/`](./src/batch): video extraction and per-rep feature aggregation.
+- [`src/geometry/`](./src/geometry): landmark-to-angle and geometry measurements.
+- [`models/`](./models): saved classifier, metadata, and feedback reference data.
+- [`data/testing/`](./data/testing): saved test CSVs and source videos.
+- [`docs/instructor_report.md`](./docs/instructor_report.md): evaluation details and limitations.
+- [`docs/evidence/`](./docs/evidence): saved evaluation outputs and claim checks.
