@@ -1,0 +1,449 @@
+commit 83e6ec2d08cf01ddae4626ea34368702d98daa5b
+Author: Rafay Shahzad <rshehzad.bee24mcs@student.nust.edu.pk>
+Date:   Sat Dec 5 23:46:10 2026 +0500
+
+    Add diagnostics and JSON export to iOS video analysis
+
+diff --git a/ios/CurlCoach/CurlCoach/CurlCoachApp.swift b/ios/CurlCoach/CurlCoach/CurlCoachApp.swift
+index 382e437..35e4e69 100644
+--- a/ios/CurlCoach/CurlCoach/CurlCoachApp.swift
++++ b/ios/CurlCoach/CurlCoach/CurlCoachApp.swift
+@@ -181,6 +181,8 @@ private struct VideoAnalysisView: View {
+ 
+ private struct VideoReportView: View {
+     let report: VideoAnalysisReport
++    @State private var shareItem: ShareFileItem?
++    @State private var exportError: String?
+ 
+     var body: some View {
+         ScrollView {
+@@ -287,9 +289,110 @@ private struct VideoReportView: View {
+                         }
+                     }
+                 }
++
++                VStack(alignment: .leading, spacing: 10) {
++                    HStack {
++                        Text("Diagnostics")
++                            .font(.subheadline.bold())
++                        Spacer()
++                        Button("Share JSON") {
++                            do {
++                                let url = try VideoFileAnalyzer.exportDiagnosticsFile(for: report)
++                                shareItem = ShareFileItem(url: url)
++                                exportError = nil
++                            } catch {
++                                exportError = error.localizedDescription
++                            }
++                        }
++                        .buttonStyle(.bordered)
++                    }
++
++                    if let exportError {
++                        Text(exportError)
++                            .font(.caption2)
++                            .foregroundStyle(.red)
++                    }
++
++                    Text("MPImage orientation: \(report.orientationLabel)")
++                        .font(.caption2.monospaced())
++                        .foregroundStyle(.secondary)
++
++                    if let firstFrame = report.firstFrameAnnotated {
++                        Image(uiImage: firstFrame)
++                            .resizable()
++                            .scaledToFit()
++                            .frame(maxHeight: 260)
++                            .clipShape(RoundedRectangle(cornerRadius: 10))
++                    }
++
++                    if !report.firstFrameLandmarks.isEmpty {
++                        VStack(alignment: .leading, spacing: 4) {
++                            Text("Frame 1 Landmarks (normalized x, y, vis)")
++                                .font(.caption.bold())
++                            ForEach(report.firstFrameLandmarks) { lm in
++                                Text(
++                                    String(
++                                        format: "%@ (%d): x=%.4f y=%.4f vis=%.3f",
++                                        lm.label,
++                                        lm.id,
++                                        lm.x,
++                                        lm.y,
++                                        lm.visibility
++                                    )
++                                )
++                                .font(.caption2.monospacedDigit())
++                            }
++                        }
++                        .frame(maxWidth: .infinity, alignment: .leading)
++                        .padding(8)
++                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
++                    }
++
++                    ForEach(report.reps) { rep in
++                        DisclosureGroup("Rep #\(rep.repNumber) (\(rep.arm)) • \(rep.predictedClass) (\(rep.confidencePercent)%)") {
++                            VStack(alignment: .leading, spacing: 3) {
++                                ForEach(rep.features) { feat in
++                                    Text(
++                                        String(
++                                            format: "%@: %@ (mean %.3f, scale %.3f)",
++                                            feat.name,
++                                            feat.value,
++                                            feat.trainingMean,
++                                            feat.trainingScale
++                                        )
++                                    )
++                                    .font(.caption2.monospacedDigit())
++                                }
++                            }
++                            .frame(maxWidth: .infinity, alignment: .leading)
++                            .padding(.top, 4)
++                        }
++                        .font(.caption)
++                        .padding(8)
++                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
++                    }
++                }
+             }
+         }
++        .sheet(item: $shareItem) { item in
++            ShareSheet(url: item.url)
++        }
++    }
++}
++
++private struct ShareFileItem: Identifiable {
++    let id = UUID()
++    let url: URL
++}
++
++private struct ShareSheet: UIViewControllerRepresentable {
++    let url: URL
++
++    func makeUIViewController(context: Context) -> UIActivityViewController {
++        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+     }
++
++    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+ }
+ 
+ private struct CameraPreview: UIViewRepresentable {
+diff --git a/ios/CurlCoach/CurlCoach/PoseLandmarkerRunner.swift b/ios/CurlCoach/CurlCoach/PoseLandmarkerRunner.swift
+index 0ed5ee8..d2d1d03 100644
+--- a/ios/CurlCoach/CurlCoach/PoseLandmarkerRunner.swift
++++ b/ios/CurlCoach/CurlCoach/PoseLandmarkerRunner.swift
+@@ -51,6 +51,24 @@ enum PoseLandmarkerFactory {
+         return try CurlLogisticRegression(modelJSON: Data(contentsOf: exportURL))
+     }
+ 
++    static func loadScalerMetadata() throws -> [(name: String, mean: Double, scale: Double)] {
++        guard let exportURL = Bundle.main.url(forResource: "lr_model_export", withExtension: "json") else {
++            throw PoseLandmarkerRunnerError.missingClassifierModel
++        }
++        let data = try Data(contentsOf: exportURL)
++        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
++              let names = root["feature_names"] as? [String],
++              let preprocessing = root["preprocessing"] as? [String: Any],
++              let scaler = preprocessing["standard_scaler"] as? [String: Any],
++              let means = scaler["mean"] as? [Double],
++              let scales = scaler["scale"] as? [Double],
++              names.count == means.count,
++              names.count == scales.count else {
++            throw PoseLandmarkerRunnerError.missingClassifierModel
++        }
++        return zip(names, zip(means, scales)).map { ($0.0, $0.1.0, $0.1.1) }
++    }
++
+     static func makePose(_ result: PoseLandmarkerResult, frameIndex: Int, timestamp: Double) -> Pose {
+         let imagePoints = result.landmarks.first ?? []
+         let worldPoints = result.worldLandmarks.first ?? []
+diff --git a/ios/CurlCoach/CurlCoach/VideoFileAnalyzer.swift b/ios/CurlCoach/CurlCoach/VideoFileAnalyzer.swift
+index 710b488..820d9e8 100644
+--- a/ios/CurlCoach/CurlCoach/VideoFileAnalyzer.swift
++++ b/ios/CurlCoach/CurlCoach/VideoFileAnalyzer.swift
+@@ -1,4 +1,5 @@
+ import AVFoundation
++import CoreImage
+ import CoreMedia
+ import CoreVideo
+ import CurlCore
+@@ -6,7 +7,23 @@ import Foundation
+ import MediaPipeTasksVision
+ import UIKit
+ 
+-struct VideoRepItem: Identifiable {
++struct DiagnosticLandmarkPoint: Identifiable, Codable {
++    let id: Int
++    let label: String
++    let x: Double
++    let y: Double
++    let visibility: Double
++}
++
++struct DiagnosticFeatureValue: Identifiable, Codable {
++    var id: String { name }
++    let name: String
++    let value: String
++    let trainingMean: Double
++    let trainingScale: Double
++}
++
++struct VideoRepItem: Identifiable, Codable {
+     let id: String
+     let repNumber: String
+     let arm: String
+@@ -14,9 +31,10 @@ struct VideoRepItem: Identifiable {
+     let confidencePercent: Int
+     let startTimeSec: String
+     let endTimeSec: String
++    let features: [DiagnosticFeatureValue]
+ }
+ 
+-struct VideoRejectedRepItem: Identifiable {
++struct VideoRejectedRepItem: Identifiable, Codable {
+     let id: String
+     let repNumber: String
+     let arm: String
+@@ -25,7 +43,7 @@ struct VideoRejectedRepItem: Identifiable {
+     let endTimeSec: String
+ }
+ 
+-struct VideoClassCount: Identifiable {
++struct VideoClassCount: Identifiable, Codable {
+     let id: String
+     let label: String
+     let count: Int
+@@ -41,6 +59,9 @@ struct VideoAnalysisReport {
+     let rejectedReps: [VideoRejectedRepItem]
+     let classCounts: [VideoClassCount]
+     let lowFpsWarning: String?
++    let firstFrameAnnotated: UIImage?
++    let firstFrameLandmarks: [DiagnosticLandmarkPoint]
++    let orientationLabel: String
+ }
+ 
+ final class VideoFileAnalyzer: ObservableObject {
+@@ -80,6 +101,7 @@ final class VideoFileAnalyzer: ObservableObject {
+             do {
+                 let landmarker = try PoseLandmarkerFactory.makeLandmarker()
+                 let model = try PoseLandmarkerFactory.loadClassifierModel()
++                let scalerMetadata = try PoseLandmarkerFactory.loadScalerMetadata()
+                 let asset = AVURLAsset(url: temporaryFileURL)
+                 let videoTrack = try self.loadFirstVideoTrack(from: asset)
+                 let durationSeconds = max(0, CMTimeGetSeconds(asset.duration))
+@@ -111,6 +133,9 @@ final class VideoFileAnalyzer: ObservableObject {
+                 var lastTimestampMilliseconds = -1
+                 var frameIndex = 0
+                 var loopError: Error?
++                var firstFrameAnnotated: UIImage?
++                var firstFrameLandmarks: [DiagnosticLandmarkPoint] = []
++                let ciContext = CIContext()
+ 
+                 DispatchQueue.main.async {
+                     self.status = "Processing frames…"
+@@ -147,6 +172,16 @@ final class VideoFileAnalyzer: ObservableObject {
+                                 timestamp: Double(milliseconds) / 1000
+                             )
+                             poses.append(pose)
++                            if frameIndex == 1 {
++                                let (annotated, points) = Self.renderFirstFrameDiagnostics(
++                                    pixelBuffer: pixelBuffer,
++                                    orientation: orientation,
++                                    result: result,
++                                    ciContext: ciContext
++                                )
++                                firstFrameAnnotated = annotated
++                                firstFrameLandmarks = points
++                            }
+                         } catch {
+                             loopError = error
+                             reachedEnd = true
+@@ -202,7 +237,11 @@ final class VideoFileAnalyzer: ObservableObject {
+                     pixelSize: rotatedSize,
+                     frameCount: frameIndex,
+                     analysisSeconds: analysisSeconds,
+-                    result: result
++                    result: result,
++                    scalerMetadata: scalerMetadata,
++                    firstFrameAnnotated: firstFrameAnnotated,
++                    firstFrameLandmarks: firstFrameLandmarks,
++                    orientationLabel: Self.orientationName(orientation)
+                 )
+ 
+                 DispatchQueue.main.async {
+@@ -296,7 +335,11 @@ final class VideoFileAnalyzer: ObservableObject {
+         pixelSize: CGSize,
+         frameCount: Int,
+         analysisSeconds: Double,
+-        result: CurlPipelineResult
++        result: CurlPipelineResult,
++        scalerMetadata: [(name: String, mean: Double, scale: Double)],
++        firstFrameAnnotated: UIImage?,
++        firstFrameLandmarks: [DiagnosticLandmarkPoint],
++        orientationLabel: String
+     ) -> VideoAnalysisReport {
+         let keptFeatures = result.features.filter {
+             ($0.formattedRow["discard_reason"] ?? "").uppercased() != "ABORTED_RETURNED_TO_REST"
+@@ -306,6 +349,22 @@ final class VideoFileAnalyzer: ObservableObject {
+             let repNumber = feature.formattedRow["rep_number"] ?? String(index + 1)
+             let arm = feature.formattedRow["arm"] ?? "?"
+             let confidence = Int(((prediction.probabilities.max() ?? 0) * 100).rounded())
++            let featureItems = scalerMetadata.map { item in
++                let formattedVal: String
++                if item.name == "arm" {
++                    formattedVal = feature.formattedRow["arm"] ?? "?"
++                } else if let fp = feature.fullPrecisionFeatures[item.name] ?? nil {
++                    formattedVal = String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), fp)
++                } else {
++                    formattedVal = feature.formattedRow[item.name] ?? ""
++                }
++                return DiagnosticFeatureValue(
++                    name: item.name,
++                    value: formattedVal,
++                    trainingMean: item.mean,
++                    trainingScale: item.scale
++                )
++            }
+             return VideoRepItem(
+                 id: "\(index)-\(repNumber)-\(arm)",
+                 repNumber: repNumber,
+@@ -313,7 +372,8 @@ final class VideoFileAnalyzer: ObservableObject {
+                 predictedClass: prediction.predictedClass,
+                 confidencePercent: confidence,
+                 startTimeSec: feature.formattedRow["start_time_sec"] ?? "?",
+-                endTimeSec: feature.formattedRow["end_time_sec"] ?? "?"
++                endTimeSec: feature.formattedRow["end_time_sec"] ?? "?",
++                features: featureItems
+             )
+         }
+ 
+@@ -357,8 +417,128 @@ final class VideoFileAnalyzer: ObservableObject {
+             reps: reps,
+             rejectedReps: rejectedReps,
+             classCounts: classCounts,
+-            lowFpsWarning: warning
++            lowFpsWarning: warning,
++            firstFrameAnnotated: firstFrameAnnotated,
++            firstFrameLandmarks: firstFrameLandmarks,
++            orientationLabel: orientationLabel
++        )
++    }
++
++    private static func orientationName(_ orientation: UIImage.Orientation) -> String {
++        switch orientation {
++        case .up: return "up"
++        case .down: return "down"
++        case .left: return "left"
++        case .right: return "right"
++        case .upMirrored: return "upMirrored"
++        case .downMirrored: return "downMirrored"
++        case .leftMirrored: return "leftMirrored"
++        case .rightMirrored: return "rightMirrored"
++        @unknown default: return "unknown"
++        }
++    }
++
++    private static func renderFirstFrameDiagnostics(
++        pixelBuffer: CVPixelBuffer,
++        orientation: UIImage.Orientation,
++        result: PoseLandmarkerResult,
++        ciContext: CIContext
++    ) -> (UIImage?, [DiagnosticLandmarkPoint]) {
++        let targets: [(id: Int, label: String, isLeft: Bool)] = [
++            (11, "L Sh", true),
++            (12, "R Sh", false),
++            (13, "L Elb", true),
++            (14, "R Elb", false),
++            (15, "L Wr", true),
++            (16, "R Wr", false),
++            (23, "L Hip", true),
++            (24, "R Hip", false),
++        ]
++        let landmarks = result.landmarks.first ?? []
++        let points: [DiagnosticLandmarkPoint] = targets.compactMap { target in
++            guard target.id < landmarks.count else { return nil }
++            let lm = landmarks[target.id]
++            return DiagnosticLandmarkPoint(
++                id: target.id,
++                label: target.label,
++                x: Double(lm.x),
++                y: Double(lm.y),
++                visibility: lm.visibility?.doubleValue ?? 1.0
++            )
++        }
++
++        let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
++        guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else {
++            return (nil, points)
++        }
++        let upright = UIImage(cgImage: cgImage, scale: 1.0, orientation: orientation)
++        let size = upright.size
++        guard size.width > 0, size.height > 0 else { return (upright, points) }
++
++        let format = UIGraphicsImageRendererFormat.default()
++        format.scale = 1.0
++        let renderer = UIGraphicsImageRenderer(size: size, format: format)
++        let annotated = renderer.image { context in
++            upright.draw(in: CGRect(origin: .zero, size: size))
++            let cg = context.cgContext
++            let radius = max(6.0, min(size.width, size.height) * 0.012)
++            let fontSize = max(16.0, min(size.width, size.height) * 0.025)
++            let attrs: [NSAttributedString.Key: Any] = [
++                .font: UIFont.boldSystemFont(ofSize: fontSize),
++                .foregroundColor: UIColor.white,
++                .backgroundColor: UIColor.black.withAlphaComponent(0.75),
++            ]
++            for target in targets {
++                guard target.id < landmarks.count else { continue }
++                let lm = landmarks[target.id]
++                let px = CGFloat(lm.x) * size.width
++                let py = CGFloat(lm.y) * size.height
++                let color = target.isLeft ? UIColor.systemCyan : UIColor.systemOrange
++                cg.setFillColor(color.cgColor)
++                cg.fillEllipse(in: CGRect(x: px - radius, y: py - radius, width: radius * 2, height: radius * 2))
++                (target.label as NSString).draw(
++                    at: CGPoint(x: px + radius + 4, y: py - fontSize * 0.6),
++                    withAttributes: attrs
++                )
++            }
++        }
++        return (annotated, points)
++    }
++
++    static func exportDiagnosticsFile(for report: VideoAnalysisReport) throws -> URL {
++        struct ExportPayload: Codable {
++            let fileName: String
++            let orientation: String
++            let measuredFps: Double
++            let width: Int
++            let height: Int
++            let frameCount: Int
++            let analysisSeconds: Double
++            let classCounts: [VideoClassCount]
++            let firstFrameLandmarks: [DiagnosticLandmarkPoint]
++            let reps: [VideoRepItem]
++            let rejectedReps: [VideoRejectedRepItem]
++        }
++        let payload = ExportPayload(
++            fileName: report.fileName,
++            orientation: report.orientationLabel,
++            measuredFps: report.measuredFps,
++            width: Int(report.pixelSize.width),
++            height: Int(report.pixelSize.height),
++            frameCount: report.frameCount,
++            analysisSeconds: report.analysisSeconds,
++            classCounts: report.classCounts,
++            firstFrameLandmarks: report.firstFrameLandmarks,
++            reps: report.reps,
++            rejectedReps: report.rejectedReps
+         )
++        let encoder = JSONEncoder()
++        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
++        let data = try encoder.encode(payload)
++        let fileURL = FileManager.default.temporaryDirectory
++            .appendingPathComponent("curlcoach_diagnostics_\(Int(Date().timeIntervalSince1970)).json")
++        try data.write(to: fileURL, options: .atomic)
++        return fileURL
+     }
+ 
+     enum VideoError: LocalizedError {
