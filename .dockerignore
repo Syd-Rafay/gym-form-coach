@@ -1,0 +1,49 @@
+.git .venv **/.venv node_modules **/node_modules dist **/dist data/app_runs **/app_runs /data
+/**
+!/data/ideal_curl_profile.json
+.env
+.env.*
+**/
+.env **/.env.* .DS_Store **/.DS_Store *.mp4 *.MP4 **
+/*.mp4
+**/
+*.MP4 *.mov *.MOV **
+/*.mov
+**/
+*.MOV *.m4v *.M4V **
+/*.m4v
+**/
+*.M4V *.avi *.AVI **
+/*.avi
+**/
+*.AVI *.mkv *.MKV **
+/*.mkv
+**/
+*.MKV *.webm *.WEBM **
+/*.webm
+**/
+*.WEBM *.mpeg *.MPEG **
+/*.mpeg
+**/
+*.MPEG *.mpg *.MPG **
+/*.mpg
+**/
+*.MPG *.csv *.CSV **
+/*.csv
+**/
+*.CSV *.jpg *.JPG **
+/*.jpg
+**/
+*.JPG *.jpeg *.JPEG **
+/*.jpeg
+**/
+*.JPEG *.png *.PNG **
+/*.png
+**/
+*.PNG *.heic *.HEIC **
+/*.heic
+**/
+*.HEIC *.pem *.key **
+/*secret*
+**/
+*credentials*

@@ -17,6 +17,7 @@ import uuid
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 import pandas as pd
 
 from src.inference.analyze_video import analyze_video, classify_dataframe
@@ -323,6 +324,11 @@ async def analyze_video_endpoint(file: UploadFile = File(...)) -> StreamingRespo
             "X-Accel-Buffering": "no",
         },
     )
+
+
+FRONTEND_DIST_DIR = PROJECT_ROOT / "frontend" / "dist"
+if FRONTEND_DIST_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST_DIR, html=True), name="frontend")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,75 @@
+=== Start.command repository audit ===
+
+[1] Branch, repository, status, tracked-change gate
+$ git branch --show-current
+docker
+$ git rev-parse --show-toplevel
+<LOCAL_HOME>/Downloads/CPP_file/AI/gym-form-coach
+$ git status --short --branch
+## docker
+?? docs/evidence/docker_share_check.txt
+?? docs/evidence/docker_share_filelist.txt
+?? docs/evidence/start_command_search.txt
+tracked_worktree_changes=none
+
+[2] Whole working tree search for *.command (excluding only ./node_modules/*)
+$ find . -name "*.command" -not -path "./node_modules/*" -print
+
+[3a] Tracked command-named files
+$ git ls-files | grep -i command
+
+[3b] Deletions across all refs
+$ git log --all --diff-filter=D --name-only --pretty=format:"%h %s" -- "*.command"
+2f8c9ee Agent host session b45ee928-ac39-4114-8c24-47cded0bbaa5 - turn 2
+start.command
+
+
+[3c] History for start.command
+$ git log --all --oneline -- start.command
+2f8c9ee Agent host session b45ee928-ac39-4114-8c24-47cded0bbaa5 - turn 2
+9aab336 WIP before docker (unverified)
+761b828 Agent host session b45ee928-ac39-4114-8c24-47cded0bbaa5 - baseline checkpoint
+387c504 Agent host session 3abb2114-b3c2-4952-911c-bd5add810ae3 - baseline checkpoint
+
+
+[4] Ignore status
+$ git check-ignore -v start.command
+git_ignored=no
+
+[5] Branch inventory and start.command presence
+$ git branch -a --no-color
+  Claude_fixes
+* docker
++ external-dataset
+  main
+  wip-before-docker
+  remotes/origin/Claude_fixes
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/main
+
+branch=Claude_fixes
+start.command=NOT FOUND
+
+branch=docker
+start.command=NOT FOUND
+
+branch=external-dataset
+start.command=NOT FOUND
+
+branch=main
+start.command=NOT FOUND
+
+branch=wip-before-docker
+start.command=FOUND
+start.command
+
+branch=origin/Claude_fixes
+start.command=NOT FOUND
+
+branch=origin/HEAD
+start.command=NOT FOUND
+
+branch=origin/main
+start.command=NOT FOUND
+
+=== Audit end ===

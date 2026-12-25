@@ -1,0 +1,205 @@
+# Standalone iOS Port Inventory
+
+Read-only inventory for a native, offline Swift app targeting iPhone 8 / iOS 16.
+No project source, model, data, or existing notebook was changed. No model values
+were exported and no iOS build or runtime test was performed.
+
+## Worktree snapshot
+
+Repository: `<LOCAL_HOME>/Downloads/CPP_file/AI/gym-form-coach`
+
+Exact `git status --short --branch` output before creating this report:
+
+```text
+## docker
+ M notebooks/curl_classifier.ipynb
+?? docs/evidence/docker_share_check.txt
+?? docs/evidence/docker_share_filelist.txt
+?? docs/evidence/start_command_search.txt
+```
+
+Branch: `docker`. The modified tracked notebook and the three pre-existing
+untracked evidence files were not edited. This report is the only file created
+for this task.
+
+## Executive summary
+
+The review path is: decode and downscale a video; run MediaPipe Pose per frame;
+derive per-frame joint signals; smooth elbow angles for rep detection; save raw
+frame metrics and rep boundaries; apply a zero-phase Butterworth filter; compute
+22 per-rep features; then run the saved imputer/scaler/logistic-regression
+pipeline and generate set feedback. A Swift rewrite must reproduce these steps
+and their ordering, not just translate the classifier.
+
+The model itself is small enough to express as numeric arrays. Pose extraction
+and reproducing SciPy's filtering/output behavior are the material parity risks.
+The existing product scope is unweighted, supinated, face-on offline review;
+calibration and Live Coaching are explicitly simulated previews (known decision
+D7 in [known_issues_and_decisions.md](../known_issues_and_decisions.md#L10)).
+
+## Video-to-prediction trace
+
+| Stage | Current implementation and evidence | What a native Swift app must do |
+|---|---|---|
+| Upload and orchestration | `analyze_video` stages one input and calls `batch_process_videos`: [analyze_video.py:184](../../src/inference/analyze_video.py#L184), [batch_processor.py:56](../../src/batch/batch_processor.py#L56). The batch call invokes `run_pipeline` with video, direct-active, skip-practice-calibration, batch mode, 6 Hz/order-4 filtering, and extended missing-frame tolerance: [batch_processor.py:135](../../src/batch/batch_processor.py#L135). | Replace temporary directories, symlink staging, CSV artifacts, and the Python batch invocation with an in-process Swift analysis service. |
+| Video frames | OpenCV reads the clip and source FPS; orientation metadata is checked and 90/180/270-degree rotations applied. Video frames larger than the 1280x720 target are downscaled, preserving aspect ratio with `INTER_AREA`: [camera.py:89](../../src/camera/camera.py#L89), [camera.py:148](../../src/camera/camera.py#L148), [main.py:99](../../src/main.py#L99), [main.py:105](../../src/main.py#L105). Video timestamps use the source position where available, with frame-index/FPS fallback: [camera.py:164](../../src/camera/camera.py#L164). | Use AVFoundation/CoreVideo for offline frame decoding, orientation, presentation timestamps, and resizing. Match the effective input dimensions and timestamp fallback; the current code only downsizes frames exceeding the target. |
+| Pose inference | `PoseEstimator` uses legacy `mediapipe.solutions.pose.Pose`; offline defaults resolve to complexity 2, detection confidence 0.7, tracking confidence 0.7. It is video mode (`static_image_mode=False`), smooths landmarks, converts BGR to RGB, and returns image and world landmarks: [estimator.py:17](../../src/pose/estimator.py#L17), [estimator.py:36](../../src/pose/estimator.py#L36), [estimator.py:66](../../src/pose/estimator.py#L66), [estimator.py:86](../../src/pose/estimator.py#L86), [main.py:318](../../src/main.py#L318). | Prefer MediaPipe Tasks Vision on iOS if the same landmark streams can be validated; it is a different API from legacy Solutions. Apple Vision offers 2D body joints, but is not a drop-in source of this pipeline's MediaPipe world landmarks. Bundle any required task model for offline operation. |
+| Per-frame geometry | `extract_squat_angles` (historical function name, used by curl tracking) reads left/right shoulder, elbow, wrist, hip, knee and ankle joints. Offline metrics use `min_visibility=0.7` from the offline detection-confidence setting. Joint angles use the interior-angle dot-product calculation; elbow uses metric world landmarks when available, after image-landmark visibility checks, and falls back to normalized 2D: [metrics.py:98](../../src/geometry/metrics.py#L98), [main.py:758](../../src/main.py#L758), [joint_angles.py:44](../../src/geometry/joint_angles.py#L44), [joint_angles.py:222](../../src/geometry/joint_angles.py#L222), [angle.py:15](../../src/geometry/angle.py#L15), [angle.py:65](../../src/geometry/angle.py#L65). | Implement coordinate adapters, visibility/missing-value rules, angle math, and the exact 2D/3D selection. A Vision-only pose path changes the 3D elbow feature. |
+| Rep detection | The tracker applies a 3-sample median prefilter and an EMA (default alpha 0.65) to each elbow angle before its state machine: [curl_tracker.py:98](../../src/exercise/curl_tracker.py#L98), [curl_tracker.py:104](../../src/exercise/curl_tracker.py#L104), [curl_tracker.py:231](../../src/exercise/curl_tracker.py#L231). Wave counting is enabled by default: [main.py:248](../../src/main.py#L248). The wave detector's defaults are a 30-degree drop, rest angle 120 degrees, peak threshold 80 degrees or 60-degree prominence, negative velocity deadband 15 deg/s, EMA alpha 0.5, and minimum full-rep duration 0.50 s. It starts on sufficient downward-angle excursion and negative velocity, confirms a turn when smoothed velocity reaches zero/nonnegative, and completes on return to the rest angle: [curl_state_machine.py:43](../../src/exercise/curl_state_machine.py#L43), [curl_state_machine.py:55](../../src/exercise/curl_state_machine.py#L55), [curl_state_machine.py:164](../../src/exercise/curl_state_machine.py#L164), [curl_state_machine.py:192](../../src/exercise/curl_state_machine.py#L192), [curl_state_machine.py:207](../../src/exercise/curl_state_machine.py#L207). | Reimplement the time-aware state machine, per-arm state, missing-frame recovery, and batch-mode behavior. The configured angle thresholds/validity checks also affect quality metadata; see [curl_state_machine.py:302](../../src/exercise/curl_state_machine.py#L302) and [main.py:501](../../src/main.py#L501). |
+| Optional profile | `main.py` auto-reads `data/ideal_curl_profile.json` if present (or the `--profile` argument). Its recommended settings can override angle boundaries, movement tolerances, minimum rep duration, wave rest/peak angles, and tempo targets: [main.py:519](../../src/main.py#L519), [main.py:528](../../src/main.py#L528), [main.py:536](../../src/main.py#L536), [main.py:546](../../src/main.py#L546), [main.py:557](../../src/main.py#L557). | Decide explicitly whether the native app includes the same profile or runs with profile application disabled. The profile's presence and applied values in the actual native target are UNVERIFIED; its contents were not inspected for this report. |
+| Recording and filtering | Offline processing writes frame angles and rep boundaries, then uses a 4th-order, 6 Hz low-pass Butterworth filter, normally at 60 Hz (timestamp-derived effective rate can replace 60 Hz). It uses SciPy SOS `sosfiltfilt` (zero phase); NaN gaps are linearly interpolated for filtering and restored afterward; series with fewer than 30 valid samples bypass filtering: [filter.py:70](../../src/recording/filter.py#L70), [filter.py:75](../../src/recording/filter.py#L75), [filter.py:110](../../src/recording/filter.py#L110), [filter.py:138](../../src/recording/filter.py#L138), [filter.py:222](../../src/recording/filter.py#L222). | Port the filter coefficient design, SOS application, bidirectional pass, edge padding, NaN interpolation/restoration, sample-rate inference, and short-series bypass. Accelerate has biquad primitives on iOS, but the SciPy zero-phase wrapper and boundary behavior still need to be implemented/validated. |
+| Per-rep aggregation | Frame data is windowed by rep start/end frame, then timestamp or rep number as fallbacks. Signals are selected for the active arm and opposite arm: [aggregation.py:139](../../src/batch/aggregation.py#L139), [aggregation.py:230](../../src/batch/aggregation.py#L230). Aggregates use the filtered angle CSV where available and format most feature values to two decimals (duration to three): [aggregation.py:260](../../src/batch/aggregation.py#L260), [aggregation.py:302](../../src/batch/aggregation.py#L302), [batch_processor.py:166](../../src/batch/batch_processor.py#L166). | Use typed Swift rows and the same window/fallback rules, statistic definitions, missing-value handling, and output precision before inference. |
+| Classifier and feedback | Metadata supplies the ordered 22 feature columns; arm is encoded left=0/right=1; `ABORTED_RETURNED_TO_REST` rows are excluded. The code loads `models/curl_form_classifier.joblib` from the model path, calls `predict_proba`/`predict`, and takes class order from `classifier.classes_`: [analyze_video.py:64](../../src/inference/analyze_video.py#L64), [analyze_video.py:73](../../src/inference/analyze_video.py#L73), [analyze_video.py:102](../../src/inference/analyze_video.py#L102), [analyze_video.py:106](../../src/inference/analyze_video.py#L106), [analyze_video.py:119](../../src/inference/analyze_video.py#L119), [analyze_video.py:123](../../src/inference/analyze_video.py#L123). Feedback is generated from the prediction result and original rows: [analyze_video.py:177](../../src/inference/analyze_video.py#L177). | Replace `joblib`/scikit-learn execution with a numeric model representation and pure Swift preprocessing/inference, then port the feedback calculations if matching the result screen. |
+
+Per-frame metric formulas and landmark triples:
+
+- Left/right knee angle: hip → knee → ankle, normalized 2D coordinates:
+  [joint_angles.py:131](../../src/geometry/joint_angles.py#L131).
+- Left/right hip angle: shoulder → hip → knee, normalized 2D coordinates:
+  [joint_angles.py:158](../../src/geometry/joint_angles.py#L158).
+- Left/right torso lean: hip-to-shoulder vector against upward image vertical,
+  normalized 2D coordinates: [joint_angles.py:185](../../src/geometry/joint_angles.py#L185).
+- Left/right elbow flexion: shoulder → elbow → wrist; 3D world coordinates
+  preferred, with image-space visibility checks and 2D fallback:
+  [joint_angles.py:222](../../src/geometry/joint_angles.py#L222).
+- Left/right upper-arm deviation: shoulder → elbow vector relative to downward
+  vertical in normalized 2D coordinates:
+  [joint_angles.py:254](../../src/geometry/joint_angles.py#L254).
+- Left/right wrist lateral deviation: absolute normalized 2D x difference
+  between wrist and same-side shoulder:
+  [metrics.py:179](../../src/geometry/metrics.py#L179).
+- Shoulder tilt: angle of the left/right shoulder line, from normalized 2D
+  shoulder positions: [metrics.py:191](../../src/geometry/metrics.py#L191).
+
+### The 22 classifier features
+
+All time-series values below are computed inside each rep window from filtered
+per-frame columns. “Active” means the rep's `arm`; “contra” means the other arm.
+The implementation computes `np.std` (NumPy population standard deviation,
+default `ddof=0`). Empty signal series become missing values for the imputer.
+Feature order is enforced by metadata and must not be changed.
+
+| Feature | Computation and source |
+|---|---|
+| `arm` | Categorical arm becomes 0 for left, 1 for right before inference: [analyze_video.py:102](../../src/inference/analyze_video.py#L102), [aggregation.py:302](../../src/batch/aggregation.py#L302). |
+| `min_elbow_angle` | Minimum active-arm elbow angle in the rep. [aggregation.py:307](../../src/batch/aggregation.py#L307) |
+| `max_elbow_angle` | Maximum active-arm elbow angle in the rep. [aggregation.py:308](../../src/batch/aggregation.py#L308) |
+| `rom_elbow_angle` | Active-arm elbow max minus min. [aggregation.py:309](../../src/batch/aggregation.py#L309) |
+| `mean_elbow_angle` | Mean active-arm elbow angle. [aggregation.py:310](../../src/batch/aggregation.py#L310) |
+| `std_elbow_angle` | Population standard deviation of active-arm elbow angle. [aggregation.py:311](../../src/batch/aggregation.py#L311) |
+| `max_upper_arm_dev` | Maximum absolute 2D angle between shoulder-to-elbow and downward vertical for active arm. [metrics.py:175](../../src/geometry/metrics.py#L175), [aggregation.py:312](../../src/batch/aggregation.py#L312) |
+| `mean_upper_arm_dev` | Mean of that active-arm absolute 2D upper-arm deviation. [aggregation.py:313](../../src/batch/aggregation.py#L313) |
+| `std_upper_arm_dev` | Population standard deviation of that active-arm deviation. [aggregation.py:314](../../src/batch/aggregation.py#L314) |
+| `max_wrist_lateral_dev` | Maximum absolute normalized 2D x-offset between active wrist and same-side shoulder. [metrics.py:179](../../src/geometry/metrics.py#L179), [aggregation.py:315](../../src/batch/aggregation.py#L315) |
+| `mean_wrist_lateral_dev` | Mean of that active-arm normalized 2D x-offset. [aggregation.py:316](../../src/batch/aggregation.py#L316) |
+| `max_torso_dev` | Maximum absolute torso angle from vertical; per-frame torso angle averages the two sides when both are available, otherwise uses the visible side (2D). [metrics.py:167](../../src/geometry/metrics.py#L167), [metrics.py:188](../../src/geometry/metrics.py#L188), [aggregation.py:317](../../src/batch/aggregation.py#L317) |
+| `mean_torso_dev` | Mean of the per-frame absolute torso deviation. [aggregation.py:318](../../src/batch/aggregation.py#L318) |
+| `std_torso_dev` | Population standard deviation of torso deviation. [aggregation.py:319](../../src/batch/aggregation.py#L319) |
+| `max_shoulder_tilt` | Maximum 2D shoulder-line tilt: degrees of `atan2(abs(dy), max(0.05, abs(dx)))`. [metrics.py:191](../../src/geometry/metrics.py#L191), [metrics.py:196](../../src/geometry/metrics.py#L196), [aggregation.py:320](../../src/batch/aggregation.py#L320) |
+| `mean_shoulder_tilt` | Mean of that 2D shoulder tilt. [aggregation.py:321](../../src/batch/aggregation.py#L321) |
+| `min_contra_elbow_angle` | Minimum opposite-arm elbow angle; 3D world angle preferred, 2D fallback. [joint_angles.py:222](../../src/geometry/joint_angles.py#L222), [aggregation.py:322](../../src/batch/aggregation.py#L322) |
+| `max_contra_elbow_angle` | Maximum opposite-arm elbow angle; same 3D/2D rule. [aggregation.py:323](../../src/batch/aggregation.py#L323) |
+| `mean_contra_elbow_angle` | Mean opposite-arm elbow angle; same 3D/2D rule. [aggregation.py:324](../../src/batch/aggregation.py#L324) |
+| `max_contra_upper_arm_dev` | Maximum absolute opposite-arm 2D upper-arm deviation. [aggregation.py:325](../../src/batch/aggregation.py#L325) |
+| `duration_sec` | Rep boundary duration in seconds (boundary field, with end-start fallback). [aggregation.py:207](../../src/batch/aggregation.py#L207), [aggregation.py:328](../../src/batch/aggregation.py#L328) |
+| `rep_frames_count` | Number of frame rows matched to the rep window, including rows that may lack a particular metric. [aggregation.py:228](../../src/batch/aggregation.py#L228), [aggregation.py:331](../../src/batch/aggregation.py#L331) |
+
+Only the elbow-angle calculation among the classifier's biomechanical features
+prefers MediaPipe world landmarks; other listed angles/deviations use normalized
+image-space coordinates. This agrees with known decision D9; it is not a new
+finding: [known_issues_and_decisions.md:12](../known_issues_and_decisions.md#L12).
+
+## Python dependencies on this path and Swift replacements
+
+Versions below are those declared in [requirements.txt](../../requirements.txt).
+The selected Pylance interpreter was `/usr/local/bin/python3.13`; it resolved
+NumPy and SciPy but reported the other listed runtime imports unresolved. No
+packages were installed. This inventory is source-based, not an execution of
+the app in that editor interpreter.
+
+| Python package | Use / declared version | Native iOS route |
+|---|---|---|
+| `opencv-python` and `opencv-contrib-python` (`cv2`) | Decode, orient, resize video frames; `4.11.0.86` each is declared. | AVFoundation/CoreVideo/CoreImage are built-in alternatives for decoding, frame timestamps, orientation and resizing. Reimplement frame iteration and preserve source timestamp semantics. |
+| `mediapipe` | Legacy Solutions Pose inference; `0.10.21`. | MediaPipe Tasks Vision has an iOS SDK and is the closest route, but is not a drop-in for `mp.solutions.pose.Pose`. Apple Vision gives 2D body points, not equivalent world landmarks. Model/output parity and iPhone 8 performance are UNVERIFIED. |
+| `numpy` | Arrays, interpolation and per-rep statistics; `1.26.4`. | Swift `Array`/typed buffers for core values; Accelerate/vDSP for vector math where useful. Feature aggregation and missing-value rules still need explicit Swift implementation. |
+| `scipy` | Butterworth SOS design and `sosfiltfilt`; `1.17.1`. | Accelerate exposes biquad filtering (iOS 13+), but exact coefficient design, forward/reverse filtering, edge padding, timestamp-derived rate, and NaN handling must be implemented and compared against SciPy. |
+| `pandas` | Read extracted CSV into rows and prepare classifier input; `3.0.5`. | No direct Foundation data-frame equivalent. Use typed structs/arrays and implement CSV parsing/validation with Foundation or a vetted CSV reader. |
+| `joblib` | Load serialized sklearn pipeline; `1.6.0`. | No Swift loader for Python joblib objects. Do not ship the `.joblib` as the native model; export plain numeric parameters to JSON/plist or generated Swift constants. |
+| `scikit-learn` | Fitted imputer, scaler and logistic regression; `1.9.0`. | No direct built-in equivalent for this exact pipeline. Implement imputation, scaling, class scores and probability normalization in Swift from exported values, or separately validate a Core ML conversion. |
+| `fastapi`, `uvicorn`, `python-multipart` | The current browser API and upload transport; versions `0.143.2`, `0.54.0`, `0.0.32`. | Not needed for a no-server app. Call the Swift analysis service directly and persist results locally. |
+
+Python standard-library code on the path (CSV/JSON, file paths, timing,
+collections, math and temporary directories) has Foundation/Swift equivalents
+or is straightforward to implement; it does not require a separate package.
+
+## Exporting the logistic-regression pipeline as numbers
+
+The training notebook's export pipeline is `SimpleImputer(strategy="median")`,
+`StandardScaler()`, then `LogisticRegression(solver="lbfgs", C=1.0,
+class_weight="balanced")`, and writes `curl_form_classifier.joblib`:
+[curl_classifier.ipynb:1089](../../notebooks/curl_classifier.ipynb#L1089),
+[curl_classifier.ipynb:1090](../../notebooks/curl_classifier.ipynb#L1090),
+[curl_classifier.ipynb:1092](../../notebooks/curl_classifier.ipynb#L1092),
+[curl_classifier.ipynb:1103](../../notebooks/curl_classifier.ipynb#L1103).
+The notebook is currently modified in the worktree; these are its present
+contents, not proof that this exact notebook version produced the current
+artifact.
+
+For a verified numeric export, load the current artifact in its matching
+Python/sklearn environment and read its fitted pipeline members, without
+refitting:
+
+1. Preserve the exact metadata feature order from
+   [curl_form_classifier_meta.json:2](../../models/curl_form_classifier_meta.json#L2).
+2. Export `imputer.statistics_` (one median per input feature).
+3. Export `scaler.mean_` and `scaler.scale_` (one value per input feature).
+4. Export classifier `coef_` (one class row by feature), `intercept_` (one per
+   class), and `classes_` in the exact runtime order.
+5. Also record the estimator configuration/version and any input encoding;
+   here `arm` is left=0/right=1.
+6. In Swift, replace missing feature values with the stored medians, standardize
+   with the stored means/scales, calculate class scores with the coefficient
+   matrix and intercepts, then reproduce and test the sklearn probability and
+   tie behavior. Keep the classes paired with the same rows of coefficients.
+
+Metadata advertises four classes in this order:
+`elbow`, `good`, `hip_swing`, `spine_shoulder`. Runtime inference uses
+`classifier.classes_`, not metadata `class_names`, as the probability-column
+order: [analyze_video.py:125](../../src/inference/analyze_video.py#L125),
+[curl_form_classifier_meta.json:26](../../models/curl_form_classifier_meta.json#L26).
+The joblib artifact was not deserialized here, so its actual fitted arrays,
+pipeline step names, runtime class order, and prediction parity remain
+UNVERIFIED. No numbers were exported.
+
+## Review-mode interface to reproduce
+
+| Screen / interaction | Existing behavior and evidence | Native app requirement |
+|---|---|---|
+| Exercise selection | Bicep Curl is available; Squat is disabled. Video Review is the offline mode: [App.tsx:37](../../frontend/src/App.tsx#L37), [App.tsx:214](../../frontend/src/App.tsx#L214). | SwiftUI exercise selection for the supported curl review scope. Other exercises must remain clearly unavailable unless their models are validated. |
+| Video / CSV picker | Upload mode accepts `.mp4` and `.mov`; CSV mode accepts `.csv`. The action analyzes the selected file: [UploadScreen.tsx:18](../../frontend/src/components/UploadScreen.tsx#L18), [UploadScreen.tsx:166](../../frontend/src/components/UploadScreen.tsx#L166), [UploadScreen.tsx:219](../../frontend/src/components/UploadScreen.tsx#L219). | Native file/photo picker for local video; optional per-rep CSV import if CSV review is retained. Current review is not an in-app camera recorder. |
+| Processing | UI shows Started, Extraction, Filtering, Predicting, a spinner and elapsed time. The API streams stage names; the screen does not show real percentage progress: [ProcessingScreen.tsx:11](../../frontend/src/components/ProcessingScreen.tsx#L11), [ProcessingScreen.tsx:35](../../frontend/src/components/ProcessingScreen.tsx#L35), [client.ts:78](../../frontend/src/api/client.ts#L78), [client.ts:172](../../frontend/src/api/client.ts#L172). | Show stage and elapsed progress while analyzing offline. A percentage is not required for parity with the current screen. |
+| Result summary | Success/failure, video name, detected-rep count, scope note, set verdict, top deviations, borderline (<60% confidence) reps, rejected/not-scored reps, caveat, warnings and four-class count/fraction cards: [SetSummaryScreen.tsx:89](../../frontend/src/components/SetSummaryScreen.tsx#L89), [SetSummaryScreen.tsx:110](../../frontend/src/components/SetSummaryScreen.tsx#L110), [SetSummaryScreen.tsx:131](../../frontend/src/components/SetSummaryScreen.tsx#L131), [SetSummaryScreen.tsx:171](../../frontend/src/components/SetSummaryScreen.tsx#L171), [SetSummaryScreen.tsx:195](../../frontend/src/components/SetSummaryScreen.tsx#L195), [SetSummaryScreen.tsx:241](../../frontend/src/components/SetSummaryScreen.tsx#L241). | Reproduce the result fields and error state; a result should distinguish predicted reps from discarded/not-scored rows. |
+| Per-rep detail | Rows show rep number, arm, class label, confidence, discard reason and start/end timestamps: [SetSummaryScreen.tsx:278](../../frontend/src/components/SetSummaryScreen.tsx#L278), [SetSummaryScreen.tsx:335](../../frontend/src/components/SetSummaryScreen.tsx#L335), [client.ts:4](../../frontend/src/api/client.ts#L4). | Provide a scrollable per-rep list with those values and the class probability breakdown if exact review parity is required. |
+| Saved runs | History shows total reps, form accuracy, saved-run count, a trend chart, run rows, open-run and re-predict actions: [HistoryScreen.tsx:139](../../frontend/src/components/HistoryScreen.tsx#L139), [HistoryScreen.tsx:224](../../frontend/src/components/HistoryScreen.tsx#L224), [HistoryScreen.tsx:257](../../frontend/src/components/HistoryScreen.tsx#L257), [HistoryScreen.tsx:304](../../frontend/src/components/HistoryScreen.tsx#L304). The current backend stores run artifacts in `data/app_runs/`: [server.py:119](../../src/api/server.py#L119), [server.py:129](../../src/api/server.py#L129). | If saved-run parity is desired, implement local persistent storage, run listing/reopening, and history metrics. The server/API is not part of the native target. |
+| Adjacent screens | Settings and Calibration exist; the known-issues register says calibration and Live Coaching are simulated previews (D7): [SettingsScreen.tsx:96](../../frontend/src/components/SettingsScreen.tsx#L96), [CalibrationScreen.tsx:205](../../frontend/src/components/CalibrationScreen.tsx#L205), [known_issues_and_decisions.md:10](../known_issues_and_decisions.md#L10). | Not required for review-only parity. Do not represent simulated calibration/live coaching as actual pose analysis. |
+
+## UNVERIFIED / not tested
+
+- No Xcode project or native Swift code was created; iPhone 8 / iOS 16 compile,
+  memory use, sustained inference speed, battery use, and offline behavior are
+  UNVERIFIED.
+- MediaPipe Tasks iOS or Apple Vision landmarks were not compared frame-by-frame
+  to the current legacy MediaPipe Pose output. Equivalent model complexity,
+  smoothing, confidence behavior, and 3D world landmarks are UNVERIFIED.
+- SciPy/Swift filter numerical parity, especially `sosfiltfilt` edge handling,
+  was not tested.
+- The current `.joblib` artifact was not loaded. Its fitted parameters,
+  estimator graph and actual `classes_` were not inspected; exact native
+  prediction parity is UNVERIFIED.
+- No video was run through the current Python pipeline during this inventory.
+  The working Pylance interpreter is not the environment pinned by
+  `requirements.txt`; runtime pipeline behavior is therefore not validated here.
+- Whether a profile file is present and applied in a given execution context is
+  UNVERIFIED. Its settings may change rep detection and extraction.
+- Local persistence and result retention behavior for a future native app are
+  design decisions, not implemented or verified in this report.

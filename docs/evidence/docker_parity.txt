@@ -1,0 +1,39 @@
+Video parity evidence: swing1.mov, same ideal_curl_profile.json
+Input SHA-256: dc003b3293d3d6201d1d903edafcf9b45f33cd0a334c8793197af89162279676
+Raw result JSON artifacts were retained in /tmp during the runs; this file records their output summaries and pairwise calculations.
+Native runs use the repository profile default; container runs mounted data/ideal_curl_profile.json read-only at /app/data/ideal_curl_profile.json.
+
+=== Per-run result JSON fields ===
+
+[native1] artifact=/tmp/gym-form-coach-video-native.json
+{"class_counts": {"elbow": 13, "good": 1, "hip_swing": 3, "spine_shoulder": 3}, "predictions": ["elbow", "elbow", "elbow", "elbow", "elbow", "elbow", "elbow", "hip_swing", "elbow", "elbow", "elbow", "hip_swing", "good", "elbow", "spine_shoulder", "spine_shoulder", "elbow", "spine_shoulder", "hip_swing", "elbow"], "row_count": 20, "status": "ok", "video_filename": "swing1.mov"}
+features: 20 rows x 22 columns
+
+[native2] artifact=/tmp/gym-form-coach-video-native-run2.json
+{"class_counts": {"elbow": 13, "good": 1, "hip_swing": 3, "spine_shoulder": 3}, "predictions": ["elbow", "elbow", "elbow", "elbow", "elbow", "elbow", "elbow", "hip_swing", "elbow", "elbow", "elbow", "hip_swing", "good", "elbow", "spine_shoulder", "spine_shoulder", "elbow", "spine_shoulder", "hip_swing", "elbow"], "row_count": 20, "status": "ok", "video_filename": "swing1.mov"}
+features: 20 rows x 22 columns
+
+[container1] artifact=/tmp/gym-form-coach-video-container-profile/result.json
+{"class_counts": {"elbow": 14, "good": 1, "hip_swing": 3, "spine_shoulder": 2}, "predictions": ["elbow", "elbow", "elbow", "elbow", "elbow", "elbow", "elbow", "hip_swing", "elbow", "elbow", "elbow", "hip_swing", "good", "elbow", "spine_shoulder", "spine_shoulder", "elbow", "elbow", "hip_swing", "elbow"], "row_count": 20, "status": "ok", "video_filename": "swing1.mov"}
+features: 20 rows x 22 columns
+
+[container2] artifact=/tmp/gym-form-coach-video-container-run2/result.json
+{"class_counts": {"elbow": 14, "good": 1, "hip_swing": 3, "spine_shoulder": 2}, "predictions": ["elbow", "elbow", "elbow", "elbow", "elbow", "elbow", "elbow", "hip_swing", "elbow", "elbow", "elbow", "hip_swing", "good", "elbow", "spine_shoulder", "spine_shoulder", "elbow", "elbow", "hip_swing", "elbow"], "row_count": 20, "status": "ok", "video_filename": "swing1.mov"}
+features: 20 rows x 22 columns
+
+=== Captured run-2 stdout excerpts (hand-transcribed) ===
+[native2]
+[INFO] Applied personal biomechanical profile from 'data/ideal_curl_profile.json':
+       • Squeeze: 100.0° | Lockout: 140.0° | Tempo: 2.0s / 0.6s / 1.1s
+[BATCH 1/1] Completed in 160.1s -> 20 reps extracted (0 VALID, 20 REJECTED).
+[container2]
+[INFO] Applied personal biomechanical profile from 'data/ideal_curl_profile.json':
+       • Squeeze: 100.0° | Lockout: 140.0° | Tempo: 2.0s / 0.6s / 1.1s
+[BATCH 1/1] Completed in 166.0s -> 20 reps extracted (0 VALID, 20 REJECTED).
+
+=== Pairwise feature and prediction comparisons ===
+native1 vs native2: rows 20/20; feature rows 20/20; 22 columns (21 numeric); differing numeric cells 0/420; max absolute numeric feature difference 0.0 at None; prediction mismatches 0 []
+container1 vs container2: rows 20/20; feature rows 20/20; 22 columns (21 numeric); differing numeric cells 0/420; max absolute numeric feature difference 0.0 at None; prediction mismatches 0 []
+native1 vs container1: rows 20/20; feature rows 20/20; 22 columns (21 numeric); differing numeric cells 295/420; max absolute numeric feature difference 8.439999999999998 at (7, 'max_contra_elbow_angle', 161.8, 153.36); prediction mismatches 1 [(18, 'spine_shoulder', 'elbow')]
+
+End of evidence.

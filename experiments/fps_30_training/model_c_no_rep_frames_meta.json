@@ -1,0 +1,30 @@
+{
+  "name": "C",
+  "feature_names": [
+    "arm",
+    "min_elbow_angle",
+    "max_elbow_angle",
+    "rom_elbow_angle",
+    "mean_elbow_angle",
+    "std_elbow_angle",
+    "max_upper_arm_dev",
+    "mean_upper_arm_dev",
+    "std_upper_arm_dev",
+    "max_wrist_lateral_dev",
+    "mean_wrist_lateral_dev",
+    "max_torso_dev",
+    "mean_torso_dev",
+    "std_torso_dev",
+    "max_shoulder_tilt",
+    "mean_shoulder_tilt",
+    "min_contra_elbow_angle",
+    "max_contra_elbow_angle",
+    "mean_contra_elbow_angle",
+    "max_contra_upper_arm_dev",
+    "duration_sec"
+  ],
+  "n_training_rows": 367,
+  "sklearn_version": "1.9.0",
+  "sha256_joblib": "f17d8f6610e5c2f3a4afa7f7e68fcca02cf22e1bde66d7b41d53299b40eb863d",
+  "note": "Exploratory; original 60 fps training rows without rep_frames_count (21 features)."
+}

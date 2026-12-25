@@ -130,11 +130,11 @@ export default function LiveCoachingScreen({ onBack, onFinish }: LiveCoachingScr
 
   return (
     <div
-      className="flex flex-col items-center justify-center min-h-screen w-screen p-4 select-none"
+      className="flex flex-col items-center justify-between h-screen w-screen overflow-hidden p-4 sm:p-6 select-none"
       style={{ background: 'var(--coach-bg)', fontFamily: 'var(--coach-font)' }}
     >
       {/* Top action bar */}
-      <div className="w-full max-w-[390px] mb-3 flex items-center justify-between">
+      <div className="w-full max-w-5xl mb-3 flex items-center justify-between shrink-0">
         <button
           onClick={onBack}
           className="flex items-center gap-1.5 text-xs font-medium text-white/70 hover:text-white transition-colors"
@@ -170,8 +170,8 @@ export default function LiveCoachingScreen({ onBack, onFinish }: LiveCoachingScr
         </button>
       </div>
 
-      {/* Mobile camera frame */}
-      <div className="relative w-[390px] h-[780px] sm:h-[820px] rounded-3xl overflow-hidden bg-black shadow-2xl border border-white/10">
+      {/* Responsive camera frame */}
+      <div className="relative w-full max-w-5xl flex-1 min-h-0 rounded-3xl overflow-hidden bg-black shadow-2xl border border-white/10">
         {/* Live Video Element */}
         <video
           ref={videoRef}
@@ -268,7 +268,7 @@ export default function LiveCoachingScreen({ onBack, onFinish }: LiveCoachingScr
         <svg
           className="absolute inset-0 w-full h-full pointer-events-none"
           viewBox="0 0 390 844"
-          preserveAspectRatio="xMidYMid slice"
+          preserveAspectRatio="xMidYMid meet"
         >
           {/* Bones */}
           {BONES.map(([a, b], i) => (

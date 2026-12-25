@@ -173,7 +173,8 @@ function ExerciseSelectionScreen({
     >
       <AppSidebar activeSection="exercises" onNavigate={onNavigate} />
 
-      <main className="flex flex-1 flex-col p-2xl gap-2xl overflow-y-auto">
+      <main className="flex flex-1 flex-col p-2xl overflow-y-auto">
+        <div className="w-full max-w-4xl mx-auto flex flex-col gap-2xl">
         {/* Header */}
         <div className="flex flex-col gap-xs">
           <h1 className="text-title" style={{ color: 'var(--coach-text-primary)' }}>
@@ -185,7 +186,7 @@ function ExerciseSelectionScreen({
         </div>
 
         {/* Exercise grid */}
-        <div className="grid grid-cols-2 gap-xl max-w-2xl">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-xl">
           {EXERCISES.map(ex => (
             <ExerciseCard
               key={ex.id}
@@ -198,12 +199,12 @@ function ExerciseSelectionScreen({
         </div>
 
         {/* Workout Mode Action Cards */}
-        <div className="flex flex-col gap-md max-w-2xl">
+        <div className="flex flex-col gap-md">
           <span className="text-xs font-semibold tracking-wider uppercase text-white/40">
             Select Coaching Mode
           </span>
 
-          <div className="grid grid-cols-2 gap-lg">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-lg">
             {/* Mode 1: Offline Video Review */}
             <div
               className="flex flex-col justify-between p-xl rounded-corner-lg border border-white/8 bg-surface-bg gap-lg transition-colors hover:border-[var(--coach-green)]/40"
@@ -259,7 +260,7 @@ function ExerciseSelectionScreen({
         </div>
 
         {/* Camera Setup shortcut */}
-        <div className="flex items-center justify-between p-lg rounded-xl border border-white/6 bg-white/[0.02] max-w-2xl">
+        <div className="flex items-center justify-between p-lg rounded-xl border border-white/6 bg-white/[0.02]">
           <div className="flex items-center gap-3">
             <Camera size={18} className="text-white/50" />
             <span className="text-xs text-text-secondary">
@@ -273,6 +274,7 @@ function ExerciseSelectionScreen({
           >
             Run Calibration Guide →
           </button>
+        </div>
         </div>
       </main>
     </div>

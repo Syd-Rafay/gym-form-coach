@@ -1,0 +1,27 @@
+{
+  "sklearn_version": "1.9.0",
+  "control_1": {
+    "pass": true,
+    "orig_rows": 367,
+    "rebuilt_rows": 367,
+    "diff_cells": 0,
+    "total_cells": 8074,
+    "max_abs": 0.0
+  },
+  "control_2": {
+    "pass": true,
+    "total_mismatches": 0,
+    "details": {
+      "60fps": {
+        "total": 120,
+        "matches": 120,
+        "mismatches": 0
+      },
+      "30fps": {
+        "total": 121,
+        "matches": 121,
+        "mismatches": 0
+      }
+    }
+  }
+}

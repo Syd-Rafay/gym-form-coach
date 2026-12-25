@@ -1,0 +1,223 @@
+{
+  "rule": {
+    "min_correct_rows": 93,
+    "a_60fps_test8_correct": 19,
+    "min_test8_correct": 15,
+    "c_must_also_pass_60fps": true
+  },
+  "models": {
+    "A": {
+      "sha256": "fdeb6c5ef0d138db5c6d3474ac9f5c2a4d247519f6fcb161146d059fffc627a4",
+      "n_features": 22,
+      "60fps": {
+        "correct": 97,
+        "total": 120,
+        "test8_correct": 19,
+        "test8_total": 20,
+        "per_video": {
+          "Test 1": {
+            "correct": 14,
+            "total": 20
+          },
+          "Test 2": {
+            "correct": 20,
+            "total": 20
+          },
+          "Test 3": {
+            "correct": 20,
+            "total": 20
+          },
+          "Test 4": {
+            "correct": 4,
+            "total": 20
+          },
+          "Test 5": {
+            "correct": 20,
+            "total": 20
+          },
+          "Test 8": {
+            "correct": 19,
+            "total": 20
+          }
+        }
+      },
+      "30fps": {
+        "correct": 66,
+        "total": 121,
+        "test8_correct": 20,
+        "test8_total": 20,
+        "per_video": {
+          "Test 1": {
+            "correct": 7,
+            "total": 20
+          },
+          "Test 2": {
+            "correct": 2,
+            "total": 20
+          },
+          "Test 3": {
+            "correct": 21,
+            "total": 21
+          },
+          "Test 4": {
+            "correct": 0,
+            "total": 20
+          },
+          "Test 5": {
+            "correct": 16,
+            "total": 20
+          },
+          "Test 8": {
+            "correct": 20,
+            "total": 20
+          }
+        }
+      },
+      "pass_30fps": false,
+      "pass_60fps": true,
+      "overall_pass": false
+    },
+    "B1": {
+      "sha256": "1e356facfe9be3cd01a0ff17a66db7d94bfc1973581a8fbc3458356b4725e14c",
+      "n_features": 22,
+      "60fps": {
+        "correct": 114,
+        "total": 120,
+        "test8_correct": 18,
+        "test8_total": 20,
+        "per_video": {
+          "Test 1": {
+            "correct": 20,
+            "total": 20
+          },
+          "Test 2": {
+            "correct": 20,
+            "total": 20
+          },
+          "Test 3": {
+            "correct": 20,
+            "total": 20
+          },
+          "Test 4": {
+            "correct": 16,
+            "total": 20
+          },
+          "Test 5": {
+            "correct": 20,
+            "total": 20
+          },
+          "Test 8": {
+            "correct": 18,
+            "total": 20
+          }
+        }
+      },
+      "30fps": {
+        "correct": 98,
+        "total": 121,
+        "test8_correct": 20,
+        "test8_total": 20,
+        "per_video": {
+          "Test 1": {
+            "correct": 14,
+            "total": 20
+          },
+          "Test 2": {
+            "correct": 19,
+            "total": 20
+          },
+          "Test 3": {
+            "correct": 21,
+            "total": 21
+          },
+          "Test 4": {
+            "correct": 4,
+            "total": 20
+          },
+          "Test 5": {
+            "correct": 20,
+            "total": 20
+          },
+          "Test 8": {
+            "correct": 20,
+            "total": 20
+          }
+        }
+      },
+      "pass_30fps": true,
+      "pass_60fps": true,
+      "overall_pass": true
+    },
+    "C": {
+      "sha256": "f17d8f6610e5c2f3a4afa7f7e68fcca02cf22e1bde66d7b41d53299b40eb863d",
+      "n_features": 21,
+      "60fps": {
+        "correct": 19,
+        "total": 120,
+        "test8_correct": 19,
+        "test8_total": 20,
+        "per_video": {
+          "Test 1": {
+            "correct": 0,
+            "total": 20
+          },
+          "Test 2": {
+            "correct": 0,
+            "total": 20
+          },
+          "Test 3": {
+            "correct": 0,
+            "total": 20
+          },
+          "Test 4": {
+            "correct": 0,
+            "total": 20
+          },
+          "Test 5": {
+            "correct": 0,
+            "total": 20
+          },
+          "Test 8": {
+            "correct": 19,
+            "total": 20
+          }
+        }
+      },
+      "30fps": {
+        "correct": 20,
+        "total": 121,
+        "test8_correct": 20,
+        "test8_total": 20,
+        "per_video": {
+          "Test 1": {
+            "correct": 0,
+            "total": 20
+          },
+          "Test 2": {
+            "correct": 0,
+            "total": 20
+          },
+          "Test 3": {
+            "correct": 0,
+            "total": 21
+          },
+          "Test 4": {
+            "correct": 0,
+            "total": 20
+          },
+          "Test 5": {
+            "correct": 0,
+            "total": 20
+          },
+          "Test 8": {
+            "correct": 20,
+            "total": 20
+          }
+        }
+      },
+      "pass_30fps": false,
+      "pass_60fps": false,
+      "overall_pass": false
+    }
+  }
+}

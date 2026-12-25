@@ -61,7 +61,7 @@ function SettingsSection({
   children: React.ReactNode
 }) {
   return (
-    <div className="rounded-corner-lg border border-white/8 bg-surface-bg px-xl pt-lg pb-md max-w-2xl">
+    <div className="rounded-corner-lg border border-white/8 bg-surface-bg px-xl pt-lg pb-md">
       <div className="flex items-center gap-2 mb-md">
         {icon}
         <h2 className="text-label text-text-primary font-semibold">{title}</h2>
@@ -88,7 +88,8 @@ export default function SettingsScreen({ onNavigate, onOpenCalibration }: Settin
     >
       <AppSidebar activeSection="settings" onNavigate={onNavigate} />
 
-      <main className="flex flex-1 flex-col overflow-y-auto p-2xl gap-xl">
+      <main className="flex flex-1 flex-col overflow-y-auto p-2xl">
+        <div className="w-full max-w-3xl mx-auto flex flex-col gap-xl">
         <div className="flex flex-col gap-xs mb-md">
           <div className="flex items-center gap-3">
             <h1 className="text-title text-text-primary">Settings & Preferences</h1>
@@ -207,6 +208,7 @@ export default function SettingsScreen({ onNavigate, onOpenCalibration }: Settin
             trailingSlot={<span className="text-xs text-[var(--coach-green)]">Connected</span>}
           />
         </SettingsSection>
+        </div>
       </main>
     </div>
   )

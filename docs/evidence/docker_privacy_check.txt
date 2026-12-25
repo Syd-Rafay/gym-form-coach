@@ -1,0 +1,119 @@
+=== Full filesystem extension matches (case-insensitive) ===
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/idlelib/Icons/idle_16.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/idlelib/Icons/idle_256.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/idlelib/Icons/idle_32.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/idlelib/Icons/idle_48.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/back.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/back_large.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/filesave.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/filesave_large.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/forward.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/forward_large.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/hand.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/help.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/help_large.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/home.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/home_large.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/matplotlib.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/matplotlib_large.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/move.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/move_large.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/qt4_editor_options.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/qt4_editor_options_large.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/subplots.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/subplots_large.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/zoom_to_rect.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/images/zoom_to_rect_large.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/sample_data/Minduka_Present_Blue_Pack.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/sample_data/Stocks.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/sample_data/data_x_x2_x3.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/sample_data/grace_hopper.jpg
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/sample_data/logo2.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/matplotlib/mpl-data/sample_data/msft.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-arccos.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-arccosh.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-arcsin.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-arcsinh.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-arctan.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-arctanh.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-cbrt.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-cos.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-cosh.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-exp.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-exp2.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-expm1.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-log.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-log10.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-log1p.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-log2.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-sin.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-sinh.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-tan.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/core/tests/data/umath-validation-set-tanh.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/random/tests/data/mt19937-testset-1.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/random/tests/data/mt19937-testset-2.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/random/tests/data/pcg64-testset-1.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/random/tests/data/pcg64-testset-2.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/random/tests/data/pcg64dxsm-testset-1.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/random/tests/data/pcg64dxsm-testset-2.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/random/tests/data/philox-testset-1.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/random/tests/data/philox-testset-2.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/random/tests/data/sfc64-testset-1.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/numpy/random/tests/data/sfc64-testset-2.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/scipy/ndimage/tests/dots.png
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/sklearn/datasets/data/breast_cancer.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/sklearn/datasets/data/iris.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/sklearn/datasets/data/linnerud_exercise.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/sklearn/datasets/data/linnerud_physiological.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/sklearn/datasets/data/wine_data.csv
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/sklearn/datasets/images/china.jpg
+SYSTEM_OR_LIBRARY_FILE /usr/local/lib/python3.11/site-packages/sklearn/datasets/images/flower.jpg
+SYSTEM_OR_LIBRARY_FILE /usr/share/pixmaps/debian-logo.png
+=== Every requested-extension match under /app ===
+NONE
+APP_PATH_PRESENT /app/data
+/app/data
+/app/data/app_runs
+APP_PATH_ABSENT /app/app_runs
+APP_PATH_ABSENT /app/docs/evidence
+APP_PATH_ABSENT /app/.git
+APP_PATH_PRESENT /app/data/app_runs
+/app/data/app_runs
+=== Frontend built interface assets ===
+/app/frontend/dist/assets/index-MmZN8lgU.css
+/app/frontend/dist/assets/index-NvXvsQsO.js
+/app/frontend/dist/index.html
+/app/frontend/dist/robots.txt
+
+Interpretation of the raw scan
+==============================
+
+- There are no matching media or CSV files under /app.
+- /app/data and /app/data/app_runs are present only as the empty run-history
+  volume mountpoint. The scan lists no files beneath them.
+- /app/docs/evidence, /app/.git, and /app/app_runs are absent.
+- Built interface assets are HTML, JavaScript, and CSS. No interface image
+  assets are present.
+- Every image or CSV match in the full scan is under /usr or /usr/share, not
+  /app. These are Python/system library resources: idlelib icons; Matplotlib
+  toolbar icons and sample images/data (including grace_hopper.jpg); NumPy
+  test-vector CSVs; a SciPy test image; scikit-learn sample datasets/images;
+  and the Debian logo. They are package/test/demo assets, not app UI assets or
+  user recordings. The scan found no video files anywhere in the image.
+
+Potentially recording-derived app model assets (not matched by the extensions
+scan):
+
+- /app/models/curl_good_reference.json contains aggregate feature statistics
+  and names data/proper_curls_output/curls_dataset_reps.csv as its source.
+  Whether that source is personally attributable is UNVERIFIED.
+- /app/models/curl_form_classifier.joblib and
+  /app/models/curl_score_model.joblib are required application models; their
+  training provenance cannot be established by this filesystem scan and is
+  UNVERIFIED.
+
+These model assets were retained because the application uses them. No
+row-level CSV, personal video/image, or run-history files were found under
+/app. data/ideal_curl_profile.json was not copied into the image; for the
+like-for-like video comparison only, it was separately bind-mounted
+read-only into one temporary container run with networking disabled.

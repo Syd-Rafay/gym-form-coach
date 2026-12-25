@@ -190,7 +190,8 @@ export default function HistoryScreen({
     >
       <AppSidebar activeSection="history" onNavigate={onNavigate} />
 
-      <main className="flex flex-1 flex-col overflow-y-auto p-2xl gap-2xl">
+      <main className="flex flex-1 flex-col overflow-y-auto p-2xl">
+        <div className="w-full max-w-5xl mx-auto flex flex-col gap-2xl">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex flex-col gap-xs">
@@ -219,7 +220,7 @@ export default function HistoryScreen({
         )}
 
         {/* Quick KPI stats row */}
-        <div className="grid grid-cols-3 gap-lg max-w-3xl">
+        <div className="grid grid-cols-3 gap-lg">
           <div className="rounded-xl border border-white/8 bg-surface-bg p-lg flex flex-col gap-1">
             <span className="text-xs text-text-secondary uppercase tracking-wider">Total Reps</span>
             <span className="text-2xl font-bold text-white">{totalReps}</span>
@@ -237,7 +238,7 @@ export default function HistoryScreen({
         </div>
 
         {/* Trend chart card */}
-        <div className="rounded-corner-lg border border-white/8 bg-surface-bg p-xl max-w-3xl flex flex-col gap-md">
+        <div className="rounded-corner-lg border border-white/8 bg-surface-bg p-xl flex flex-col gap-md">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TrendingUp size={18} className="text-[var(--coach-green)]" />
@@ -252,7 +253,7 @@ export default function HistoryScreen({
         </div>
 
         {/* Session list card */}
-        <div className="rounded-corner-lg border border-white/8 bg-surface-bg max-w-3xl flex flex-col overflow-hidden">
+        <div className="rounded-corner-lg border border-white/8 bg-surface-bg flex flex-col overflow-hidden">
           <div className="px-xl py-lg border-b border-border-secondary flex items-center justify-between">
             <span className="text-label text-text-primary font-medium">Saved Evaluation Runs</span>
             <span className="text-xs text-text-secondary">Click row to open Set Summary</span>
@@ -383,6 +384,7 @@ export default function HistoryScreen({
               })}
             </div>
           )}
+        </div>
         </div>
       </main>
     </div>
